@@ -16,6 +16,13 @@ function dateLabel(seconds) {
   return `${date.getFullYear()} 年 ${date.getMonth() + 1} 月 ${date.getDate()} 日`;
 }
 
+// 三套界面的 id 由 lib/ui.js 定死，这里只把显示的名字换成 iOS 叫法。
+const LOOK_LABELS = {
+  wechat: { label: '跟随系统', hint: '毛玻璃导航、分组卡片，明暗随系统切换' },
+  'wechat-dark': { label: '深色', hint: '纯黑背景，夜间看菜谱不刺眼' },
+  'wechat-grid': { label: '图文', hint: '双列大图封面，像相册' },
+};
+
 function readFileText(file) {
   if (typeof file.text === 'function') return file.text();
   return new Promise((resolve, reject) => {
@@ -203,24 +210,27 @@ export default function Settings({ recipes, onBack, onImported }) {
           界面风格
         </h2>
         <div className="set-panel">
-          {UI_STYLES.map((style) => (
-            <button
-              key={style.id}
-              type="button"
-              className="wx-style-row"
-              onClick={() => setUiStyle(style.id)}
-              aria-pressed={uiStyle === style.id}
-            >
-              <span className={`wx-style-dot wx-dot-${style.id}`} aria-hidden="true" />
-              <span className="wx-style-copy">
-                <b>{style.label}</b>
-                <small>{style.hint}</small>
-              </span>
-              <span className="wx-style-check" aria-hidden="true">{uiStyle === style.id ? '✓' : ''}</span>
-            </button>
-          ))}
+          {UI_STYLES.map((style) => {
+            const look = LOOK_LABELS[style.id] || style;
+            return (
+              <button
+                key={style.id}
+                type="button"
+                className="wx-style-row"
+                onClick={() => setUiStyle(style.id)}
+                aria-pressed={uiStyle === style.id}
+              >
+                <span className={`wx-style-dot wx-dot-${style.id}`} aria-hidden="true" />
+                <span className="wx-style-copy">
+                  <b>{look.label}</b>
+                  <small>{look.hint}</small>
+                </span>
+                <span className="wx-style-check" aria-hidden="true">{uiStyle === style.id ? '✓' : ''}</span>
+              </button>
+            );
+          })}
         </div>
-        <p className="set-note">三套都是微信风，随时切换；菜谱和照片不受影响。</p>
+        <p className="set-note">界面是 iOS 原生风格，随时切换；菜谱和照片不受影响。</p>
       </section>
 
       <section className="set-sec">
@@ -390,7 +400,7 @@ export default function Settings({ recipes, onBack, onImported }) {
         <div className="set-panel">
           <div className="set-row">
             <span className="set-label">版本</span>
-            <span className="set-value">1.1</span>
+            <span className="set-value">1.2</span>
           </div>
           <div className="set-row">
             <span className="set-label">数据</span>

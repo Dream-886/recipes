@@ -4,7 +4,7 @@ import Icon from './Icons.jsx';
 // active 由 App 根据当前页面算出来，所以在哪一页都能直接切走，不用先点左上角返回。
 const TABS = [
   { id: 'library', label: '菜谱', icon: 'bowl' },
-  { id: 'scan', label: '识别', icon: 'sparkle' },
+  { id: 'scan', label: '识别', icon: 'camera' },
   { id: 'new', label: '新建', icon: 'plus', primary: true },
   { id: 'settings', label: '设置', icon: 'settings' },
 ];

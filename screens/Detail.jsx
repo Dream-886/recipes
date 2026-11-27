@@ -25,6 +25,7 @@ export default function Detail({ recipe, onBack, onEdit, onDelete, onCopy }) {
         <button className="round plain" onClick={onBack} aria-label="返回">
           <Icon name="back" size={20} />
         </button>
+        <strong>{recipe.title || '菜谱'}</strong>
         <div className="bar-actions">
           <button className="round plain" onClick={onCopy} aria-label="复制菜谱文字">
             <Icon name="copy" size={19} />
