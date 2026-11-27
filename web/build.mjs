@@ -77,11 +77,4 @@ for (const asset of ['tesseract-worker.min.js', 'chi_sim.traineddata.gz']) {
 await cp(path.join(here, 'index.html'), path.join(dist, 'index.html'));
 await cp(path.join(here, 'manifest.webmanifest'), path.join(dist, 'manifest.webmanifest'));
 
-const jsFile = path.join(dist, 'app.js');
-const js = await readFile(jsFile, 'utf8');
-const patched = js
-  .split('"/tesseract-worker.min.js"').join('"./tesseract-worker.min.js"')
-  .split("'/tesseract-worker.min.js'").join("'./tesseract-worker.min.js'")
-  .split('langPath:"/"').join('langPath:"./"');
-if (patched !== js) await writeFile(jsFile, patched);
 console.log('[build] 好了：', path.relative(app, dist));
