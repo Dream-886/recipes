@@ -1,0 +1,11 @@
+{
+  "name": "菜谱库",
+  "short_name": "菜谱库",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#ededed",
+  "theme_color": "#ededed",
+  "lang": "zh-CN",
+  "description": "把配方拍照存起来，随时搜索、查看"
+}

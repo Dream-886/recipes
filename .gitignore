@@ -1,0 +1,7 @@
+node_modules/
+dist/
+.build/
+.build-previous/
+.DS_Store
+# 20 MB 的中文识别模型不上传仓库：网页版会从 CDN 取，App 内用它自己的本地副本。
+chi_sim.traineddata.gz

@@ -1,0 +1,696 @@
+/* 微信风主题：三套（原生 / 深色 / 图文）共用结构，只换变量。
+   所有规则都挂在 html[data-ui^="wechat"] 下，旧的奶油主题仍然保留。 */
+
+html[data-ui^="wechat"] {
+  --wx-bg: #ededed;
+  --wx-nav: #ededed;
+  --wx-surface: #ffffff;
+  --wx-ink: #111111;
+  --wx-muted: #999999;
+  --wx-faint: #b2b2b2;
+  --wx-line: #e5e5e5;
+  --wx-green: #07c160;
+  --wx-green-ink: #06ad56;
+  --wx-green-soft: #e8f7ee;
+  --wx-red: #fa5151;
+  --wx-red-soft: #fdecec;
+  --wx-tag: #f2f2f2;
+  --wx-chev: #c8c8cd;
+  --wx-tab: #f7f7f7;
+  --wx-tab-ink: #7a7e83;
+
+  --paper: var(--wx-bg) !important;
+  --paper-2: var(--wx-bg) !important;
+  --surface: var(--wx-surface) !important;
+  --ink: var(--wx-ink) !important;
+  --muted: var(--wx-muted) !important;
+  --line: var(--wx-line) !important;
+  --accent: var(--wx-green) !important;
+  --accent-ink: var(--wx-green-ink) !important;
+  --accent-soft: var(--wx-green-soft) !important;
+  --danger: var(--wx-red) !important;
+  --serif: -apple-system, BlinkMacSystemFont, "PingFang SC", system-ui, sans-serif;
+  --sans: -apple-system, BlinkMacSystemFont, "PingFang SC", system-ui, sans-serif;
+  color-scheme: light !important;
+}
+
+html[data-ui="wechat-dark"] {
+  --wx-bg: #111111;
+  --wx-nav: #111111;
+  --wx-surface: #191919;
+  --wx-ink: #e5e5e5;
+  --wx-muted: #8e8e93;
+  --wx-faint: #6e6e73;
+  --wx-line: #2c2c2e;
+  --wx-green: #07c160;
+  --wx-green-ink: #07c160;
+  --wx-green-soft: rgba(7, 193, 96, 0.14);
+  --wx-red: #fa5151;
+  --wx-red-soft: rgba(250, 81, 81, 0.14);
+  --wx-tag: #2c2c2e;
+  --wx-chev: #4a4a4d;
+  --wx-tab: #1a1a1a;
+  --wx-tab-ink: #8e8e93;
+  color-scheme: dark !important;
+}
+
+html[data-ui^="wechat"],
+html[data-ui^="wechat"] body {
+  background: var(--wx-bg);
+  color: var(--wx-ink);
+}
+
+html[data-ui^="wechat"] .app { background: var(--wx-bg); }
+html[data-ui^="wechat"] .app::before { display: none; }
+html[data-ui^="wechat"] .library,
+html[data-ui^="wechat"] .detail,
+html[data-ui^="wechat"] .editor,
+html[data-ui^="wechat"] .scan,
+html[data-ui^="wechat"] .settings { background: var(--wx-bg); color: var(--wx-ink); }
+
+/* ── 按钮 / 通用 ───────────────────────────────────── */
+html[data-ui^="wechat"] .btn { border-radius: 4px; font-size: 15px; }
+html[data-ui^="wechat"] .btn.primary { background: var(--wx-green); color: #fff; }
+html[data-ui^="wechat"] .btn.ghost {
+  background: var(--wx-surface);
+  color: var(--wx-ink);
+  box-shadow: inset 0 0 0 0.5px var(--wx-line);
+}
+html[data-ui^="wechat"] .btn.danger { color: var(--wx-muted); }
+html[data-ui^="wechat"] .btn.danger.sure { background: var(--wx-red); color: #fff; }
+
+html[data-ui^="wechat"] .bar {
+  height: 44px;
+  padding: 0 10px;
+  background: var(--wx-nav);
+  border-bottom: 0.5px solid var(--wx-line);
+  box-shadow: none;
+}
+html[data-ui^="wechat"] .bar strong { font-size: 16px; font-weight: 600; }
+html[data-ui^="wechat"] .bar .round {
+  width: 32px;
+  height: 32px;
+  background: transparent;
+  box-shadow: none;
+  color: var(--wx-ink);
+}
+html[data-ui^="wechat"] .bar .round.solid { background: var(--wx-tag); }
+html[data-ui^="wechat"] .bar.sticky { background: var(--wx-nav); }
+html[data-ui^="wechat"] .text-btn { color: var(--wx-ink); font-size: 15px; }
+html[data-ui^="wechat"] .text-btn.strong { color: var(--wx-green); font-weight: 600; }
+
+html[data-ui^="wechat"] .toast {
+  background: rgba(0, 0, 0, 0.78);
+  color: #fff;
+  border-radius: 6px;
+  box-shadow: none;
+  font-size: 13px;
+}
+html[data-ui="wechat-dark"] .toast { background: #f5f5f5; color: #111; }
+html[data-ui^="wechat"] .toast.inline { bottom: calc(56px + 24px + env(safe-area-inset-bottom)); }
+html[data-ui^="wechat"] .splash { background: var(--wx-bg); color: var(--wx-muted); }
+html[data-ui^="wechat"] .splash-mark { background: var(--wx-green); color: #fff; }
+html[data-ui^="wechat"] .crash { background: var(--wx-bg); color: var(--wx-ink); }
+
+/* ── 菜谱库 ─────────────────────────────────────────── */
+html[data-ui^="wechat"] .library {
+  max-width: none;
+  padding: 0 0 calc(76px + env(safe-area-inset-bottom));
+}
+html[data-ui^="wechat"] .lib-head {
+  padding: 10px 14px 0;
+  align-items: flex-start;
+}
+html[data-ui^="wechat"] .lib-head h1 { display: none; }
+html[data-ui^="wechat"] .lib-head .round { display: none; }
+html[data-ui^="wechat"] .lib-head h1 {
+  font-family: var(--sans);
+  font-size: 24px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.15;
+  color: var(--wx-ink);
+}
+html[data-ui^="wechat"] .lib-sub { margin-top: 3px; font-size: 12px; color: var(--wx-muted); }
+html[data-ui^="wechat"] .lib-head .round {
+  width: 32px;
+  height: 32px;
+  background: var(--wx-surface);
+  box-shadow: inset 0 0 0 0.5px var(--wx-line);
+  color: var(--wx-ink);
+}
+
+html[data-ui^="wechat"] .search {
+  height: 36px;
+  margin: 0 12px 8px;
+  padding: 0 12px;
+  border-radius: 7px;
+  background: var(--wx-surface);
+  box-shadow: inset 0 0 0 0.5px var(--wx-line);
+  gap: 6px;
+}
+html[data-ui^="wechat"] .search.active { box-shadow: inset 0 0 0 1.5px var(--wx-green); }
+html[data-ui^="wechat"] .search .icon { color: var(--wx-muted); }
+html[data-ui^="wechat"] .search input { font-size: 14px; color: var(--wx-ink); }
+html[data-ui^="wechat"] .search input::placeholder { color: var(--wx-faint); }
+html[data-ui^="wechat"] .search-clear { color: var(--wx-muted); background: var(--wx-tag); }
+
+html[data-ui^="wechat"] .chips { padding: 0 12px 8px; gap: 7px; }
+html[data-ui^="wechat"] .chip {
+  padding: 4px 10px;
+  border-radius: 4px;
+  background: var(--wx-tag);
+  color: var(--wx-muted);
+  box-shadow: none;
+  font-size: 11px;
+  font-weight: 500;
+}
+html[data-ui^="wechat"] .chip.on {
+  background: var(--wx-green-soft);
+  color: var(--wx-green);
+  font-weight: 600;
+}
+html[data-ui^="wechat"] .result-count,
+html[data-ui^="wechat"] .notice { margin: 8px 14px; }
+html[data-ui^="wechat"] .notice {
+  background: var(--wx-tag);
+  color: var(--wx-muted);
+  border-radius: 6px;
+  font-size: 11px;
+}
+html[data-ui^="wechat"] .result-count { font-size: 11px; color: var(--wx-muted); }
+
+html[data-ui^="wechat"] .wx-list {
+  margin: 0 0 8px;
+  background: var(--wx-surface);
+}
+html[data-ui^="wechat"] .wx-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  width: 100%;
+  min-height: 68px;
+  padding: 10px 12px;
+  text-align: left;
+  color: var(--wx-ink);
+}
+html[data-ui^="wechat"] .wx-row + .wx-row::before {
+  content: "";
+  position: absolute;
+  left: 65px;
+  right: 0;
+  top: 0;
+  height: 0.5px;
+  background: var(--wx-line);
+}
+html[data-ui^="wechat"] .wx-avatar {
+  flex: none;
+  width: 46px;
+  height: 46px;
+  overflow: hidden;
+  border-radius: 7px;
+  display: grid;
+  place-items: center;
+  background: linear-gradient(145deg, var(--tone-b, #d7a07c), var(--tone-a, #a84b28));
+  color: #fff;
+}
+html[data-ui^="wechat"] .wx-avatar img,
+html[data-ui^="wechat"] .wx-avatar .photo-fill { width: 100%; height: 100%; object-fit: cover; border-radius: 0; }
+html[data-ui^="wechat"] .wx-avatar .photo-fill b { font-family: var(--sans); font-size: 20px; }
+html[data-ui^="wechat"] .wx-avatar b { font-size: 20px; font-weight: 600; color: #fff; }
+html[data-ui^="wechat"] .wx-row-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+html[data-ui^="wechat"] .wx-row-title {
+  font-size: 15.5px;
+  font-weight: 500;
+  line-height: 1.3;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+html[data-ui^="wechat"] .wx-row-sub {
+  font-size: 11.5px;
+  color: var(--wx-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+html[data-ui^="wechat"] .wx-row-hint {
+  font-size: 10.5px;
+  color: var(--wx-green);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+html[data-ui^="wechat"] .wx-chev { flex: none; color: var(--wx-chev); font-size: 18px; font-weight: 300; line-height: 1; }
+
+html[data-ui^="wechat"] .grid { padding: 8px 12px; gap: 9px; }
+html[data-ui^="wechat"] .card {
+  animation: none !important;
+  border-radius: 8px;
+  background: var(--wx-surface);
+  box-shadow: inset 0 0 0 0.5px var(--wx-line);
+}
+html[data-ui^="wechat"] .card-cover {
+  aspect-ratio: 1 / 1;
+  background: var(--tone-a, #a84b28) !important;
+  background-image: none !important;
+}
+html[data-ui^="wechat"] .card-letter { font-family: var(--sans); font-size: 34px; font-weight: 600; }
+html[data-ui^="wechat"] .card-steps {
+  background: var(--wx-green);
+  color: #fff;
+  font-size: 8px;
+  padding: 2px 6px;
+  border-radius: 3px;
+}
+html[data-ui^="wechat"] .card-body { padding: 7px 8px 9px; gap: 2px; }
+html[data-ui^="wechat"] .card-title { font-size: 12.5px; font-weight: 500; line-height: 1.3; }
+html[data-ui^="wechat"] .card-meta { font-size: 9px; }
+html[data-ui^="wechat"] .card-hint { font-size: 9px; color: var(--wx-green); }
+html[data-ui^="wechat"] mark { background: var(--wx-green-soft); color: var(--wx-ink); border-radius: 2px; }
+
+html[data-ui^="wechat"] .empty { color: var(--wx-muted); }
+html[data-ui^="wechat"] .empty h2 { font-family: var(--sans); font-size: 19px; color: var(--wx-ink); }
+html[data-ui^="wechat"] .empty-mark { background: var(--wx-surface); color: var(--wx-green); border-radius: 12px; box-shadow: inset 0 0 0 0.5px var(--wx-line); }
+html[data-ui^="wechat"] .dock,
+html[data-ui^="wechat"] .library::after { display: none; }
+
+/* 底部 Tab */
+html[data-ui^="wechat"] .wx-tabbar {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 20;
+  display: flex;
+  height: calc(56px + env(safe-area-inset-bottom));
+  padding: 0 6px env(safe-area-inset-bottom);
+  background: var(--wx-tab);
+  border-top: 0.5px solid var(--wx-line);
+}
+html[data-ui^="wechat"] .wx-tab {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  color: var(--wx-tab-ink);
+  font-size: 9px;
+}
+html[data-ui^="wechat"] .wx-tab.on { color: var(--wx-green); font-weight: 600; }
+html[data-ui^="wechat"] .wx-tab .icon { width: 22px; height: 22px; }
+html[data-ui^="wechat"] .wx-tab-plus {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 28px;
+  border-radius: 8px;
+  background: var(--wx-green);
+  color: #fff;
+}
+html[data-ui^="wechat"] .wx-tab-plus .icon { width: 18px; height: 18px; }
+
+/* ── 详情 ───────────────────────────────────────────── */
+html[data-ui^="wechat"] .detail { max-width: none; padding: 0 0 calc(56px + 24px + env(safe-area-inset-bottom)); }
+html[data-ui^="wechat"] .gallery-wrap { margin: 0 0 8px; background: var(--wx-surface); }
+html[data-ui^="wechat"] .gallery { border-radius: 0; background: var(--wx-surface); }
+html[data-ui^="wechat"] .gallery-item { background: var(--wx-surface); }
+html[data-ui^="wechat"] .detail-head {
+  margin: 8px 0;
+  padding: 14px;
+  background: var(--wx-surface);
+}
+html[data-ui^="wechat"] .detail-head h1 {
+  font-family: var(--sans);
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 1.25;
+  letter-spacing: -0.01em;
+}
+html[data-ui^="wechat"] .tags { margin-top: 8px; gap: 5px; }
+html[data-ui^="wechat"] .tag {
+  padding: 3px 8px;
+  border-radius: 3px;
+  background: var(--wx-green-soft);
+  color: var(--wx-green);
+  font-size: 10px;
+  font-weight: 500;
+}
+html[data-ui^="wechat"] .detail-meta { margin-top: 9px; font-size: 11.5px; color: var(--wx-muted); gap: 14px; }
+html[data-ui^="wechat"] .block { margin: 8px 0; padding: 12px 14px; background: var(--wx-surface); }
+html[data-ui^="wechat"] .block h2 {
+  margin-bottom: 4px;
+  font-family: var(--sans);
+  font-size: 11px;
+  font-weight: 400;
+  color: var(--wx-muted);
+  letter-spacing: 0.02em;
+}
+html[data-ui^="wechat"] .block h2 span { font-size: 10px; color: var(--wx-faint); }
+html[data-ui^="wechat"] .ingredients { margin-top: 4px; padding: 0; border-radius: 0; background: transparent; box-shadow: none; }
+html[data-ui^="wechat"] .ingredients li {
+  min-height: 40px;
+  border-bottom: 0.5px solid var(--wx-line);
+  font-size: 13px;
+  gap: 8px;
+}
+html[data-ui^="wechat"] .ingredients li:last-child { border-bottom: 0; }
+html[data-ui^="wechat"] .ing-name { font-weight: 500; }
+html[data-ui^="wechat"] .ing-line { border-bottom: 1px dotted var(--wx-line); }
+html[data-ui^="wechat"] .ing-amount { color: var(--wx-muted); font-size: 12px; }
+html[data-ui^="wechat"] .steps li { border-bottom: 0.5px solid var(--wx-line); padding: 10px 0; font-size: 13px; }
+html[data-ui^="wechat"] .steps li:last-child { border-bottom: 0; }
+html[data-ui^="wechat"] .step-no {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin-top: 1px;
+  background: var(--wx-green-soft);
+  color: var(--wx-green);
+  font-size: 9px;
+  font-weight: 700;
+}
+html[data-ui^="wechat"] .notes { margin-top: 8px; padding: 0; border-radius: 0; background: transparent; box-shadow: none; font-size: 13px; line-height: 1.65; color: var(--wx-ink); }
+html[data-ui^="wechat"] .detail-foot { padding: 14px; color: var(--wx-muted); }
+html[data-ui^="wechat"] .detail-foot p { color: var(--wx-muted); font-size: 10.5px; }
+
+/* ── 编辑 ───────────────────────────────────────────── */
+html[data-ui^="wechat"] .editor { padding-bottom: calc(56px + 24px + env(safe-area-inset-bottom)); }
+html[data-ui^="wechat"] .editor-body { padding: 0 0 24px; display: block; }
+html[data-ui^="wechat"] .banner {
+  margin: 8px 12px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--wx-green-soft);
+  color: var(--wx-green-ink);
+  font-size: 11px;
+}
+html[data-ui^="wechat"] .banner b { font-size: 12px; }
+html[data-ui^="wechat"] .banner p { font-size: 10.5px; color: var(--wx-green-ink); opacity: 0.8; }
+html[data-ui^="wechat"] .photo-strip {
+  margin: 8px 0;
+  padding: 12px 14px;
+  background: var(--wx-surface);
+  gap: 8px;
+}
+html[data-ui^="wechat"] .photo-tile { width: 64px; height: 64px; border-radius: 6px; }
+html[data-ui^="wechat"] .photo-tile .photo-fill b { font-size: 18px; }
+html[data-ui^="wechat"] .photo-add {
+  width: 64px;
+  height: 64px;
+  border-radius: 6px;
+  background: var(--wx-tag);
+  color: var(--wx-muted);
+  box-shadow: none;
+  font-size: 9px;
+}
+html[data-ui^="wechat"] .photo-badge { background: var(--wx-green); color: #fff; border-radius: 3px; font-size: 8px; }
+html[data-ui^="wechat"] .photo-remove { background: rgba(0, 0, 0, 0.5); color: #fff; }
+
+html[data-ui^="wechat"] .title-input {
+  display: block;
+  width: 100%;
+  margin: 0;
+  padding: 12px 14px;
+  border: 0;
+  border-bottom: 0.5px solid var(--wx-line);
+  border-radius: 0;
+  background: var(--wx-surface);
+  font-family: var(--sans);
+  font-size: 20px;
+  font-weight: 700;
+  color: var(--wx-ink);
+}
+html[data-ui^="wechat"] .pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0;
+  margin: 8px 0;
+  background: var(--wx-surface);
+}
+html[data-ui^="wechat"] .pair .field {
+  padding: 8px 14px;
+  border-right: 0.5px solid var(--wx-line);
+  border-radius: 0;
+  background: transparent;
+}
+html[data-ui^="wechat"] .pair .field:last-child { border-right: 0; }
+html[data-ui^="wechat"] .field span { font-size: 9px; color: var(--wx-muted); }
+html[data-ui^="wechat"] .field input { font-size: 14px; font-weight: 500; color: var(--wx-ink); }
+html[data-ui^="wechat"] .field input::placeholder { color: var(--wx-faint); }
+
+html[data-ui^="wechat"] .edit-block { margin: 8px 0; padding: 0; background: var(--wx-surface); border-radius: 0; }
+html[data-ui^="wechat"] .edit-block h3 {
+  padding: 10px 14px 4px;
+  font-family: var(--sans);
+  font-size: 11px;
+  font-weight: 400;
+  color: var(--wx-muted);
+  letter-spacing: 0.02em;
+}
+html[data-ui^="wechat"] .edit-block h3 span { font-size: 10px; color: var(--wx-faint); }
+html[data-ui^="wechat"] .tag-picker { padding: 0 14px 10px; gap: 6px; }
+html[data-ui^="wechat"] .tag-picker .chip { font-size: 11px; padding: 4px 9px; }
+html[data-ui^="wechat"] .tag-add { padding: 0 14px 10px; }
+html[data-ui^="wechat"] .tag-add input {
+  border: 0;
+  border-radius: 4px;
+  background: var(--wx-tag);
+  padding: 6px 8px;
+  font-size: 12px;
+}
+html[data-ui^="wechat"] .tag-add button { color: var(--wx-green); font-size: 12px; }
+
+html[data-ui^="wechat"] .ing-list { padding: 0; }
+html[data-ui^="wechat"] .ing-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 44px;
+  padding: 0 14px;
+  border-bottom: 0.5px solid var(--wx-line);
+  border-radius: 0;
+}
+html[data-ui^="wechat"] .ing-row:last-child { border-bottom: 0; }
+html[data-ui^="wechat"] .ing-row input {
+  border: 0;
+  background: transparent;
+  padding: 0;
+  font-size: 14px;
+  color: var(--wx-ink);
+}
+html[data-ui^="wechat"] .ing-name-input { flex: 1; min-width: 0; }
+html[data-ui^="wechat"] .ing-amount-input { width: 76px; text-align: right; color: var(--wx-muted); font-size: 12.5px; }
+html[data-ui^="wechat"] .ing-row input::placeholder { color: var(--wx-faint); }
+html[data-ui^="wechat"] .row-remove { color: var(--wx-muted); }
+html[data-ui^="wechat"] .add-row { padding: 11px 14px; color: var(--wx-green); font-size: 13px; border-top: 0; }
+
+html[data-ui^="wechat"] .step-list { padding: 0; gap: 0; }
+html[data-ui^="wechat"] .step-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  padding: 10px 14px;
+  border-bottom: 0.5px solid var(--wx-line);
+}
+html[data-ui^="wechat"] .step-row:last-child { border-bottom: 0; }
+html[data-ui^="wechat"] .step-row .row-remove { margin-top: 6px; }
+html[data-ui^="wechat"] .step-badge {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin-top: 1px;
+  border-radius: 50%;
+  background: var(--wx-green-soft);
+  color: var(--wx-green);
+  font-size: 9px;
+  font-weight: 700;
+}
+html[data-ui^="wechat"] .step-row textarea {
+  flex: 1;
+  min-height: 20px;
+  border: 0;
+  background: transparent;
+  padding: 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--wx-ink);
+}
+html[data-ui^="wechat"] .step-row textarea::placeholder { color: var(--wx-faint); }
+html[data-ui^="wechat"] .note-input {
+  border: 0;
+  background: transparent;
+  padding: 10px 14px;
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--wx-ink);
+}
+html[data-ui^="wechat"] .raw { margin: 8px 0; background: var(--wx-surface); padding: 0 14px; }
+html[data-ui^="wechat"] .raw summary { padding: 10px 0; font-size: 11px; color: var(--wx-muted); }
+html[data-ui^="wechat"] .raw pre { font-size: 11px; color: var(--wx-muted); }
+html[data-ui^="wechat"] .editor-bottom-space { height: 16px; }
+
+/* ── 识别 ───────────────────────────────────────────── */
+html[data-ui^="wechat"] .scan { padding: 0 12px calc(56px + 28px + env(safe-area-inset-bottom)); }
+html[data-ui^="wechat"] .scan-intro {
+  margin: 8px 0;
+  padding: 16px;
+  background: var(--wx-surface);
+}
+html[data-ui^="wechat"] .scan-badge {
+  padding: 3px 8px;
+  border-radius: 3px;
+  background: var(--wx-green-soft);
+  color: var(--wx-green);
+  font-size: 10px;
+}
+html[data-ui^="wechat"] .scan-intro h1 {
+  margin-top: 10px;
+  font-family: var(--sans);
+  font-size: 22px;
+  font-weight: 700;
+  line-height: 1.3;
+  letter-spacing: -0.01em;
+}
+html[data-ui^="wechat"] .scan-intro p { margin-top: 8px; font-size: 12px; line-height: 1.6; color: var(--wx-muted); }
+html[data-ui^="wechat"] .scan-actions { gap: 8px; }
+html[data-ui^="wechat"] .shot {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px;
+  border-radius: 10px;
+  background: var(--wx-surface);
+  color: var(--wx-ink);
+  box-shadow: none;
+  text-align: left;
+}
+html[data-ui^="wechat"] .shot .icon { flex: none; color: var(--wx-green); }
+html[data-ui^="wechat"] .shot span { display: block; font-size: 14px; font-weight: 600; }
+html[data-ui^="wechat"] .shot small { display: block; margin-top: 2px; font-size: 10.5px; color: var(--wx-muted); }
+html[data-ui^="wechat"] .or { color: var(--wx-muted); font-size: 10px; }
+html[data-ui^="wechat"] .or::before,
+html[data-ui^="wechat"] .or::after { background: var(--wx-line); }
+html[data-ui^="wechat"] .paste-entry { background: var(--wx-surface); border-radius: 8px; overflow: hidden; }
+html[data-ui^="wechat"] .link-row {
+  min-height: 46px;
+  padding: 0 14px;
+  border-bottom: 0.5px solid var(--wx-line);
+  color: var(--wx-ink);
+  font-size: 13px;
+  gap: 8px;
+}
+html[data-ui^="wechat"] .link-row:last-child { border-bottom: 0; }
+html[data-ui^="wechat"] .link-row .icon:first-child { color: var(--wx-green); }
+html[data-ui^="wechat"] .link-row .icon:last-child { color: var(--wx-chev); }
+html[data-ui^="wechat"] .paste { background: var(--wx-surface); border-radius: 8px; padding: 12px; }
+html[data-ui^="wechat"] .paste textarea {
+  border: 0;
+  border-radius: 6px;
+  background: var(--wx-tag);
+  padding: 10px;
+  font-size: 13px;
+  color: var(--wx-ink);
+}
+html[data-ui^="wechat"] .paste-actions { gap: 8px; }
+html[data-ui^="wechat"] .hint { color: var(--wx-muted); font-size: 10.5px; }
+html[data-ui^="wechat"] .scan-error {
+  display: flex;
+  gap: 8px;
+  padding: 10px;
+  border-radius: 8px;
+  background: var(--wx-red-soft);
+  color: var(--wx-red);
+  font-size: 11.5px;
+}
+html[data-ui^="wechat"] .scan-foot { color: var(--wx-muted); font-size: 10.5px; line-height: 1.6; }
+html[data-ui^="wechat"] .scan-foot .icon { color: var(--wx-green); }
+html[data-ui^="wechat"] .scanning h2 { font-family: var(--sans); font-size: 18px; }
+html[data-ui^="wechat"] .scan-sub { color: var(--wx-muted); font-size: 11.5px; }
+html[data-ui^="wechat"] .progress { background: var(--wx-line); }
+html[data-ui^="wechat"] .progress span { background: var(--wx-green); }
+html[data-ui^="wechat"] .scan-frame { background: var(--wx-tag); }
+
+/* ── 设置 ───────────────────────────────────────────── */
+html[data-ui^="wechat"] .settings { padding: 0 0 calc(56px + 28px + env(safe-area-inset-bottom)); }
+html[data-ui^="wechat"] .set-sec { margin: 8px 0; }
+html[data-ui^="wechat"] .set-sec h2 {
+  padding: 8px 16px 4px;
+  font-family: var(--sans);
+  font-size: 11px;
+  font-weight: 400;
+  color: var(--wx-muted);
+  letter-spacing: 0.02em;
+  gap: 5px;
+}
+html[data-ui^="wechat"] .set-sec h2 .icon { color: var(--wx-muted); }
+html[data-ui^="wechat"] .set-panel { padding: 0 14px; background: var(--wx-surface); border-radius: 0; box-shadow: none; }
+html[data-ui^="wechat"] .set-row {
+  min-height: 46px;
+  padding: 10px 0;
+  border-bottom: 0.5px solid var(--wx-line);
+  gap: 12px;
+}
+html[data-ui^="wechat"] .set-row:last-child { border-bottom: 0; }
+html[data-ui^="wechat"] .set-row.col { display: block; }
+html[data-ui^="wechat"] .set-label { font-size: 14px; color: var(--wx-ink); }
+html[data-ui^="wechat"] .set-value { font-size: 14px; color: var(--wx-muted); }
+html[data-ui^="wechat"] .set-note { padding: 6px 0 10px; color: var(--wx-muted); font-size: 11px; line-height: 1.5; }
+html[data-ui^="wechat"] .set-seg {
+  background: var(--wx-tag);
+  border-radius: 4px;
+  padding: 2px;
+  gap: 2px;
+}
+html[data-ui^="wechat"] .set-seg button { border-radius: 3px; font-size: 11px; color: var(--wx-muted); }
+html[data-ui^="wechat"] .set-seg button.on { background: var(--wx-surface); color: var(--wx-green); box-shadow: 0 1px 3px rgba(0,0,0,.08); }
+html[data-ui^="wechat"] .set-stats { padding: 12px 0; gap: 0; }
+html[data-ui^="wechat"] .set-stats b { font-family: var(--sans); font-size: 18px; font-weight: 700; }
+html[data-ui^="wechat"] .set-stats span { color: var(--wx-muted); font-size: 10px; }
+html[data-ui^="wechat"] .set-actions { gap: 8px; padding: 10px 0; }
+html[data-ui^="wechat"] .set-actions .btn { min-height: 40px; padding: 0 16px; font-size: 13px; }
+html[data-ui^="wechat"] .set-textarea {
+  border: 0;
+  border-radius: 6px;
+  background: var(--wx-tag);
+  padding: 10px;
+  font-size: 11px;
+  color: var(--wx-ink);
+}
+html[data-ui^="wechat"] .set-import { padding: 8px 0; }
+html[data-ui^="wechat"] .set-import-title { font-size: 13px; color: var(--wx-ink); }
+html[data-ui^="wechat"] .set-import-title b { color: var(--wx-green); }
+html[data-ui^="wechat"] .set-status {
+  background: rgba(0,0,0,.8);
+  color: #fff;
+  border-radius: 6px;
+  box-shadow: none;
+}
+html[data-ui="wechat-dark"] .set-status { background: #f5f5f5; color: #111; }
+html[data-ui^="wechat"] .set-status-text { font-size: 11.5px; }
+html[data-ui^="wechat"] .set-status-close { color: inherit; }
+html[data-ui^="wechat"] .set-spinner { border-color: rgba(255,255,255,.3); border-top-color: #fff; }
+html[data-ui="wechat-dark"] .set-spinner { border-color: rgba(0,0,0,.2); border-top-color: #111; }
+
+/* 界面风格选择 */
+html[data-ui^="wechat"] .wx-style-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 11px 0;
+  border-bottom: 0.5px solid var(--wx-line);
+  text-align: left;
+  color: var(--wx-ink);
+}
+html[data-ui^="wechat"] .wx-style-row:last-child { border-bottom: 0; }
+html[data-ui^="wechat"] .wx-style-dot { flex: none; width: 30px; height: 30px; border-radius: 6px; }
+html[data-ui^="wechat"] .wx-dot-wechat { background: #ededed; box-shadow: inset 0 0 0 1px #e5e5e5; }
+html[data-ui^="wechat"] .wx-dot-wechat-dark { background: #111111; box-shadow: inset 0 0 0 1px #2c2c2e; }
+html[data-ui^="wechat"] .wx-dot-wechat-grid { background: linear-gradient(135deg, #ededed 50%, #ffffff 50%); box-shadow: inset 0 0 0 1px #e5e5e5; }
+html[data-ui^="wechat"] .wx-style-copy { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+html[data-ui^="wechat"] .wx-style-copy b { font-size: 14px; font-weight: 500; }
+html[data-ui^="wechat"] .wx-style-copy small { font-size: 10px; color: var(--wx-muted); }
+html[data-ui^="wechat"] .wx-style-check { flex: none; color: var(--wx-green); font-size: 16px; font-weight: 700; }

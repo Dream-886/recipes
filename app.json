@@ -1,0 +1,14 @@
+{
+  "name": {
+    "zh-Hans": "菜谱库",
+    "zh-Hant": "菜譜庫",
+    "en": "Recipe Book"
+  },
+  "icon": "👨‍🍳",
+  "color": "#D95B2B",
+  "description": {
+    "zh-Hans": "把配方拍照存起来，随时搜索、查看",
+    "zh-Hant": "把配方拍照存起來，隨時搜尋、查看",
+    "en": "Keep your recipes, photos and all, and find them fast"
+  }
+}
