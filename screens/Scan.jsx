@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import Icon from '../components/Icons.jsx';
-import { preparePhoto } from '../lib/image.js';
+import { ocrAdvice, preparePhoto, preprocessForOcr } from '../lib/image.js';
 import { cancel as cancelOcr, describeStage, recognize, warmUp } from '../lib/ocr.js';
-import { parseRecipe } from '../lib/parse.js';
+import { mergePages, parseRecipe } from '../lib/parse.js';
 
 const SAMPLE = `红烧肉（3人份）
 
@@ -19,6 +19,8 @@ const SAMPLE = `红烧肉（3人份）
 2. 小火炒糖色，倒入肉块翻炒上色。
 3. 加调料和热水，小火焖 50 分钟，大火收汁。`;
 
+const MAX_PAGES = 6;
+
 export default function Scan({ onParsed, onBack, leaveGuard }) {
   const [phase, setPhase] = useState('idle');
   const [stage, setStage] = useState({ label: '', progress: 0 });
@@ -27,6 +29,7 @@ export default function Scan({ onParsed, onBack, leaveGuard }) {
   const [pasting, setPasting] = useState(false);
   const [text, setText] = useState('');
   const [slow, setSlow] = useState(false);
+  const [queue, setQueue] = useState({ index: 0, total: 0, note: '' });
   const camera = useRef(null);
   const gallery = useRef(null);
   const alive = useRef(true);
@@ -59,42 +62,79 @@ export default function Scan({ onParsed, onBack, leaveGuard }) {
     };
   });
 
-  const start = async (file) => {
-    if (!file) return;
+  // 一次可以选好几张：挨个识别，拼成一道菜（多页菜谱常这么拍）。
+  const start = async (files) => {
+    const list = Array.from(files || []).filter(Boolean).slice(0, MAX_PAGES);
+    if (!list.length) return;
     setError('');
     setSlow(false);
     setPhase('preparing');
-    let objectUrl = '';
+    setQueue({ index: 0, total: list.length, note: '' });
+    const objectUrls = [];
     try {
-      const prepared = await preparePhoto(file);
-      objectUrl = URL.createObjectURL(prepared.blob);
-      if (!alive.current) return;
-      setPreview(objectUrl);
-      setPhase('running');
-      setStage({ label: describeStage('loading tesseract core'), progress: 0, stage: 'loading tesseract core' });
+      const pages = [];
+      const photos = [];
+      const rawTexts = [];
+      const notes = [];
 
-      const { text: raw, title: titleHint } = await recognize(prepared.blob, (progress) => {
+      for (let index = 0; index < list.length; index += 1) {
         if (!alive.current) return;
-        setStage({ label: progress.label, progress: progress.progress, stage: progress.stage });
-      });
+        const file = list[index];
+        setQueue({ index, total: list.length, note: '正在处理照片' });
+        const prepared = await preparePhoto(file);
+        const objectUrl = URL.createObjectURL(prepared.blob);
+        objectUrls.push(objectUrl);
+        if (!alive.current) return;
+        setPreview(index === 0 ? objectUrl : '');
+        setQueue({ index, total: list.length, note: '正在校正画面' });
+
+        // 先把照片扶正、去阴影、提对比，再交给 OCR：随手拍的菜谱纸
+        // 歪一点、有反光，识别率差很多。
+        const preparedForOcr = await preprocessForOcr(file);
+        if (!alive.current) return;
+        setQueue({ index, total: list.length, note: ocrAdvice(preparedForOcr.stats) });
+
+        setPhase('running');
+        setStage({ label: describeStage('loading tesseract core'), progress: 0, stage: 'loading tesseract core' });
+        const { text: raw, title: titleHint } = await recognize(preparedForOcr.canvas, (progress) => {
+          if (!alive.current) return;
+          setStage({ label: progress.label, progress: progress.progress, stage: progress.stage });
+        });
+        if (!alive.current) return;
+        if (raw && raw.trim()) {
+          pages.push(parseRecipe(raw, titleHint));
+          rawTexts.push(raw);
+        }
+        photos.push({
+          key: `scan-${index}`,
+          blob: prepared.blob,
+          thumb: prepared.thumb,
+          width: prepared.width,
+          height: prepared.height,
+          url: objectUrl,
+        });
+      }
+
       if (!alive.current) return;
-      const parsed = parseRecipe(raw, titleHint);
-      if (!raw.trim()) throw new Error('这张图里没读到文字，换一张清楚一点的，或者把配方文字粘贴进来');
+      if (!pages.length) throw new Error('这几张图里没读到文字，换一张清楚一点的，或者把配方文字粘贴进来');
+
+      const merged = mergePages(pages);
+      if (list.length > 1) notes.push(`合并了 ${list.length} 张照片`);
       onParsed(
         {
-          title: parsed.title,
-          servings: parsed.servings,
-          time: parsed.time,
-          tags: parsed.tags,
-          notes: parsed.notes,
-          ingredients: parsed.ingredients,
-          steps: parsed.steps,
-          photos: [{ key: 'scan', blob: prepared.blob, thumb: prepared.thumb, width: prepared.width, height: prepared.height, url: objectUrl }],
+          title: merged.title,
+          servings: merged.servings,
+          time: merged.time,
+          tags: merged.tags,
+          notes: [merged.notes, ...notes].filter(Boolean).join('\n'),
+          ingredients: merged.ingredients,
+          steps: merged.steps,
+          photos,
         },
-        raw,
-        parsed.warnings,
+        rawTexts.join('\n\n'),
+        merged.warnings,
       );
-      objectUrl = '';
+      objectUrls.length = 0;
     } catch (failure) {
       if (!alive.current) return;
       const message = failure && failure.message ? failure.message : '识别失败';
@@ -105,9 +145,9 @@ export default function Scan({ onParsed, onBack, leaveGuard }) {
       setError(message);
       setPhase('error');
     } finally {
-      if (objectUrl && alive.current) {
-        URL.revokeObjectURL(objectUrl);
-        setPreview('');
+      if (objectUrls.length) {
+        for (const url of objectUrls) URL.revokeObjectURL(url);
+        if (!alive.current) setPreview('');
       }
     }
   };
@@ -156,13 +196,19 @@ export default function Scan({ onParsed, onBack, leaveGuard }) {
 
       {busy ? (
         <div className="scanning">
-          <div className={`scan-frame${phase === 'running' ? ' running' : ''}`}>
+          <div className="scan-frame">
             {preview ? <img src={preview} alt="正在识别的配方照片" /> : <span className="scan-blank"><Icon name="image" size={40} /></span>}
             <span className="scan-line" aria-hidden="true" />
           </div>
-          <h2>{phase === 'preparing' ? '正在处理照片' : stage.label || '正在识别'}</h2>
+          <h2>
+            {queue.total > 1 ? `第 ${queue.index + 1} / ${queue.total} 张` : stage.label || '正在识别'}
+          </h2>
           <p className="scan-sub">
-            {phase === 'running' && stage.stage === 'recognizing text'
+            {queue.note ? (
+              queue.note
+            ) : queue.total > 1 ? (
+              `正在识别第 ${queue.index + 1} 张，共 ${queue.total} 张`
+            ) : phase === 'running' && stage.stage === 'recognizing text'
               ? `读完这一页大概要十几秒 · ${percent}%`
               : slow
                 ? '第一次使用要加载识别引擎（约 5 MB），中文模型已内置，之后会快很多'
@@ -200,7 +246,7 @@ export default function Scan({ onParsed, onBack, leaveGuard }) {
             <button className="shot album" onClick={() => gallery.current && gallery.current.click()} disabled={pasting}>
               <Icon name="image" size={24} />
               <span>从相册选</span>
-              <small>选已有的配方照片</small>
+              <small>可多选，最多 {MAX_PAGES} 张</small>
             </button>
           </div>
 
@@ -213,18 +259,19 @@ export default function Scan({ onParsed, onBack, leaveGuard }) {
             onChange={(event) => {
               const file = event.target.files && event.target.files[0];
               event.target.value = '';
-              start(file);
+              if (file) start([file]);
             }}
           />
           <input
             ref={gallery}
             type="file"
             accept="image/*"
+            multiple
             hidden
             onChange={(event) => {
-              const file = event.target.files && event.target.files[0];
+              const files = event.target.files ? Array.from(event.target.files) : [];
               event.target.value = '';
-              start(file);
+              if (files.length) start(files);
             }}
           />
 
@@ -262,7 +309,7 @@ export default function Scan({ onParsed, onBack, leaveGuard }) {
 
           <p className="scan-foot">
             <Icon name="check" size={14} />
-            文字识别在这台手机上完成，照片不上传；中文模型已随 App 内置，第一次使用需联网加载识别引擎（约 5 MB）。手写字迹容易认错，存之前可以逐条改。
+            文字识别在这台手机上完成，照片不上传；中文模型已随 App 内置，第一次使用需联网加载识别引擎（约 5 MB）。拍照时会自动扶正、去阴影、提对比，歪一点也能认。手写字迹容易认错，存之前可以逐条改。
           </p>
         </>
       )}
