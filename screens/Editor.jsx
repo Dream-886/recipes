@@ -1,13 +1,15 @@
 import { useEffect, useRef, useState } from 'react';
 import Icon from '../components/Icons.jsx';
 import Photo from '../components/Photo.jsx';
+import { StepTimerChip } from '../components/TimerButton.jsx';
 import { uid } from '../lib/db.js';
+import { parseDurations } from '../lib/duration.js';
 import { preparePhoto } from '../lib/image.js';
 
 const MAX_PHOTOS = 6;
 const PRESET_TAGS = ['家常', '快手', '荤菜', '素菜', '汤羹', '主食', '甜品', '凉菜', '早餐', '宴客'];
 
-function StepField({ value, index, onChange, onRemove, canRemove }) {
+function StepField({ value, index, onChange, onRemove, canRemove, onStartTimer }) {
   const ref = useRef(null);
   useEffect(() => {
     const node = ref.current;
@@ -15,6 +17,8 @@ function StepField({ value, index, onChange, onRemove, canRemove }) {
     node.style.height = 'auto';
     node.style.height = `${Math.max(44, node.scrollHeight)}px`;
   }, [value]);
+  // 步骤里能解析出时长就给个计时按钮（B12）；文字改掉时长，按钮自动消失（B11）。
+  const duration = parseDurations(value)[0] || null;
   return (
     <div className="step-row">
       <span className="step-badge">{index + 1}</span>
@@ -26,6 +30,14 @@ function StepField({ value, index, onChange, onRemove, canRemove }) {
         onChange={(event) => onChange(event.target.value)}
         spellCheck={false}
       />
+      {duration && onStartTimer ? (
+        <StepTimerChip
+          raw={duration.raw}
+          seconds={duration.seconds}
+          stepIndex={index}
+          onRequest={onStartTimer}
+        />
+      ) : null}
       {canRemove ? (
         <button className="row-remove" onClick={onRemove} aria-label={`删除第 ${index + 1} 步`}>
           <Icon name="minus" size={15} width={2.2} />
@@ -55,7 +67,7 @@ function NoteField({ value, onChange }) {
   );
 }
 
-export default function Editor({ initial, banner, warnings, rawText, onSave, onCancel, leaveGuard }) {
+export default function Editor({ initial, banner, warnings, rawText, onSave, onCancel, leaveGuard, onStartTimer }) {
   const isNew = !initial.id;
   const [title, setTitle] = useState(initial.title || '');
   const [servings, setServings] = useState(initial.servings || '');
@@ -325,6 +337,7 @@ export default function Editor({ initial, banner, warnings, rawText, onSave, onC
                 index={index}
                 value={step}
                 canRemove={steps.length > 1}
+                onStartTimer={onStartTimer}
                 onChange={(value) => setSteps((current) => current.map((row, i) => (i === index ? value : row)))}
                 onRemove={() => setSteps((current) => current.filter((row, i) => i !== index))}
               />

@@ -1,11 +1,12 @@
 import Icon from './Icons.jsx';
 
-// 四个标签一直在底部：菜谱、识别、新建、设置。
+// 五个标签一直在底部：菜谱、识别、新建、清单、设置。
 // active 由 App 根据当前页面算出来，所以在哪一页都能直接切走，不用先点左上角返回。
 const TABS = [
   { id: 'library', label: '菜谱', icon: 'bowl' },
   { id: 'scan', label: '识别', icon: 'camera' },
   { id: 'new', label: '新建', icon: 'plus', primary: true },
+  { id: 'list', label: '清单', icon: 'basket' },
   { id: 'settings', label: '设置', icon: 'settings' },
 ];
 

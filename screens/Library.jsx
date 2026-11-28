@@ -1,6 +1,8 @@
 import { useMemo } from 'react';
 import Icon from '../components/Icons.jsx';
 import Photo from '../components/Photo.jsx';
+import RecentStrip from '../components/RecentStrip.jsx';
+import { useLongPress } from '../components/longPress.js';
 import { ingredientCount, toneFor } from '../lib/format.js';
 import { searchRecipes, tokensOf } from '../lib/search.js';
 
@@ -22,12 +24,18 @@ function Highlight({ text, tokens }) {
   );
 }
 
-function Card({ recipe, hint, tokens, onOpen }) {
+function Card({ recipe, hint, tokens, onOpen, onLongPress }) {
   const tone = toneFor(recipe.title || '');
   const cover = (recipe.imageIds || [])[0];
   const count = ingredientCount(recipe);
+  const longPress = useLongPress(() => onLongPress && onLongPress(recipe));
   return (
-    <button className="card" onClick={() => onOpen(recipe.id)} style={{ '--tone-a': tone[0], '--tone-b': tone[1] }}>
+    <button
+      className="card"
+      onClick={() => onOpen(recipe.id)}
+      style={{ '--tone-a': tone[0], '--tone-b': tone[1] }}
+      {...longPress}
+    >
       <span className="card-cover">
         {cover ? <Photo id={cover} kind="thumb" title={recipe.title} /> : null}
         {!cover ? <span className="card-letter">{String(recipe.title || '菜').slice(0, 1)}</span> : null}
@@ -50,14 +58,20 @@ function Card({ recipe, hint, tokens, onOpen }) {
   );
 }
 
-function WxRow({ recipe, hint, tokens, onOpen }) {
+function WxRow({ recipe, hint, tokens, onOpen, onLongPress }) {
   const tone = toneFor(recipe.title || '');
   const cover = (recipe.imageIds || [])[0];
   const stepCount = (recipe.steps || []).length;
   const meta = [recipe.servings, recipe.time].filter(Boolean).join(' · ');
   const sub = [meta, stepCount ? `${stepCount} 步` : `${ingredientCount(recipe)} 种食材`].filter(Boolean).join(' · ');
+  const longPress = useLongPress(() => onLongPress && onLongPress(recipe));
   return (
-    <button className="wx-row" onClick={() => onOpen(recipe.id)} style={{ '--tone-a': tone[0], '--tone-b': tone[1] }}>
+    <button
+      className="wx-row"
+      onClick={() => onOpen(recipe.id)}
+      style={{ '--tone-a': tone[0], '--tone-b': tone[1] }}
+      {...longPress}
+    >
       <span className="wx-avatar">
         {cover ? <Photo id={cover} kind="thumb" title={recipe.title} /> : <b>{String(recipe.title || '菜').slice(0, 1)}</b>}
       </span>
@@ -77,7 +91,7 @@ function WxRow({ recipe, hint, tokens, onOpen }) {
   );
 }
 
-export default function Library({ recipes, query, onQuery, tag, onTag, onOpen, onCreate, onScan, onSettings, offline, uiStyle = 'wechat' }) {
+export default function Library({ recipes, query, onQuery, tag, onTag, onOpen, onCreate, onScan, onSettings, offline, uiStyle = 'wechat', onLongPress }) {
   const tokens = useMemo(() => tokensOf(query), [query]);
 
   const tags = useMemo(() => {
@@ -151,6 +165,8 @@ export default function Library({ recipes, query, onQuery, tag, onTag, onOpen, o
         </p>
       ) : null}
 
+      <RecentStrip recipes={recipes} onOpen={onOpen} />
+
       {offline ? (
         <div className="notice">
           <Icon name="clock" size={16} />
@@ -162,13 +178,13 @@ export default function Library({ recipes, query, onQuery, tag, onTag, onOpen, o
         uiStyle === 'wechat-grid' ? (
           <div className="grid">
             {results.map(({ recipe, hint }) => (
-              <Card key={recipe.id} recipe={recipe} hint={hint} tokens={tokens} onOpen={onOpen} />
+              <Card key={recipe.id} recipe={recipe} hint={hint} tokens={tokens} onOpen={onOpen} onLongPress={onLongPress} />
             ))}
           </div>
         ) : (
           <div className="wx-list">
             {results.map(({ recipe, hint }) => (
-              <WxRow key={recipe.id} recipe={recipe} hint={hint} tokens={tokens} onOpen={onOpen} />
+              <WxRow key={recipe.id} recipe={recipe} hint={hint} tokens={tokens} onOpen={onOpen} onLongPress={onLongPress} />
             ))}
           </div>
         )

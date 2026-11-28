@@ -1,17 +1,23 @@
 import { useRef, useState } from 'react';
 import Icon from '../components/Icons.jsx';
+import FavoriteButton from '../components/FavoriteButton.jsx';
 import Photo from '../components/Photo.jsx';
+import { StepTimerChip } from '../components/TimerButton.jsx';
 import { relativeTime } from '../lib/format.js';
+import { cookStats, recordCook, useLibrary } from '../lib/library.js';
+import { parseDurations } from '../lib/duration.js';
 
-export default function Detail({ recipe, onBack, onEdit, onDelete, onCopy }) {
+export default function Detail({ recipe, onBack, onEdit, onDelete, onCopy, onAddToList, onStartTimer, onCooked }) {
   const images = recipe.imageIds || [];
   const [page, setPage] = useState(0);
   const [viewing, setViewing] = useState(false);
   const [sure, setSure] = useState(false);
   const gallery = useRef(null);
+  const library = useLibrary();
 
   const ingredients = (recipe.ingredients || []).filter((item) => item.name);
   const steps = (recipe.steps || []).filter(Boolean);
+  const stats = cookStats(recipe.id);
 
   const onScroll = (event) => {
     const node = event.currentTarget;
@@ -27,6 +33,7 @@ export default function Detail({ recipe, onBack, onEdit, onDelete, onCopy }) {
         </button>
         <strong>{recipe.title || '菜谱'}</strong>
         <div className="bar-actions">
+          <FavoriteButton id={recipe.id} />
           <button className="round plain" onClick={onCopy} aria-label="复制菜谱文字">
             <Icon name="copy" size={19} />
           </button>
@@ -80,6 +87,14 @@ export default function Detail({ recipe, onBack, onEdit, onDelete, onCopy }) {
         <section className="block">
           <h2>
             食材<span>{ingredients.length}</span>
+            <button
+              className="block-add"
+              onClick={() => onAddToList(recipe)}
+              aria-label="把这道菜的食材加入购物清单"
+            >
+              <Icon name="plus" size={15} width={2.2} />
+              加进清单
+            </button>
           </h2>
           <ul className="ingredients">
             {ingredients.map((item, index) => (
@@ -99,12 +114,24 @@ export default function Detail({ recipe, onBack, onEdit, onDelete, onCopy }) {
             做法<span>{steps.length} 步</span>
           </h2>
           <ol className="steps">
-            {steps.map((step, index) => (
-              <li key={index}>
-                <span className="step-no">{index + 1}</span>
-                <p>{step}</p>
-              </li>
-            ))}
+            {steps.map((step, index) => {
+              const durations = parseDurations(step);
+              const first = durations.length ? durations[0] : null;
+              return (
+                <li key={index}>
+                  <span className="step-no">{index + 1}</span>
+                  <p>{step}</p>
+                  {first ? (
+                    <StepTimerChip
+                      raw={first.raw}
+                      seconds={first.seconds}
+                      stepIndex={index}
+                      onRequest={onStartTimer}
+                    />
+                  ) : null}
+                </li>
+              );
+            })}
           </ol>
         </section>
       ) : null}
@@ -124,6 +151,21 @@ export default function Detail({ recipe, onBack, onEdit, onDelete, onCopy }) {
       ) : null}
 
       <footer className="detail-foot">
+        {stats.count ? (
+          <p className="cook-line">
+            上次做过：{relativeTime(stats.lastAt)} · 共 {stats.count} 次
+          </p>
+        ) : null}
+        <button
+          className="btn primary cook-btn"
+          onClick={() => {
+            recordCook(recipe.id);
+            onCooked();
+          }}
+        >
+          <Icon name="flame" size={16} />
+          做过了，记一笔
+        </button>
         <p>最后编辑于 {relativeTime(recipe.updatedAt)}</p>
         <button
           className={`btn danger${sure ? ' sure' : ''}`}

@@ -1,17 +1,23 @@
 import { Component, useCallback, useEffect, useRef, useState } from 'react';
 import './style.css';
 import './wechat.css';
+import Icon from './components/Icons.jsx';
 import TabBar from './components/TabBar.jsx';
 import { forgetImage } from './components/Photo.jsx';
+import { TimerHost, TimerIndicator, TimerSheet } from './components/TimerButton.jsx';
 import { asText, copyText } from './lib/format.js';
 import { allRecipes, deleteImages, deleteRecipe, putImage, putRecipe, uid } from './lib/db.js';
 import { SEED_RECIPES } from './lib/seed.js';
 import { useUiStyle } from './lib/ui.js';
+import { toggleFavorite, forgetRecipe, useLibrary } from './lib/library.js';
+import { addRecipeToList } from './lib/shopping.js';
+import { getTimer, startTimer } from './lib/timer.js';
 import Detail from './screens/Detail.jsx';
 import Editor from './screens/Editor.jsx';
 import Library from './screens/Library.jsx';
 import Scan from './screens/Scan.jsx';
 import Settings from './screens/Settings.jsx';
+import Shopping from './screens/Shopping.jsx';
 
 const byUpdated = (a, b) => (b.updatedAt || 0) - (a.updatedAt || 0);
 
@@ -46,7 +52,12 @@ export default function App() {
   const [tag, setTag] = useState('');
   const [toast, setToast] = useState('');
   const [offline, setOffline] = useState(false);
+  const [timerOpen, setTimerOpen] = useState(false);
+  const [pendingTimer, setPendingTimer] = useState(null);
+  const [sheet, setSheet] = useState(null);
+  const [sheetSure, setSheetSure] = useState(false);
   const uiStyle = useUiStyle();
+  const library = useLibrary();
   // 每一页各记一个滚动位置，来回切标签还能回到原处。
   const scrolls = useRef({});
   // 编辑页、识别页在离开前的确认，由页面自己注册进来。
@@ -111,6 +122,7 @@ export default function App() {
   const activeTab = (() => {
     if (view.name === 'library' || view.name === 'detail') return 'library';
     if (view.name === 'scan') return 'scan';
+    if (view.name === 'shopping') return 'list';
     if (view.name === 'settings') return 'settings';
     if (view.name === 'editor') {
       const from = (view.from && view.from.name) || 'library';
@@ -124,12 +136,14 @@ export default function App() {
   const tabRoot = {
     library: { name: 'library' },
     scan: { name: 'scan', from: { name: 'library' } },
+    list: { name: 'shopping' },
     settings: { name: 'settings' },
   };
 
   const atTabRoot = (tab) => {
     if (tab === 'library') return view.name === 'library';
     if (tab === 'scan') return view.name === 'scan';
+    if (tab === 'list') return view.name === 'shopping';
     if (tab === 'settings') return view.name === 'settings';
     return view.name === 'editor' && activeTab === 'new';
   };
@@ -198,12 +212,44 @@ export default function App() {
     try {
       await deleteRecipe(recipe);
       (recipe.imageIds || []).forEach(forgetImage);
+      forgetRecipe(recipe.id);
       setRecipes((list) => (list || []).filter((item) => item.id !== recipe.id));
       setView({ name: 'library' });
       notify('已删除');
     } catch (error) {
       notify(error.message || '删除失败，请再试一次');
     }
+  };
+
+  // 长按列表卡片弹出的操作表：收藏 / 加清单 / 复制 / 删除。
+  const openSheet = (recipe) => {
+    setSheetSure(false);
+    setSheet(recipe);
+  };
+
+  const addToList = (recipe) => {
+    const { added, merged } = addRecipeToList(recipe);
+    notify(merged ? `已加入清单，同名食材合并了 ${merged} 项` : `已把 ${added} 样食材加入清单`);
+  };
+
+  // 步骤上的计时按钮：有计时在跑就先问一句要不要替换（B9），没有就直接开始。
+  const requestTimer = (detail) => {
+    const current = getTimer();
+    const request = { ...detail, recipeId: view.id || '' };
+    if (current && current.running) {
+      setPendingTimer(request);
+      setTimerOpen(true);
+      return;
+    }
+    startTimer(request);
+    setPendingTimer(null);
+    setTimerOpen(true);
+  };
+
+  const replaceTimer = () => {
+    if (!pendingTimer) return;
+    startTimer(pendingTimer);
+    setPendingTimer(null);
   };
 
   const copy = async (recipe) => {
@@ -242,6 +288,7 @@ export default function App() {
             onSettings={() => go({ name: 'settings' })}
             offline={offline}
             uiStyle={uiStyle}
+            onLongPress={openSheet}
           />
         ) : null}
 
@@ -253,6 +300,9 @@ export default function App() {
             onEdit={() => openEditor({ ...current, photos: (current.imageIds || []).map((id) => ({ id, key: id })) }, { name: 'detail', id: current.id })}
             onDelete={() => remove(current)}
             onCopy={() => copy(current)}
+            onAddToList={addToList}
+            onStartTimer={requestTimer}
+            onCooked={() => notify('记下了，做的什么好吃的？')}
           />
         ) : null}
 
@@ -263,10 +313,13 @@ export default function App() {
             warnings={view.initial.warnings}
             rawText={view.initial.rawText}
             leaveGuard={leaveGuard}
+            onStartTimer={requestTimer}
             onCancel={() => setView(view.from || { name: 'library' })}
             onSave={save}
           />
         ) : null}
+
+        {view.name === 'shopping' ? <Shopping /> : null}
 
         {view.name === 'scan' ? (
           <Scan
@@ -294,6 +347,79 @@ export default function App() {
         ) : null}
 
         <TabBar active={activeTab} onSelect={goTab} />
+
+        <TimerHost />
+        <TimerIndicator hidden={timerOpen} onOpen={() => setTimerOpen(true)} />
+        <TimerSheet
+          open={timerOpen}
+          onClose={() => setTimerOpen(false)}
+          pending={pendingTimer}
+          onReplace={replaceTimer}
+        />
+
+        {sheet ? (
+          <>
+            <div className="sheet-mask" onClick={() => setSheet(null)} aria-hidden="true" />
+            <div className="sheet action-sheet" role="dialog" aria-label="菜谱操作">
+              <p className="sheet-title">{sheet.title || '未命名菜谱'}</p>
+              <button
+                type="button"
+                className="sheet-action"
+                onClick={() => {
+                  const on = toggleFavorite(sheet.id);
+                  setSheet(null);
+                  notify(on ? '已收藏' : '已取消收藏');
+                }}
+              >
+                <Icon name="star" size={17} filled={library.favorites.some((item) => item.id === sheet.id)} />
+                {library.favorites.some((item) => item.id === sheet.id) ? '取消收藏' : '收藏'}
+              </button>
+              <button
+                type="button"
+                className="sheet-action"
+                onClick={() => {
+                  addToList(sheet);
+                  setSheet(null);
+                }}
+              >
+                <Icon name="basket" size={17} />
+                加入购物清单
+              </button>
+              <button
+                type="button"
+                className="sheet-action"
+                onClick={async () => {
+                  const ok = await copyText(asText(sheet));
+                  setSheet(null);
+                  notify(ok ? '菜谱文字已复制' : '复制失败，可以长按选中文字');
+                }}
+              >
+                <Icon name="copy" size={17} />
+                复制菜谱文字
+              </button>
+              <button
+                type="button"
+                className={`sheet-action danger${sheetSure ? ' sure' : ''}`}
+                onClick={() => {
+                  if (sheetSure) {
+                    const target = sheet;
+                    setSheet(null);
+                    remove(target);
+                  } else {
+                    setSheetSure(true);
+                    setTimeout(() => setSheetSure(false), 3200);
+                  }
+                }}
+              >
+                <Icon name="trash" size={17} />
+                {sheetSure ? '再点一次，删除这条菜谱' : '删除这条菜谱'}
+              </button>
+              <button type="button" className="sheet-action cancel" onClick={() => setSheet(null)}>
+                取消
+              </button>
+            </div>
+          </>
+        ) : null}
 
         {toast ? <div className="toast" role="status">{toast}</div> : null}
       </div>
