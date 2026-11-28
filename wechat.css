@@ -822,3 +822,40 @@ html[data-ui^="wechat"] .wx-style-copy { flex: 1; min-width: 0; display: flex; f
 html[data-ui^="wechat"] .wx-style-copy b { font-size: 15px; font-weight: 500; }
 html[data-ui^="wechat"] .wx-style-copy small { font-size: 11.5px; color: var(--wx-muted); }
 html[data-ui^="wechat"] .wx-style-check { flex: none; color: var(--wx-blue); font-size: 17px; font-weight: 700; }
+
+/* ── 按压反馈与过渡：iOS 的触感 ────────────────────── */
+html[data-ui^="wechat"] .btn,
+html[data-ui^="wechat"] .chip,
+html[data-ui^="wechat"] .set-seg button,
+html[data-ui^="wechat"] .wx-style-row,
+html[data-ui^="wechat"] .shot,
+html[data-ui^="wechat"] .wx-tab {
+  transition: transform 0.18s cubic-bezier(0.22, 0.9, 0.26, 1), opacity 0.18s, background-color 0.18s, color 0.18s;
+}
+html[data-ui^="wechat"] .btn:active,
+html[data-ui^="wechat"] .chip:active { transform: scale(0.94); opacity: 0.85; }
+html[data-ui^="wechat"] .wx-tab:active { opacity: 0.6; }
+html[data-ui^="wechat"] .wx-tab .icon,
+html[data-ui^="wechat"] .wx-tab span { transition: transform 0.18s cubic-bezier(0.22, 0.9, 0.26, 1); }
+html[data-ui^="wechat"] .wx-tab:active .icon { transform: scale(0.88); }
+html[data-ui^="wechat"] .wx-row,
+html[data-ui^="wechat"] .link-row,
+html[data-ui^="wechat"] .card,
+html[data-ui^="wechat"] .gallery-item {
+  transition: background-color 0.15s, transform 0.2s cubic-bezier(0.22, 0.9, 0.26, 1);
+}
+html[data-ui^="wechat"] .card:active { transform: scale(0.97); }
+html[data-ui^="wechat"] .round,
+html[data-ui^="wechat"] .text-btn { transition: opacity 0.15s, transform 0.15s; }
+html[data-ui^="wechat"] .round:active,
+html[data-ui^="wechat"] .text-btn:active { opacity: 0.45; }
+html[data-ui^="wechat"] .bar .round:active { transform: scale(0.9); }
+html[data-ui^="wechat"] .screen-enter { animation: wx-screen-in 0.28s cubic-bezier(0.22, 0.9, 0.26, 1) both; }
+@keyframes wx-screen-in {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@media (prefers-reduced-motion: reduce) {
+  html[data-ui^="wechat"] .screen-enter { animation: none; }
+  html[data-ui^="wechat"] * { transition: none !important; }
+}

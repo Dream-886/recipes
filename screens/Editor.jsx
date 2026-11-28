@@ -169,7 +169,7 @@ export default function Editor({ initial, banner, warnings, rawText, onSave, onC
   };
 
   return (
-    <div className="editor">
+    <div className="editor screen-enter">
       <header className="bar sticky">
         <button className="text-btn" onClick={cancel}>取消</button>
         <strong>{isNew ? '新菜谱' : '编辑菜谱'}</strong>

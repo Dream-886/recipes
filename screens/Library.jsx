@@ -102,7 +102,7 @@ export default function Library({ recipes, query, onQuery, tag, onTag, onOpen, o
   const searching = tokens.length > 0;
 
   return (
-    <div className="library">
+    <div className="library screen-enter">
       <header className="lib-head">
         <div>
           <h1>菜谱库</h1>

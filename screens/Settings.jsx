@@ -195,7 +195,7 @@ export default function Settings({ recipes, onBack, onImported }) {
 
 
   return (
-    <div className="settings">
+    <div className="settings screen-enter">
       <header className="bar">
         <button className="round plain" onClick={onBack} aria-label="返回">
           <Icon name="back" size={20} />

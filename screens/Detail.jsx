@@ -20,7 +20,7 @@ export default function Detail({ recipe, onBack, onEdit, onDelete, onCopy }) {
   };
 
   return (
-    <div className="detail">
+    <div className="detail screen-enter">
       <header className="bar">
         <button className="round plain" onClick={onBack} aria-label="返回">
           <Icon name="back" size={20} />
