@@ -4,7 +4,7 @@ import './wechat.css';
 import Icon from './components/Icons.jsx';
 import TabBar from './components/TabBar.jsx';
 import { forgetImage } from './components/Photo.jsx';
-import { TimerHost, TimerIndicator, TimerSheet } from './components/TimerButton.jsx';
+import { TimerIndicator, TimerSheet } from './components/TimerButton.jsx';
 import { asText, copyText } from './lib/format.js';
 import { allRecipes, deleteImages, deleteRecipe, putImage, putRecipe, uid } from './lib/db.js';
 import { SEED_RECIPES } from './lib/seed.js';
@@ -348,7 +348,6 @@ export default function App() {
 
         <TabBar active={activeTab} onSelect={goTab} />
 
-        <TimerHost />
         <TimerIndicator hidden={timerOpen} onOpen={() => setTimerOpen(true)} />
         <TimerSheet
           open={timerOpen}

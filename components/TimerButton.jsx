@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import Icon from './Icons.jsx';
-import { getTimer, pauseTimer, resetTimer, resumeTimer, stopTimer, useCountdown, useTimer } from '../lib/timer.js';
+import { getTimer, pauseTimer, resetTimer, resumeTimer, stopTimer, useTimer } from '../lib/timer.js';
 
 // 步骤计时三件套：
 //   StepTimerChip —— 步骤右侧的「⏱ 50 分钟」按钮（详情页和编辑页都用）
@@ -37,7 +37,7 @@ export function TimerSheet({ open, onClose, pending, onReplace }) {
   const [, setTick] = useState(0);
   const sureStop = useRef(false);
 
-  // 面板开着时每 200ms 刷新一次显示（提示音由 TimerHost 负责，这里只管显示）。
+  // 面板开着时每 200ms 刷新一次显示（到点响铃由 lib/timer.js 的看门狗负责，这里只管显示）。
   useEffect(() => {
     if (!open) return undefined;
     const handle = setInterval(() => setTick((value) => value + 1), 200);
@@ -145,10 +145,5 @@ export function TimerIndicator({ hidden, onOpen }) {
   );
 }
 
-/// 常驻的计时节拍器：到点响提示音、把状态翻到「时间到」。
-/// 面板开不开都要响，所以放在 App 这一层。
-export function TimerHost() {
-  const state = useTimer();
-  useCountdown(Boolean(state && state.running));
-  return null;
-}
+/// 到点响铃与状态翻转由 lib/timer.js 的模块级看门狗负责（跟界面在不在无关），
+/// 这里不再需要常驻组件；面板和顶部指示自己会读 getTimer()。
