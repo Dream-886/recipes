@@ -19,6 +19,8 @@ import Library from './screens/Library.jsx';
 import Scan from './screens/Scan.jsx';
 import Settings from './screens/Settings.jsx';
 import Shopping from './screens/Shopping.jsx';
+import CookMode from './screens/CookMode.jsx';
+import { requestWakeLock } from './lib/cookmode.js';
 
 const byUpdated = (a, b) => (b.updatedAt || 0) - (a.updatedAt || 0);
 
@@ -97,8 +99,13 @@ export default function App() {
 
   useEffect(() => {
     const target = scrolls.current[view.name] || 0;
-    const frame = requestAnimationFrame(() => window.scrollTo(0, target));
-    return () => cancelAnimationFrame(frame);
+    // 不用 rAF：WebView 切后台时 rAF 会停，回来位置就丢了；setTimeout 不受影响。
+    // 打两枪是为了防图片加载晚导致高度变化，第二枪把位置钉住。
+    const timers = [
+      setTimeout(() => window.scrollTo(0, target), 0),
+      setTimeout(() => window.scrollTo(0, target), 150),
+    ];
+    return () => timers.forEach((handle) => clearTimeout(handle));
   }, [view]);
 
   // 换页之前记下这一页滚到哪儿了，切回来还停在原处。
@@ -162,7 +169,7 @@ export default function App() {
     else go(tabRoot[tab]);
   };
 
-  const current = view.name === 'detail' ? recipes.find((recipe) => recipe.id === view.id) : null;
+  const current = view.name === 'detail' || view.name === 'cookmode' ? recipes.find((recipe) => recipe.id === view.id) : null;
 
   const save = async (draft) => {
     const imageIds = [];
@@ -307,6 +314,19 @@ export default function App() {
             onAddToList={addToList}
             onStartTimer={requestTimer}
             onCooked={() => notify('记下了，做的什么好吃的？')}
+            onCookMode={() => {
+              // 必须在这个点击手势里申请常亮；页面不可见时申请会被拒。
+              requestWakeLock().catch(() => {});
+              go({ name: 'cookmode', id: current.id });
+            }}
+          />
+        ) : null}
+
+        {view.name === 'cookmode' && current ? (
+          <CookMode
+            recipe={current}
+            onClose={() => go({ name: 'detail', id: current.id })}
+            onStartTimer={requestTimer}
           />
         ) : null}
 
@@ -350,7 +370,7 @@ export default function App() {
           </div>
         ) : null}
 
-        <TabBar active={activeTab} onSelect={goTab} />
+        {view.name !== 'cookmode' ? <TabBar active={activeTab} onSelect={goTab} /> : null}
 
         <TimerIndicator hidden={timerOpen} onOpen={() => setTimerOpen(true)} />
         <TimerSheet

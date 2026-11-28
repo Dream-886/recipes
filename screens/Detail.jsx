@@ -8,7 +8,7 @@ import { cookStats, recordCook, useLibrary } from '../lib/library.js';
 import { parseDurations } from '../lib/duration.js';
 import { forgetServings, lastServings, parseServings, rememberServings, scaleRecipe } from '../lib/scaling.js';
 
-export default function Detail({ recipe, onBack, onEdit, onDelete, onCopy, onAddToList, onStartTimer, onCooked }) {
+export default function Detail({ recipe, onBack, onEdit, onDelete, onCopy, onAddToList, onStartTimer, onCooked, onCookMode }) {
   const images = recipe.imageIds || [];
   const [page, setPage] = useState(0);
   const [viewing, setViewing] = useState(false);
@@ -199,6 +199,10 @@ export default function Detail({ recipe, onBack, onEdit, onDelete, onCopy, onAdd
         <section className="block">
           <h2>
             做法<span>{steps.length} 步</span>
+            <button type="button" className="block-add" onClick={onCookMode}>
+              <Icon name="hat" size={14} />
+              烹饪模式
+            </button>
           </h2>
           <ol className="steps">
             {steps.map((step, index) => {

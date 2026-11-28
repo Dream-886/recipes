@@ -56,6 +56,8 @@ const PATHS = {
   basket:
     'M15 11v9M19 11l-4-7M2 11h20M3.5 11l1.6 7.4a2 2 0 0 0 2 1.6h9.8a2 2 0 0 0 2-1.6l1.7-7.4M4.5 15.5h15M5 11l4-7M9 11v9',
   checks: 'M13 5h8M13 12h8M13 19h8M3 17l2 2 4-4M3 7l2 2 4-4',
+  hat:
+    'M17 21a1 1 0 0 0 1-1v-5.35c0-.457.286-.818.63-1.11A6 6 0 0 0 12 3a6 6 0 0 0-6.63 10.54c.344.292.63.653.63 1.11V20a1 1 0 0 0 1 1zM6 17h12',
 };
 
 export default function Icon({ name, size = 22, width = 1.9, className = '', filled = false }) {
