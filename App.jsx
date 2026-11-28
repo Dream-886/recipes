@@ -11,6 +11,7 @@ import { SEED_RECIPES } from './lib/seed.js';
 import { useUiStyle } from './lib/ui.js';
 import { toggleFavorite, forgetRecipe, useLibrary } from './lib/library.js';
 import { addRecipeToList } from './lib/shopping.js';
+import { forgetServings } from './lib/scaling.js';
 import { getTimer, startTimer } from './lib/timer.js';
 import Detail from './screens/Detail.jsx';
 import Editor from './screens/Editor.jsx';
@@ -191,6 +192,9 @@ export default function App() {
       updatedAt: now,
     };
     await putRecipe(recipe);
+
+    // 用户改过食材，旧的记忆份量基准就不可信了：回到原方（S10）。
+    forgetServings(recipe.id);
 
     const removed = (draft.originalImageIds || []).filter((id) => !imageIds.includes(id));
     if (removed.length) {

@@ -6,6 +6,7 @@ import { StepTimerChip } from '../components/TimerButton.jsx';
 import { relativeTime } from '../lib/format.js';
 import { cookStats, recordCook, useLibrary } from '../lib/library.js';
 import { parseDurations } from '../lib/duration.js';
+import { forgetServings, lastServings, parseServings, rememberServings, scaleRecipe } from '../lib/scaling.js';
 
 export default function Detail({ recipe, onBack, onEdit, onDelete, onCopy, onAddToList, onStartTimer, onCooked }) {
   const images = recipe.imageIds || [];
@@ -18,6 +19,32 @@ export default function Detail({ recipe, onBack, onEdit, onDelete, onCopy, onAdd
   const ingredients = (recipe.ingredients || []).filter((item) => item.name);
   const steps = (recipe.steps || []).filter(Boolean);
   const stats = cookStats(recipe.id);
+
+  // 份量换算：没有份量（或写成「3-4 人份」这种范围值）就绝不给换算入口，也不猜。
+  const parsedServings = parseServings(recipe.servings);
+  const baseServings = parsedServings ? parsedServings.servings : null;
+  const [scalingOpen, setScalingOpen] = useState(false);
+  const [chosen, setChosen] = useState(() => lastServings(recipe.id));
+  const [customServings, setCustomServings] = useState('');
+  const scaled =
+    chosen && baseServings && chosen !== baseServings
+      ? scaleRecipe({ ...recipe, ingredients }, chosen)
+      : null;
+
+  const pickServings = (value) => {
+    const target = Math.max(1, Math.floor(Number(value) || 0));
+    if (!baseServings || !Number.isFinite(target) || target <= 0) return;
+    setChosen(target);
+    setCustomServings('');
+    if (target === baseServings) forgetServings(recipe.id);
+    else rememberServings(recipe.id, target);
+  };
+
+  const resetServings = () => {
+    setChosen(baseServings);
+    setCustomServings('');
+    forgetServings(recipe.id);
+  };
 
   const onScroll = (event) => {
     const node = event.currentTarget;
@@ -73,13 +100,63 @@ export default function Detail({ recipe, onBack, onEdit, onDelete, onCopy, onAdd
         ) : null}
         {(recipe.servings || recipe.time) ? (
           <p className="detail-meta">
-            {recipe.servings ? (
+            {recipe.servings && baseServings ? (
+              <button
+                type="button"
+                className="scaling-entry"
+                onClick={() => setScalingOpen((value) => !value)}
+                aria-expanded={scalingOpen}
+              >
+                <Icon name="users" size={15} />
+                {chosen && chosen !== baseServings ? (
+                  <span>{chosen} 人份（原方 {parsedServings.raw}）</span>
+                ) : (
+                  <span>{recipe.servings}</span>
+                )}
+                <Icon name={scalingOpen ? 'up' : 'down'} size={12} width={2.2} />
+              </button>
+            ) : recipe.servings ? (
               <span><Icon name="users" size={15} /> {recipe.servings}</span>
             ) : null}
             {recipe.time ? (
               <span><Icon name="clock" size={15} /> {recipe.time}</span>
             ) : null}
           </p>
+        ) : null}
+
+        {baseServings && scalingOpen ? (
+          <div className="scaling-bar">
+            {[...new Set([2, 4, 6, baseServings])]
+              .filter((value) => value >= 1)
+              .sort((a, b) => a - b)
+              .map((value) => (
+                <button
+                  key={value}
+                  type="button"
+                  className={`scaling-chip${(chosen || baseServings) === value ? ' on' : ''}`}
+                  onClick={() => pickServings(value)}
+                  aria-pressed={(chosen || baseServings) === value}
+                >
+                  {value}
+                </button>
+              ))}
+            <span className="scaling-unit">人份</span>
+            <input
+              className="scaling-custom"
+              type="number"
+              min="1"
+              placeholder="自定义"
+              value={customServings}
+              onChange={(event) => setCustomServings(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter') {
+                  event.preventDefault();
+                  pickServings(customServings);
+                }
+              }}
+            />
+            <button type="button" className="scaling-reset" onClick={resetServings}>回到原方</button>
+          </div>
         ) : null}
       </div>
 
@@ -97,14 +174,24 @@ export default function Detail({ recipe, onBack, onEdit, onDelete, onCopy, onAdd
             </button>
           </h2>
           <ul className="ingredients">
-            {ingredients.map((item, index) => (
-              <li key={`${item.name}-${index}`}>
-                <span className="ing-name">{item.name}</span>
-                <span className="ing-line" aria-hidden="true" />
-                <span className={`ing-amount${item.amount ? '' : ' blank'}`}>{item.amount || '—'}</span>
-              </li>
-            ))}
+            {ingredients.map((item, index) => {
+              // 换算后的用量直接替换显示，不并列两个数；算不出的标「按口味加」。
+              const shown = scaled ? scaled.ingredients[index] : null;
+              const amount = shown ? shown.amount : item.amount;
+              const byTaste = Boolean(shown && shown.note === '按口味加');
+              return (
+                <li key={`${item.name}-${index}`}>
+                  <span className="ing-name">{item.name}</span>
+                  <span className="ing-line" aria-hidden="true" />
+                  <span className={`ing-amount${!amount ? ' blank' : ''}${byTaste ? ' vague' : ''}`}>{amount || '—'}</span>
+                  {byTaste ? <span className="ing-note">按口味加</span> : null}
+                </li>
+              );
+            })}
           </ul>
+          {scaled && scaled.vague.length ? (
+            <p className="scaling-vague">{scaled.vague.join('、')} 按口味加</p>
+          ) : null}
         </section>
       ) : null}
 

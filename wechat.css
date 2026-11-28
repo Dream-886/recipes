@@ -1216,3 +1216,78 @@ html[data-ui^="wechat"] .sheet-field input {
 }
 html[data-ui^="wechat"] .sheet-actions { display: flex; gap: 10px; margin-top: 16px; }
 html[data-ui^="wechat"] .sheet-actions .btn { flex: 1; font-size: 14px; }
+
+/* ── 份量换算 ──────────────────────────────────────── */
+html[data-ui^="wechat"] .scaling-entry {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 8px 2px 0;
+  margin: -2px 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--wx-blue);
+  font-size: inherit;
+  font-variant-numeric: tabular-nums;
+}
+html[data-ui^="wechat"] .scaling-entry .icon:last-child { opacity: 0.7; }
+html[data-ui^="wechat"] .scaling-entry:active { opacity: 0.6; }
+html[data-ui^="wechat"] .scaling-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 10px 16px 0;
+  padding: 10px 12px;
+  background: var(--wx-surface);
+  border-radius: var(--wx-r-card);
+  animation: wx-screen-in 0.22s cubic-bezier(0.22, 0.9, 0.26, 1) both;
+}
+html[data-ui^="wechat"] .scaling-chip {
+  min-width: 38px;
+  min-height: 34px;
+  padding: 0 10px;
+  border-radius: 9px;
+  background: var(--wx-tag);
+  color: var(--wx-ink);
+  font-size: 15px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  transition: transform 0.15s, background-color 0.15s, color 0.15s;
+}
+html[data-ui^="wechat"] .scaling-chip.on {
+  background: var(--wx-blue);
+  color: #fff;
+}
+html[data-ui^="wechat"] .scaling-chip:active { transform: scale(0.92); }
+html[data-ui^="wechat"] .scaling-unit { font-size: 13px; color: var(--wx-muted); }
+html[data-ui^="wechat"] .scaling-custom {
+  width: 74px;
+  min-height: 34px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 9px;
+  background: var(--wx-tag);
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+  color: var(--wx-ink);
+}
+html[data-ui^="wechat"] .scaling-custom::placeholder { color: var(--wx-faint); }
+html[data-ui^="wechat"] .scaling-reset {
+  margin-left: auto;
+  color: var(--wx-blue);
+  font-size: 14px;
+  font-weight: 500;
+}
+html[data-ui^="wechat"] .scaling-reset:active { opacity: 0.5; }
+html[data-ui^="wechat"] .ing-note {
+  flex: none;
+  font-size: 11px;
+  color: var(--wx-faint);
+}
+html[data-ui^="wechat"] .ing-amount.vague { color: var(--wx-faint); }
+html[data-ui^="wechat"] .scaling-vague {
+  margin-top: 6px;
+  font-size: 12px;
+  color: var(--wx-faint);
+}
