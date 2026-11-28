@@ -58,6 +58,8 @@ const PATHS = {
   checks: 'M13 5h8M13 12h8M13 19h8M3 17l2 2 4-4M3 7l2 2 4-4',
   hat:
     'M17 21a1 1 0 0 0 1-1v-5.35c0-.457.286-.818.63-1.11A6 6 0 0 0 12 3a6 6 0 0 0-6.63 10.54c.344.292.63.653.63 1.11V20a1 1 0 0 0 1 1zM6 17h12',
+  share:
+    'M18 3a2 2 0 1 0 0 4 2 2 0 0 0 0-4ZM6 10a2 2 0 1 0 0 4 2 2 0 0 0 0-4ZM18 17a2 2 0 1 0 0 4 2 2 0 0 0 0-4ZM8.59 13.51l6.83 3.98M15.41 6.51l-6.83 3.98',
 };
 
 export default function Icon({ name, size = 22, width = 1.9, className = '', filled = false }) {

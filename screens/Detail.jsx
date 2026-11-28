@@ -8,7 +8,7 @@ import { cookStats, recordCook, useLibrary } from '../lib/library.js';
 import { parseDurations } from '../lib/duration.js';
 import { forgetServings, lastServings, parseServings, rememberServings, scaleRecipe } from '../lib/scaling.js';
 
-export default function Detail({ recipe, onBack, onEdit, onDelete, onCopy, onAddToList, onStartTimer, onCooked, onCookMode }) {
+export default function Detail({ recipe, onBack, onEdit, onDelete, onCopy, onAddToList, onStartTimer, onCooked, onCookMode, onShare }) {
   const images = recipe.imageIds || [];
   const [page, setPage] = useState(0);
   const [viewing, setViewing] = useState(false);
@@ -61,6 +61,9 @@ export default function Detail({ recipe, onBack, onEdit, onDelete, onCopy, onAdd
         <strong>{recipe.title || '菜谱'}</strong>
         <div className="bar-actions">
           <FavoriteButton id={recipe.id} />
+          <button className="round plain" onClick={onShare} aria-label="分享这道菜">
+            <Icon name="share" size={19} />
+          </button>
           <button className="round plain" onClick={onCopy} aria-label="复制菜谱文字">
             <Icon name="copy" size={19} />
           </button>

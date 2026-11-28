@@ -4,6 +4,7 @@ import './wechat.css';
 import Icon from './components/Icons.jsx';
 import TabBar from './components/TabBar.jsx';
 import { forgetImage } from './components/Photo.jsx';
+import ShareSheet from './components/ShareSheet.jsx';
 import { TimerIndicator, TimerSheet } from './components/TimerButton.jsx';
 import { asText, copyText } from './lib/format.js';
 import { allRecipes, deleteImages, deleteRecipe, putImage, putRecipe, uid } from './lib/db.js';
@@ -59,6 +60,7 @@ export default function App() {
   const [pendingTimer, setPendingTimer] = useState(null);
   const [sheet, setSheet] = useState(null);
   const [sheetSure, setSheetSure] = useState(false);
+  const [shareFor, setShareFor] = useState(null);
   const uiStyle = useUiStyle();
   const library = useLibrary();
   // 每一页各记一个滚动位置，来回切标签还能回到原处。
@@ -314,6 +316,7 @@ export default function App() {
             onAddToList={addToList}
             onStartTimer={requestTimer}
             onCooked={() => notify('记下了，做的什么好吃的？')}
+            onShare={() => setShareFor(current)}
             onCookMode={() => {
               // 必须在这个点击手势里申请常亮；页面不可见时申请会被拒。
               requestWakeLock().catch(() => {});
@@ -379,6 +382,10 @@ export default function App() {
           pending={pendingTimer}
           onReplace={replaceTimer}
         />
+
+        {shareFor ? (
+          <ShareSheet recipe={shareFor} onClose={() => setShareFor(null)} notify={notify} />
+        ) : null}
 
         {sheet ? (
           <>

@@ -1404,3 +1404,61 @@ html[data-ui^="wechat"] .cook-btn {
 html[data-ui^="wechat"] .cook-btn:active { transform: scale(0.97); }
 html[data-ui^="wechat"] .cook-btn:disabled { opacity: 0.35; }
 html[data-ui^="wechat"] .cook-btn.primary { background: var(--wx-blue); color: #fff; }
+
+/* ── 分享面板 ──────────────────────────────────────── */
+html[data-ui^="wechat"] .share-preview {
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  max-height: 42vh;
+  margin: 10px 0 14px;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  background: var(--wx-tag);
+  border-radius: var(--wx-r-card);
+}
+html[data-ui^="wechat"] .share-preview img {
+  display: block;
+  width: 100%;
+  border-radius: var(--wx-r-card);
+}
+html[data-ui^="wechat"] .share-preview-fail {
+  padding: 24px 16px;
+  font-size: 13px;
+  color: var(--wx-muted);
+  text-align: center;
+}
+html[data-ui^="wechat"] .share-spinner {
+  display: block;
+  width: 26px;
+  height: 26px;
+  margin: 40px auto;
+  border: 2.5px solid var(--wx-line);
+  border-top-color: var(--wx-blue);
+  border-radius: 50%;
+  animation: share-spin 0.8s linear infinite;
+}
+@keyframes share-spin {
+  to { transform: rotate(360deg); }
+}
+html[data-ui^="wechat"] .share-actions { display: flex; flex-direction: column; gap: 8px; }
+html[data-ui^="wechat"] .share-actions .btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: 100%;
+  min-height: 46px;
+  font-size: 16px;
+}
+html[data-ui^="wechat"] .share-manual { margin-top: 12px; }
+html[data-ui^="wechat"] .share-manual p { font-size: 12px; color: var(--wx-muted); margin-bottom: 6px; }
+html[data-ui^="wechat"] .share-manual textarea {
+  width: 100%;
+  border: 0;
+  border-radius: var(--wx-r-tile);
+  background: var(--wx-tag);
+  padding: 10px;
+  font-size: 12px;
+  color: var(--wx-ink);
+}
