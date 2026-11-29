@@ -155,10 +155,16 @@ export default function Library({ recipes, query, onQuery, tag, onTag, onOpen, o
     <div className="library screen-enter">
       <header className={`lib-head${collapsed ? ' collapsed' : ''}`}>
         <div>
-          <h1>菜谱库</h1>
-          <p className="lib-sub">
-            {recipes.length ? `已收好 ${recipes.length} 道配方` : '把配方一张张收进来'}
-          </p>
+          {collapsed ? (
+            <span className="lib-title-small">菜谱库</span>
+          ) : (
+            <>
+              <h1>菜谱库</h1>
+              <p className="lib-sub">
+                {recipes.length ? `已收好 ${recipes.length} 道配方` : '把配方一张张收进来'}
+              </p>
+            </>
+          )}
         </div>
         <div className="lib-head-actions">
           <button className="round plain" onClick={onCreate} aria-label="新建菜谱">

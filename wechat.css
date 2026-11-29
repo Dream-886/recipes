@@ -1744,3 +1744,11 @@ html[data-ui^="wechat"] .lib-head-actions {
 }
 /* 「今天吃什么」要跟下面的列表同宽 */
 html[data-ui^="wechat"] .row-action { width: calc(100% - 32px); }
+
+/* 收起后的小标题：换节点而不是字号过渡，避免样式重算卡住 */
+html[data-ui^="wechat"] .lib-head .lib-title-small {
+  font-size: var(--fs-17);
+  font-weight: 700;
+  letter-spacing: 0;
+  color: var(--wx-ink);
+}
