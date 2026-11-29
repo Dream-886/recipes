@@ -5,3 +5,6 @@ dist/
 .DS_Store
 # 20 MB 的中文识别模型不上传仓库：网页版会从 CDN 取，App 内用它自己的本地副本。
 chi_sim.traineddata.gz
+# 识别引擎和 wasm 核心也不上传仓库：App 包里有本机副本，网页版走 CDN 兜底。
+tesseract.min.js
+tesseract-core-simd-lstm.wasm.js
