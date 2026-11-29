@@ -67,7 +67,12 @@ for (const file of styles) css += `\n/* ${file} */\n` + (await readFile(path.joi
 await writeFile(path.join(dist, 'app.css'), css);
 
 // 识别资源跟站点放在一起；相对路径这样挂在 GitHub Pages 的 /仓库名/ 下面也能找到。
-for (const asset of ['tesseract-worker.min.js', 'chi_sim.traineddata.gz']) {
+for (const asset of [
+  'tesseract-worker.min.js',
+  'tesseract.min.js',
+  'tesseract-core-simd-lstm.wasm.js',
+  'chi_sim.traineddata.gz',
+]) {
   try {
     await cp(path.join(app, asset), path.join(dist, asset));
   } catch {
