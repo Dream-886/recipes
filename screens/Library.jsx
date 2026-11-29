@@ -118,20 +118,25 @@ export default function Library({ recipes, query, onQuery, tag, onTag, onOpen, o
 
   // 「今天吃什么」：有搜索词或选了标签就只在结果里抽；先排除近 3 天做过的，
   // 全被排除了就退回全范围并提示（大肥鱼定的规则）。
+  // BUG 修复（W1/W3b）：limit 传大值防止 12 条截断；重抽时排除当前这道。
   const [suggestion, setSuggestion] = useState(null);
   const rollToday = (pool) => {
     const source = pool || (searching || tag ? results.map((item) => item.recipe) : recipes);
     if (!source.length) return;
     const recent = new Set(
-      listRecentlyCooked()
+      listRecentlyCooked(1000)
         .filter((entry) => Date.now() - (entry.lastAt || 0) < 3 * 86400000)
         .map((entry) => entry.id),
     );
     let candidates = source.filter((recipe) => !recent.has(recipe.id));
     const allCooked = !candidates.length;
     if (allCooked) candidates = source;
+    if (suggestion && candidates.length > 1) {
+      candidates = candidates.filter((recipe) => recipe.id !== suggestion.recipe.id);
+    }
     const pick = candidates[Math.floor(Math.random() * candidates.length)];
-    setSuggestion({ recipe: pick, allCooked });
+    // W2：池子里就一道时「再换一个」没有意义，标记出来让按钮禁用。
+    setSuggestion({ recipe: pick, allCooked, reroll: source.length > 1 });
   };
 
   return (
@@ -297,9 +302,15 @@ export default function Library({ recipes, query, onQuery, tag, onTag, onOpen, o
               >
                 就它了
               </button>
-              <button type="button" className="btn ghost" onClick={() => rollToday()}>
+              <button
+                type="button"
+                className="btn ghost"
+                onClick={() => rollToday()}
+                disabled={!suggestion.reroll}
+                title={suggestion.reroll ? undefined : '就这一道了'}
+              >
                 <Icon name="dice" size={15} />
-                再换一个
+                {suggestion.reroll ? '再换一个' : '就这一道了'}
               </button>
             </div>
           </div>
