@@ -1,10 +1,13 @@
-import { useState } from 'react';
+import { Fragment, useState } from 'react';
 import Icon from '../components/Icons.jsx';
+import SubstituteList from '../components/SubstituteList.jsx';
 import { useLongPress } from '../components/longPress.js';
+import { findSubstitutes } from '../lib/substitute.js';
 import { addItem, clearDone, listItems, removeItem, toggleItem, updateItem, useShoppingList } from '../lib/shopping.js';
 
 // 购物清单页：主料 / 调料 两段，圆形勾选框，长按改用量 / 改分组 / 删除。
 // 清单是独立数据（lib/shopping.js），菜谱删了清单还在（C9）。
+// 有替换建议的条目右侧有「换」标记，点开行内展开；没建议的不显示标记（规格 3）。
 
 const GROUPS = [
   { id: 'main', label: '主料' },
@@ -13,22 +16,42 @@ const GROUPS = [
 
 function ItemRow({ item, onEdit }) {
   const longPress = useLongPress(() => onEdit(item));
+  const [subOpen, setSubOpen] = useState(false);
+  const hasSubs = findSubstitutes(item.name).length > 0;
   return (
-    <li className={`shop-item${item.done ? ' done' : ''}`}>
-      <button
-        type="button"
-        className="shop-check"
-        onClick={() => toggleItem(item.id)}
-        aria-label={item.done ? '取消勾选' : '买到了'}
-        aria-pressed={item.done}
-      >
-        {item.done ? <Icon name="check" size={14} width={2.6} /> : null}
-      </button>
-      <button type="button" className="shop-main" {...longPress} aria-label={`长按编辑 ${item.name}`}>
-        <span className="shop-name">{item.name}</span>
-        {item.amount ? <span className="shop-amount">{item.amount}</span> : null}
-      </button>
-    </li>
+    <Fragment key={item.id}>
+      <li className={`shop-item${item.done ? ' done' : ''}`}>
+        <button
+          type="button"
+          className="shop-check"
+          onClick={() => toggleItem(item.id)}
+          aria-label={item.done ? '取消勾选' : '买到了'}
+          aria-pressed={item.done}
+        >
+          {item.done ? <Icon name="check" size={14} width={2.6} /> : null}
+        </button>
+        <button type="button" className="shop-main" {...longPress} aria-label={`长按编辑 ${item.name}`}>
+          <span className="shop-name">{item.name}</span>
+          {item.amount ? <span className="shop-amount">{item.amount}</span> : null}
+        </button>
+        {hasSubs ? (
+          <button
+            type="button"
+            className="ing-swap"
+            onClick={() => setSubOpen(!subOpen)}
+            aria-expanded={subOpen}
+            aria-label={`查看 ${item.name} 的替代`}
+          >
+            换
+          </button>
+        ) : null}
+      </li>
+      {subOpen && hasSubs ? (
+        <li className="shop-sub">
+          <SubstituteList name={item.name} />
+        </li>
+      ) : null}
+    </Fragment>
   );
 }
 

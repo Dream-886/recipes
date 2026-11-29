@@ -131,6 +131,10 @@ export default function Library({ recipes, query, onQuery, tag, onTag, onOpen, o
     let candidates = source.filter((recipe) => !recent.has(recipe.id));
     const allCooked = !candidates.length;
     if (allCooked) candidates = source;
+    // 排掉没有步骤的菜谱（识别失败会留空步骤，抽出来点进去是空的）；
+    // 万一整库都没步骤，就退回不过滤。
+    const withSteps = candidates.filter((recipe) => (recipe.steps || []).length);
+    if (withSteps.length) candidates = withSteps;
     if (suggestion && candidates.length > 1) {
       candidates = candidates.filter((recipe) => recipe.id !== suggestion.recipe.id);
     }
@@ -302,16 +306,12 @@ export default function Library({ recipes, query, onQuery, tag, onTag, onOpen, o
               >
                 就它了
               </button>
-              <button
-                type="button"
-                className="btn ghost"
-                onClick={() => rollToday()}
-                disabled={!suggestion.reroll}
-                title={suggestion.reroll ? undefined : '就这一道了'}
-              >
-                <Icon name="dice" size={15} />
-                {suggestion.reroll ? '再换一个' : '就这一道了'}
-              </button>
+              {suggestion.reroll ? (
+                <button type="button" className="btn ghost" onClick={() => rollToday()}>
+                  <Icon name="dice" size={15} />
+                  再换一个
+                </button>
+              ) : null}
             </div>
           </div>
         </>

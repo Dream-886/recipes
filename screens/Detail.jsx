@@ -1,7 +1,8 @@
-import { useRef, useState } from 'react';
+import { useRef, useState, Fragment } from 'react';
 import Icon from '../components/Icons.jsx';
 import FavoriteButton from '../components/FavoriteButton.jsx';
 import Photo from '../components/Photo.jsx';
+import SubstituteList from '../components/SubstituteList.jsx';
 import { StepTimerChip } from '../components/TimerButton.jsx';
 import { relativeTime } from '../lib/format.js';
 import { cookStats, recordCook, useLibrary } from '../lib/library.js';
@@ -26,6 +27,8 @@ export default function Detail({ recipe, onBack, onEdit, onDelete, onCopy, onAdd
   const [scalingOpen, setScalingOpen] = useState(false);
   const [chosen, setChosen] = useState(() => lastServings(recipe.id));
   const [customServings, setCustomServings] = useState('');
+  // 食材替换：每行一个「换」入口，行内展开，不弹窗（S7）。
+  const [subOpen, setSubOpen] = useState(null);
   const scaled =
     chosen && baseServings && chosen !== baseServings
       ? scaleRecipe({ ...recipe, ingredients }, chosen)
@@ -183,12 +186,28 @@ export default function Detail({ recipe, onBack, onEdit, onDelete, onCopy, onAdd
               const amount = shown ? shown.amount : item.amount;
               const byTaste = Boolean(shown && shown.note === '按口味加');
               return (
-                <li key={`${item.name}-${index}`}>
-                  <span className="ing-name">{item.name}</span>
-                  <span className="ing-line" aria-hidden="true" />
-                  <span className={`ing-amount${!amount ? ' blank' : ''}${byTaste ? ' vague' : ''}`}>{amount || '—'}</span>
-                  {byTaste ? <span className="ing-note">按口味加</span> : null}
-                </li>
+                <Fragment key={`${item.name}-${index}`}>
+                  <li>
+                    <span className="ing-name">{item.name}</span>
+                    <span className="ing-line" aria-hidden="true" />
+                    <span className={`ing-amount${!amount ? ' blank' : ''}${byTaste ? ' vague' : ''}`}>{amount || '—'}</span>
+                    {byTaste ? <span className="ing-note">按口味加</span> : null}
+                    <button
+                      type="button"
+                      className="ing-swap"
+                      onClick={() => setSubOpen(subOpen === index ? null : index)}
+                      aria-expanded={subOpen === index}
+                      aria-label={`查看 ${item.name} 的替代`}
+                    >
+                      换
+                    </button>
+                  </li>
+                  {subOpen === index ? (
+                    <li className="ing-sub">
+                      <SubstituteList name={item.name} />
+                    </li>
+                  ) : null}
+                </Fragment>
               );
             })}
           </ul>
