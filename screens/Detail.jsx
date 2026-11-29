@@ -14,6 +14,7 @@ export default function Detail({ recipe, onBack, onEdit, onDelete, onCopy, onAdd
   const [page, setPage] = useState(0);
   const [viewing, setViewing] = useState(false);
   const [sure, setSure] = useState(false);
+  const [more, setMore] = useState(false);
   const gallery = useRef(null);
   const library = useLibrary();
 
@@ -56,7 +57,7 @@ export default function Detail({ recipe, onBack, onEdit, onDelete, onCopy, onAdd
   };
 
   return (
-    <div className="detail screen-enter">
+    <div className={`detail screen-enter${steps.length ? ' has-action' : ''}`}>
       <header className="bar">
         <button className="round plain" onClick={onBack} aria-label="返回">
           <Icon name="back" size={20} />
@@ -64,14 +65,13 @@ export default function Detail({ recipe, onBack, onEdit, onDelete, onCopy, onAdd
         <strong>{recipe.title || '菜谱'}</strong>
         <div className="bar-actions">
           <FavoriteButton id={recipe.id} />
-          <button className="round plain" onClick={onShare} aria-label="分享这道菜">
-            <Icon name="share" size={19} />
-          </button>
-          <button className="round plain" onClick={onCopy} aria-label="复制菜谱文字">
-            <Icon name="copy" size={19} />
-          </button>
-          <button className="round solid" onClick={onEdit} aria-label="编辑">
-            <Icon name="edit" size={19} />
+          <button
+            className="round plain"
+            onClick={() => setMore(true)}
+            aria-label="更多操作"
+            aria-expanded={more}
+          >
+            <Icon name="more" size={19} />
           </button>
         </div>
       </header>
@@ -221,10 +221,6 @@ export default function Detail({ recipe, onBack, onEdit, onDelete, onCopy, onAdd
         <section className="block">
           <h2>
             做法<span>{steps.length} 步</span>
-            <button type="button" className="block-add" onClick={onCookMode}>
-              <Icon name="hat" size={14} />
-              烹饪模式
-            </button>
           </h2>
           <ol className="steps">
             {steps.map((step, index) => {
@@ -259,7 +255,7 @@ export default function Detail({ recipe, onBack, onEdit, onDelete, onCopy, onAdd
       {!ingredients.length && !steps.length ? (
         <div className="empty small">
           <h2>这条菜谱还没有内容</h2>
-          <p>点右上角的笔，把食材和做法补上。</p>
+          <p>在右上角的 ··· 里点「编辑」，把食材和做法补上。</p>
         </div>
       ) : null}
 
@@ -293,6 +289,42 @@ export default function Detail({ recipe, onBack, onEdit, onDelete, onCopy, onAdd
           {sure ? '再点一次，删除这条菜谱' : '删除这条菜谱'}
         </button>
       </footer>
+
+      {steps.length ? (
+        <div className="action-bar">
+          <button type="button" className="btn primary action-btn" onClick={onCookMode}>
+            <Icon name="hat" size={19} />
+            开始做
+          </button>
+        </div>
+      ) : null}
+
+      {more ? (
+        <div className="sheet-backdrop" onClick={() => setMore(false)}>
+          <div
+            className="more-sheet"
+            role="dialog"
+            aria-label="更多操作"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <div className="more-group">
+              <button className="more-item" onClick={() => { setMore(false); onShare(); }}>
+                <Icon name="share" size={19} />
+                分享
+              </button>
+              <button className="more-item" onClick={() => { setMore(false); onCopy(); }}>
+                <Icon name="copy" size={19} />
+                复制文字
+              </button>
+              <button className="more-item" onClick={() => { setMore(false); onEdit(); }}>
+                <Icon name="edit" size={19} />
+                编辑
+              </button>
+            </div>
+            <button className="more-item cancel" onClick={() => setMore(false)}>取消</button>
+          </div>
+        </div>
+      ) : null}
 
       {viewing ? (
         <div className="viewer" onClick={() => setViewing(false)}>

@@ -181,17 +181,20 @@ export default function Library({ recipes, query, onQuery, tag, onTag, onOpen, o
               {name}
             </button>
           ))}
-          <button
-            type="button"
-            className="chip dice-chip"
-            onClick={() => rollToday()}
-            aria-label="今天吃什么，随机推荐一道"
-            title="今天吃什么"
-          >
-            <Icon name="dice" size={13} width={2} />
-            今天吃什么
-          </button>
         </div>
+      ) : null}
+
+      {recipes.length ? (
+        <button
+          type="button"
+          className="row-action"
+          onClick={() => rollToday()}
+          aria-label="今天吃什么，随机推荐一道"
+        >
+          <Icon name="dice" size={17} width={2} />
+          今天吃什么
+          <Icon name="chevron" size={14} width={2} className="row-action-chev" />
+        </button>
       ) : null}
 
       {searching ? (
