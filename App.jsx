@@ -346,7 +346,7 @@ export default function App() {
           />
         ) : null}
 
-        {view.name === 'shopping' ? <Shopping /> : null}
+        {view.name === 'shopping' ? <Shopping recipes={recipes} onNotify={notify} /> : null}
 
         {view.name === 'scan' ? (
           <Scan

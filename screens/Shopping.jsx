@@ -1,5 +1,6 @@
 import { Fragment, useState } from 'react';
 import Icon from '../components/Icons.jsx';
+import ShoppingShareSheet from '../components/ShoppingShareSheet.jsx';
 import SubstituteList from '../components/SubstituteList.jsx';
 import { useLongPress } from '../components/longPress.js';
 import { findSubstitutes } from '../lib/substitute.js';
@@ -55,10 +56,11 @@ function ItemRow({ item, onEdit }) {
   );
 }
 
-export default function Shopping() {
+export default function Shopping({ recipes = [], onNotify = () => {} }) {
   const items = useShoppingList();
   const [editing, setEditing] = useState(null);
   const [adding, setAdding] = useState(false);
+  const [shareOpen, setShareOpen] = useState(false);
   const [draftName, setDraftName] = useState('');
   const [draftAmount, setDraftAmount] = useState('');
   const [draftGroup, setDraftGroup] = useState('');
@@ -84,7 +86,13 @@ export default function Shopping() {
   return (
     <div className="shopping screen-enter">
       <header className="bar">
-        <span className="bar-side" />
+        {items.length ? (
+          <button className="round plain" onClick={() => setShareOpen(true)} aria-label="分享购物清单">
+            <Icon name="share" size={19} />
+          </button>
+        ) : (
+          <span className="bar-side" />
+        )}
         <strong>购物清单</strong>
         <button className="round plain" onClick={() => setAdding((value) => !value)} aria-label="手动添加一项">
           <Icon name="plus" size={20} />
@@ -132,7 +140,8 @@ export default function Shopping() {
 
       {total ? (
         GROUPS.map((group) => {
-          const groupItems = items.filter((item) => (item.group || 'main') === group.id);
+          // 分组过滤：不是调料就归主料，避免未知分组在两段都不出现（规格第 7 节）。
+          const groupItems = items.filter((item) => (group.id === 'seasoning' ? item.group === 'seasoning' : item.group !== 'seasoning'));
           if (!groupItems.length) return null;
           return (
             <section key={group.id} className="shop-sec">
@@ -170,8 +179,7 @@ export default function Shopping() {
 
       {editing ? (
         <>
-          <div className="sheet-mask" onClick={() => setEditing(null)} aria-hidden="true" />
-          <div className="sheet" role="dialog" aria-label="编辑清单项">
+          <div className="sheet-mask" onClick={() => setEditing(null)} aria-hidden="true" />          <div className="sheet" role="dialog" aria-label="编辑清单项">
             <p className="sheet-title">{editing.name}</p>
             <div className="sheet-field">
               <label htmlFor="shop-amount">用量</label>
@@ -225,6 +233,10 @@ export default function Shopping() {
             </div>
           </div>
         </>
+      ) : null}
+
+      {shareOpen ? (
+        <ShoppingShareSheet items={items} recipes={recipes} onClose={() => setShareOpen(false)} notify={onNotify} />
       ) : null}
     </div>
   );
