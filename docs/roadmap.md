@@ -27,7 +27,7 @@
 
 7. 「今天吃什么」随机推荐。规格见 `docs/spec-batch3-picker.md`（W1–W5 验收用例）。
 8. 食材替换建议（本地规则库）。规格见 `docs/spec-batch3-substitute.md`（S1–S8 验收用例），数据层 `lib/substitute.js` 已交付。
-9. 购物清单分享给家人（纯文本，不联网）。
+9. 购物清单分享给家人（长图 + 文字，纯本地不联网）。规格见 `docs/spec-batch3-shopping-share.md`（Q1–Q4 验收用例），数据层 `lib/shoppingShare.js` 已交付。
 
 ## 已定顺序
 
