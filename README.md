@@ -1,27 +1,36 @@
 # 菜谱库 · Recipe Book
 
-一个可以装进手机主屏的菜谱 App：拍照识别菜谱、搜索、收藏、备份。它最初是 DSH 里的一个 Mini App（`~/apps/recipes`），这个仓库负责把它构建成网页版，发布到 GitHub Pages 用链接打开。
+拍照识别菜谱、搜索收藏、买菜清单、照着做的手机菜谱 App。最初是 DSH 里的一个 Mini App（`~/apps/recipes`），这个仓库同时负责把它构建成网页版，发布到 GitHub Pages 用链接打开。
+
+## 功能
+
+- **拍照识别**：拍配方卡或在相册多选（最多 6 张），本地 tesseract 识别，自动扶正、去阴影、提对比；多页自动合并，同单位用量相加。
+- **菜谱管理**：搜索菜名、食材、做法；标签筛选；收藏与「最近做过」；长按操作表。
+- **做饭辅助**：步骤计时（从做法里认出时长，到点响铃）、烹饪模式（大字、分档字号、左右翻页）、份量换算（按单位分档取整，不写回菜谱）。
+- **购物清单**：从菜谱一键加入，主料/调料分组、勾选、改用量、清空已买；清单可导出长图或复制文字，支持「只发还没买的」。
+- **分享**：一道菜生成 750px 宽长图，可分享、另存或复制文字。
+- 「今天吃什么」随机推荐（排除近 3 天做过的）、食材替换建议（42 条调料规则，查不到就说查不到）。
+
+数据全部存在浏览器本地（IndexedDB / localStorage），每个设备各存各的，不上传服务器。识别也在这台手机上完成，照片不出设备。
 
 ## 部署
 
-1. 在仓库的 **Settings → Pages → Source** 里选 **GitHub Actions**（只需一次）。
-2. 推送到 `main`，Actions 会自动构建并发布。
-3. 地址是 `https://<用户名>.github.io/<仓库名>/`。
+1. 在仓库的 **Settings → Pages → Source** 选 **GitHub Actions**（只需一次）。
+2. 推送到 `main`，Actions 自动构建并发布。
+3. 地址：`https://<用户名>.github.io/<仓库名>/`。
 
-本地构建（需要 Node 20+、pnpm）：
+本地构建（Node 20+、pnpm）：
 
 ```bash
 cd web && pnpm install && node build.mjs   # 产物在 dist/
 ```
 
+构建用 Rollup 打成自包含单文件，运行时不依赖任何 CDN；只有第一次拍照识别才会下载识别引擎和中文模型。
+
 ## 结构
 
 - `App.jsx`、`screens/`、`components/`、`lib/`：App 源码，和 Mini App 共用一份。
-- `web/`：网页版的构建脚本与入口（Rollup 打成单文件，不依赖 CDN）。
-- `.github/workflows/deploy.yml`：推送到 main 后自动构建并发布到 GitHub Pages。
-- `chi_sim.traineddata.gz`：中文识别模型（20 MB）。只在手机内用它，网页版从 CDN 取模型，所以不进仓库。
-
-## 说明
-
-- 数据存在浏览器本地（IndexedDB），每个设备各存各的，不上传服务器。
-- 网页版不依赖任何外部 CDN 运行时文件，只有第一次用拍照识别时才会下载识别引擎和中文模型。
+- `docs/`：各批功能的交互规格与验收用例。
+- `web/`：网页版构建脚本与入口。
+- `.github/workflows/deploy.yml`：推送到 main 后自动构建并发布。
+- `chi_sim.traineddata.gz`：中文识别模型（20 MB），只在手机内用，不进仓库；网页版从 CDN 取模型。
