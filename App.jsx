@@ -22,6 +22,7 @@ import Settings from './screens/Settings.jsx';
 import Shopping from './screens/Shopping.jsx';
 import CookMode from './screens/CookMode.jsx';
 import { requestWakeLock } from './lib/cookmode.js';
+import { haptic } from './lib/haptic.js';
 
 const byUpdated = (a, b) => (b.updatedAt || 0) - (a.updatedAt || 0);
 
@@ -52,6 +53,11 @@ class Guard extends Component {
 export default function App() {
   const [recipes, setRecipes] = useState(null);
   const [view, setView] = useState({ name: 'library' });
+  // 转场方向：push 右进、pop 右出、tab 只淡入。dir 决定 keyframes，seq 强制重播。
+  const [navDir, setNavDir] = useState('tab');
+  const [navSeq, setNavSeq] = useState(0);
+  const [dragX, setDragX] = useState(0);
+  const swipeState = useRef(null);
   const [query, setQuery] = useState('');
   const [tag, setTag] = useState('');
   const [toast, setToast] = useState('');
@@ -111,21 +117,73 @@ export default function App() {
   }, [view]);
 
   // 换页之前记下这一页滚到哪儿了，切回来还停在原处。
-  const go = (next) => {
+  const go = (next, dir = 'push') => {
     scrolls.current[view.name] = window.scrollY;
+    setNavDir(dir);
+    setNavSeq((value) => value + 1);
     setView(next);
   };
 
   const openDetail = (id) => {
     scrolls.current.detail = 0;
-    go({ name: 'detail', id });
+    go({ name: 'detail', id }, 'push');
   };
 
-  const back = () => go({ name: 'library' });
+  const back = () => go({ name: 'library' }, 'pop');
+
+  // 边缘右滑返回：起点在左侧 44px 内、位移以横向为主才认，不抢纵向滚动。
+  const canSwipeBack = () => ['detail', 'settings', 'scan', 'editor', 'cookmode'].includes(view.name);
+
+  const swipeBack = () => {
+    if (!mayLeave()) return;
+    if (view.name === 'cookmode') { go({ name: 'detail', id: view.id }, 'pop'); return; }
+    if (view.name === 'editor') {
+      setNavDir('pop');
+      setNavSeq((value) => value + 1);
+      setView(view.from || { name: 'library' });
+      return;
+    }
+    back();
+  };
+
+  const onSwipeStart = (event) => {
+    if (!canSwipeBack()) return;
+    const touch = event.touches[0];
+    swipeState.current = { x: touch.clientX, y: touch.clientY, dx: 0, active: touch.clientX <= 44 };
+  };
+
+  const onSwipeMove = (event) => {
+    const state = swipeState.current;
+    if (!state || !state.active) return;
+    const touch = event.touches[0];
+    const dx = touch.clientX - state.x;
+    const dy = touch.clientY - state.y;
+    if (dy > 36 && Math.abs(dy) > Math.abs(dx)) { state.active = false; setDragX(0); return; }
+    if (dx > 0 && Math.abs(dx) > Math.abs(dy) * 1.2) {
+      state.dx = dx;
+      setDragX(dx);
+      if (event.cancelable) event.preventDefault();
+    }
+  };
+
+  const onSwipeEnd = () => {
+    const state = swipeState.current;
+    swipeState.current = null;
+    const dx = state ? state.dx : 0;
+    setDragX(0);
+    if (dx > 88) swipeBack();
+  };
+
+  const openCookMode = () => {
+    if (!current) return;
+    // 必须在这个点击手势里申请常亮；页面不可见时申请会被拒。
+    requestWakeLock().catch(() => {});
+    go({ name: 'cookmode', id: current.id }, 'push');
+  };
 
   const openEditor = (initial, from) => {
     scrolls.current.editor = 0;
-    go({ name: 'editor', initial, from: from || { name: 'library' } });
+    go({ name: 'editor', initial, from: from || { name: 'library' } }, 'push');
   };
 
   // 当前页面属于哪个标签：详情算「菜谱」，从详情进来编辑也算「菜谱」。
@@ -168,7 +226,7 @@ export default function App() {
     }
     if (!mayLeave()) return;
     if (tab === 'new') openEditor({ photos: [] });
-    else go(tabRoot[tab]);
+    else go(tabRoot[tab], 'tab');
   };
 
   const current = view.name === 'detail' || view.name === 'cookmode' ? recipes.find((recipe) => recipe.id === view.id) : null;
@@ -227,6 +285,7 @@ export default function App() {
       (recipe.imageIds || []).forEach(forgetImage);
       forgetRecipe(recipe.id);
       setRecipes((list) => (list || []).filter((item) => item.id !== recipe.id));
+      haptic('warning');
       setView({ name: 'library' });
       notify('已删除');
     } catch (error) {
@@ -241,6 +300,7 @@ export default function App() {
   };
 
   const addToList = (recipe) => {
+    haptic('light');
     const { added, merged } = addRecipeToList(recipe);
     notify(merged ? `已加入清单，同名食材合并了 ${merged} 项` : `已把 ${added} 样食材加入清单`);
   };
@@ -288,6 +348,15 @@ export default function App() {
   return (
     <Guard>
       <div className="app">
+        <div
+          className={`screen-frame dir-${navDir}${dragX ? ' dragging' : ''}`}
+          key={`${view.name}:${view.id || ''}:${navSeq}`}
+          style={dragX ? { transform: `translate3d(${dragX}px, 0, 0)` } : undefined}
+          onTouchStart={onSwipeStart}
+          onTouchMove={onSwipeMove}
+          onTouchEnd={onSwipeEnd}
+          onTouchCancel={onSwipeEnd}
+        >
         {view.name === 'library' ? (
           <Library
             recipes={recipes}
@@ -297,8 +366,8 @@ export default function App() {
             onTag={setTag}
             onOpen={openDetail}
             onCreate={() => openEditor({ photos: [] })}
-            onScan={() => go({ name: 'scan', from: { name: 'library' } })}
-            onSettings={() => go({ name: 'settings' })}
+            onScan={() => go({ name: 'scan', from: { name: 'library' } }, 'push')}
+            onSettings={() => go({ name: 'settings' }, 'push')}
             offline={offline}
             uiStyle={uiStyle}
             onLongPress={openSheet}
@@ -317,18 +386,14 @@ export default function App() {
             onStartTimer={requestTimer}
             onCooked={() => notify('记下了，做的什么好吃的？')}
             onShare={() => setShareFor(current)}
-            onCookMode={() => {
-              // 必须在这个点击手势里申请常亮；页面不可见时申请会被拒。
-              requestWakeLock().catch(() => {});
-              go({ name: 'cookmode', id: current.id });
-            }}
+            onCookMode={openCookMode}
           />
         ) : null}
 
         {view.name === 'cookmode' && current ? (
           <CookMode
             recipe={current}
-            onClose={() => go({ name: 'detail', id: current.id })}
+            onClose={() => go({ name: 'detail', id: current.id }, 'pop')}
             onStartTimer={requestTimer}
           />
         ) : null}
@@ -341,7 +406,11 @@ export default function App() {
             rawText={view.initial.rawText}
             leaveGuard={leaveGuard}
             onStartTimer={requestTimer}
-            onCancel={() => setView(view.from || { name: 'library' })}
+            onCancel={() => {
+              setNavDir('pop');
+              setNavSeq((value) => value + 1);
+              setView(view.from || { name: 'library' });
+            }}
             onSave={save}
           />
         ) : null}
@@ -373,6 +442,17 @@ export default function App() {
           </div>
         ) : null}
 
+        </div>
+
+        {view.name === 'detail' && current && (current.steps || []).filter(Boolean).length ? (
+          <div className="action-bar">
+            <button type="button" className="btn primary action-btn" onClick={openCookMode}>
+              <Icon name="hat" size={19} />
+              开始做
+            </button>
+          </div>
+        ) : null}
+
         {view.name !== 'cookmode' ? <TabBar active={activeTab} onSelect={goTab} /> : null}
 
         <TimerIndicator hidden={timerOpen} onOpen={() => setTimerOpen(true)} />
@@ -396,6 +476,7 @@ export default function App() {
                 type="button"
                 className="sheet-action"
                 onClick={() => {
+                  haptic('light');
                   const on = toggleFavorite(sheet.id);
                   setSheet(null);
                   notify(on ? '已收藏' : '已取消收藏');

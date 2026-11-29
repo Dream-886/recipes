@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import Icon from '../components/Icons.jsx';
 import Photo from '../components/Photo.jsx';
 import RecentStrip from '../components/RecentStrip.jsx';
@@ -120,6 +120,14 @@ export default function Library({ recipes, query, onQuery, tag, onTag, onOpen, o
   // 全被排除了就退回全范围并提示（大肥鱼定的规则）。
   // BUG 修复（W1/W3b）：limit 传大值防止 12 条截断；重抽时排除当前这道。
   const [suggestion, setSuggestion] = useState(null);
+  // 大标题随滚动收成小标题条：只改一个 class，动效交给 CSS。
+  const [collapsed, setCollapsed] = useState(false);
+  useEffect(() => {
+    const onScroll = () => setCollapsed(window.scrollY > 16);
+    window.addEventListener('scroll', onScroll, { passive: true });
+    onScroll();
+    return () => window.removeEventListener('scroll', onScroll);
+  }, []);
   const rollToday = (pool) => {
     const source = pool || (searching || tag ? results.map((item) => item.recipe) : recipes);
     if (!source.length) return;
@@ -145,16 +153,21 @@ export default function Library({ recipes, query, onQuery, tag, onTag, onOpen, o
 
   return (
     <div className="library screen-enter">
-      <header className="lib-head">
+      <header className={`lib-head${collapsed ? ' collapsed' : ''}`}>
         <div>
           <h1>菜谱库</h1>
           <p className="lib-sub">
             {recipes.length ? `已收好 ${recipes.length} 道配方` : '把配方一张张收进来'}
           </p>
         </div>
-        <button className="round plain" onClick={onSettings} aria-label="设置">
-          <Icon name="settings" size={21} />
-        </button>
+        <div className="lib-head-actions">
+          <button className="round plain" onClick={onCreate} aria-label="新建菜谱">
+            <Icon name="plus" size={20} width={2.1} />
+          </button>
+          <button className="round plain" onClick={onSettings} aria-label="设置">
+            <Icon name="settings" size={21} />
+          </button>
+        </div>
       </header>
 
       <div className={`search${searching ? ' active' : ''}`}>

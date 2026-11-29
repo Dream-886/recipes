@@ -4,6 +4,7 @@ import { clearImageCache } from '../components/Photo.jsx';
 import { applyBackup, backupFileName, buildBackup, parseBackup, shareBackup } from '../lib/backup.js';
 import { copyText } from '../lib/format.js';
 import { UI_STYLES, setUiStyle, useUiStyle } from '../lib/ui.js';
+import { TEXT_SIZES, setTextSize, useTextSize } from '../lib/textSize.js';
 
 function sizeLabel(bytes) {
   if (!bytes) return '0 KB';
@@ -35,6 +36,7 @@ function readFileText(file) {
 
 export default function Settings({ recipes, onBack, onImported }) {
   const uiStyle = useUiStyle();
+  const textSize = useTextSize();
   const [busy, setBusy] = useState(null);
   const [status, setStatus] = useState('');
   const [ready, setReady] = useState(null);
@@ -231,6 +233,31 @@ export default function Settings({ recipes, onBack, onImported }) {
           })}
         </div>
         <p className="set-note">界面是 iOS 原生风格，随时切换；菜谱和照片不受影响。</p>
+      </section>
+
+      <section className="set-sec">
+        <h2>
+          <Icon name="text" size={15} />
+          字号
+        </h2>
+        <div className="set-panel">
+          {TEXT_SIZES.map((size) => (
+            <button
+              key={size.id}
+              type="button"
+              className="wx-style-row"
+              onClick={() => setTextSize(size.id)}
+              aria-pressed={textSize === size.id}
+            >
+              <span className="wx-style-copy">
+                <b>{size.label}</b>
+                <small>{size.hint}</small>
+              </span>
+              <span className="wx-style-check" aria-hidden="true">{textSize === size.id ? '✓' : ''}</span>
+            </button>
+          ))}
+        </div>
+        <p className="set-note">只改排版，不改内容；做饭时切到「特大」，离得远也看得清。</p>
       </section>
 
       <section className="set-sec">

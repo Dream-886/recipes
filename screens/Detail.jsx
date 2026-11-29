@@ -290,15 +290,6 @@ export default function Detail({ recipe, onBack, onEdit, onDelete, onCopy, onAdd
         </button>
       </footer>
 
-      {steps.length ? (
-        <div className="action-bar">
-          <button type="button" className="btn primary action-btn" onClick={onCookMode}>
-            <Icon name="hat" size={19} />
-            开始做
-          </button>
-        </div>
-      ) : null}
-
       {more ? (
         <div className="sheet-backdrop" onClick={() => setMore(false)}>
           <div
