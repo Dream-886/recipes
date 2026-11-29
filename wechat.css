@@ -1462,3 +1462,49 @@ html[data-ui^="wechat"] .share-manual textarea {
   font-size: 12px;
   color: var(--wx-ink);
 }
+
+/* ── 今天吃什么 ────────────────────────────────────── */
+html[data-ui^="wechat"] .dice-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--wx-blue);
+  font-weight: 500;
+}
+html[data-ui^="wechat"] .pick-card { padding-bottom: calc(20px + env(safe-area-inset-bottom)); }
+html[data-ui^="wechat"] .pick-note {
+  margin: -2px 0 8px;
+  text-align: center;
+  font-size: 12px;
+  color: var(--wx-muted);
+}
+html[data-ui^="wechat"] .pick-main {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 14px 16px;
+  background: var(--wx-tag);
+  border-radius: var(--wx-r-card);
+}
+html[data-ui^="wechat"] .pick-thumb {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 64px;
+  height: 64px;
+  overflow: hidden;
+  border-radius: var(--wx-r-card);
+  background: linear-gradient(160deg, var(--tone-b, #d7a07c), var(--tone-a, #a84b28));
+  color: #fff;
+}
+html[data-ui^="wechat"] .pick-thumb .photo-fill { width: 100%; height: 100%; }
+html[data-ui^="wechat"] .pick-thumb .photo-fill b { font-family: var(--sans); text-shadow: none; }
+html[data-ui^="wechat"] .pick-thumb img { width: 100%; height: 100%; object-fit: cover; }
+html[data-ui^="wechat"] .pick-thumb b { font-family: var(--sans); font-size: 26px; font-weight: 600; }
+html[data-ui^="wechat"] .pick-copy { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+html[data-ui^="wechat"] .pick-copy b { font-size: 18px; font-weight: 700; color: var(--wx-ink); }
+html[data-ui^="wechat"] .pick-copy span { font-size: 13px; color: var(--wx-muted); }
+html[data-ui^="wechat"] .pick-tags { display: flex; gap: 5px; margin-top: 2px; }
+html[data-ui^="wechat"] .pick-tags .tag { font-size: 11px; padding: 2px 8px; }
+html[data-ui^="wechat"] .pick-actions { display: flex; gap: 10px; margin-top: 14px; }
+html[data-ui^="wechat"] .pick-actions .btn { flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 5px; }

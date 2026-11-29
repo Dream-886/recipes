@@ -1,9 +1,10 @@
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import Icon from '../components/Icons.jsx';
 import Photo from '../components/Photo.jsx';
 import RecentStrip from '../components/RecentStrip.jsx';
 import { useLongPress } from '../components/longPress.js';
-import { ingredientCount, toneFor } from '../lib/format.js';
+import { ingredientCount, metaLine, toneFor } from '../lib/format.js';
+import { listRecentlyCooked } from '../lib/library.js';
 import { searchRecipes, tokensOf } from '../lib/search.js';
 
 function escapeRegExp(value) {
@@ -115,6 +116,24 @@ export default function Library({ recipes, query, onQuery, tag, onTag, onOpen, o
 
   const searching = tokens.length > 0;
 
+  // 「今天吃什么」：有搜索词或选了标签就只在结果里抽；先排除近 3 天做过的，
+  // 全被排除了就退回全范围并提示（大肥鱼定的规则）。
+  const [suggestion, setSuggestion] = useState(null);
+  const rollToday = (pool) => {
+    const source = pool || (searching || tag ? results.map((item) => item.recipe) : recipes);
+    if (!source.length) return;
+    const recent = new Set(
+      listRecentlyCooked()
+        .filter((entry) => Date.now() - (entry.lastAt || 0) < 3 * 86400000)
+        .map((entry) => entry.id),
+    );
+    let candidates = source.filter((recipe) => !recent.has(recipe.id));
+    const allCooked = !candidates.length;
+    if (allCooked) candidates = source;
+    const pick = candidates[Math.floor(Math.random() * candidates.length)];
+    setSuggestion({ recipe: pick, allCooked });
+  };
+
   return (
     <div className="library screen-enter">
       <header className="lib-head">
@@ -146,16 +165,23 @@ export default function Library({ recipes, query, onQuery, tag, onTag, onOpen, o
         ) : null}
       </div>
 
-      {tags.length > 1 ? (
+      {recipes.length ? (
         <div className="chips" role="tablist" aria-label="按分类筛选">
-          <button className={`chip${tag ? '' : ' on'}`} onClick={() => onTag('')} role="tab" aria-selected={!tag}>
-            全部
-          </button>
           {tags.map((name) => (
             <button key={name} className={`chip${tag === name ? ' on' : ''}`} onClick={() => onTag(tag === name ? '' : name)} role="tab" aria-selected={tag === name}>
               {name}
             </button>
           ))}
+          <button
+            type="button"
+            className="chip dice-chip"
+            onClick={() => rollToday()}
+            aria-label="今天吃什么，随机推荐一道"
+            title="今天吃什么"
+          >
+            <Icon name="dice" size={13} width={2} />
+            今天吃什么
+          </button>
         </div>
       ) : null}
 
@@ -209,11 +235,76 @@ export default function Library({ recipes, query, onQuery, tag, onTag, onOpen, o
         <div className="empty small">
           <h2>没有找到{query ? `「${query}」` : '这个分类'}的菜谱</h2>
           <p>换个词试试，菜名、食材、做法都能搜。</p>
-          <button className="btn ghost" onClick={() => { onQuery(''); onTag(''); }}>
-            看全部菜谱
-          </button>
+          <div className="empty-actions">
+            <button className="btn ghost" onClick={() => { onQuery(''); onTag(''); }}>
+              看全部菜谱
+            </button>
+            <button
+              className="btn ghost"
+              onClick={() => {
+                onQuery('');
+                onTag('');
+                rollToday(recipes);
+              }}
+            >
+              <Icon name="dice" size={16} />
+              随便推荐一个
+            </button>
+          </div>
         </div>
       )}
+
+      {suggestion ? (
+        <>
+          <div className="sheet-mask" onClick={() => setSuggestion(null)} aria-hidden="true" />
+          <div className="sheet pick-card" role="dialog" aria-label="今天吃什么">
+            <p className="sheet-title">今天吃这个</p>
+            {suggestion.allCooked ? (
+              <p className="pick-note">近 3 天的都做过了，随便挑一个</p>
+            ) : null}
+            <div className="pick-main">
+              <span
+                className="pick-thumb"
+                style={{ '--tone-a': toneFor(suggestion.recipe.title || '')[0], '--tone-b': toneFor(suggestion.recipe.title || '')[1] }}
+              >
+                {(suggestion.recipe.imageIds || [])[0] ? (
+                  <Photo id={(suggestion.recipe.imageIds || [])[0]} kind="thumb" title={suggestion.recipe.title} />
+                ) : (
+                  <b>{String(suggestion.recipe.title || '菜').slice(0, 1)}</b>
+                )}
+              </span>
+              <div className="pick-copy">
+                <b>{suggestion.recipe.title || '未命名菜谱'}</b>
+                <span>{metaLine(suggestion.recipe) || '还没有做法'}</span>
+                {suggestion.recipe.tags && suggestion.recipe.tags.length ? (
+                  <div className="pick-tags">
+                    {suggestion.recipe.tags.slice(0, 3).map((name) => (
+                      <span key={name} className="tag">{name}</span>
+                    ))}
+                  </div>
+                ) : null}
+              </div>
+            </div>
+            <div className="pick-actions">
+              <button
+                type="button"
+                className="btn primary"
+                onClick={() => {
+                  const id = suggestion.recipe.id;
+                  setSuggestion(null);
+                  onOpen(id);
+                }}
+              >
+                就它了
+              </button>
+              <button type="button" className="btn ghost" onClick={() => rollToday()}>
+                <Icon name="dice" size={15} />
+                再换一个
+              </button>
+            </div>
+          </div>
+        </>
+      ) : null}
 
       <div className="dock">
         <button className="dock-btn dock-scan" onClick={onScan} aria-label="识别配方照片">
