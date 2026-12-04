@@ -298,7 +298,7 @@ html[data-ui^="wechat"] .search-list { border-top: 0; }
 html[data-ui^="wechat"] .search-hint { margin: 16px 0 4px; font-size: var(--fs-13); color: var(--wx-muted); }
 html[data-ui^="wechat"] .search-sub { margin: 16px 0 8px; font-size: var(--fs-13); color: var(--wx-muted); }
 html[data-ui^="wechat"] .search-count { margin-top: 18px; font-size: var(--fs-13); color: var(--wx-faint); }
-html[data-ui^="wechat"] .search-chips { padding: 0; gap: 8px; }
+html[data-ui^="wechat"] .search-chips { padding: 0; gap: 8px; flex-wrap: wrap; overflow: visible; }
 
 html[data-ui^="wechat"] .chips { padding: 2px 16px 8px; gap: 8px; }
 html[data-ui^="wechat"] .chip {
