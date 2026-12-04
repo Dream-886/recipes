@@ -70,10 +70,6 @@ export default function Profile({ user, stats, recipes, onOpen, onEditProfile, o
 
       <section className="prof-sec">
         <div className="set-panel">
-          <button type="button" className="set-row prof-row" onClick={() => onOpen && onOpen(mine[0] && mine[0].id)}>
-            <span className="set-label">我的菜谱</span>
-            <span className="prof-row-count">{mine.length}</span>
-          </button>
           <button type="button" className="set-row prof-row" onClick={onPoints}>
             <span className="set-label">积分明细</span>
             <span className="prof-row-note">
