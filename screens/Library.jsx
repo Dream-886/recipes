@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import Icon from '../components/Icons.jsx';
+import Portal from '../components/Portal.jsx';
 import Photo from '../components/Photo.jsx';
 import RecentStrip from '../components/RecentStrip.jsx';
 import { useLongPress } from '../components/longPress.js';
@@ -247,6 +248,7 @@ export default function Library({ recipes, query, onQuery, tag, onTag, onOpen, o
 
 
       {searchOpen ? (
+        <Portal>
         <div className="search-panel" role="dialog" aria-label="搜索菜谱">
           <div className="search-top">
             <div className="search-field">
@@ -315,6 +317,7 @@ export default function Library({ recipes, query, onQuery, tag, onTag, onOpen, o
             )}
           </div>
         </div>
+        </Portal>
       ) : null}
 
       <div className="dock">
