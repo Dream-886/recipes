@@ -5,7 +5,7 @@ import Photo from '../components/Photo.jsx';
 import SubstituteList from '../components/SubstituteList.jsx';
 import { StepTimerChip } from '../components/TimerButton.jsx';
 import { relativeTime } from '../lib/format.js';
-import { cookStats, recordCook, useLibrary } from '../lib/library.js';
+import { cookStats, useLibrary } from '../lib/library.js';
 import { parseDurations } from '../lib/duration.js';
 import { forgetServings, lastServings, parseServings, rememberServings, scaleRecipe } from '../lib/scaling.js';
 
@@ -276,16 +276,6 @@ export default function Detail({ recipe, onBack, onEdit, onDelete, onCopy, onAdd
             上次做过：{relativeTime(stats.lastAt)} · 共 {stats.count} 次
           </p>
         ) : null}
-        <button
-          className="btn primary cook-btn"
-          onClick={() => {
-            recordCook(recipe.id);
-            onCooked();
-          }}
-        >
-          <Icon name="flame" size={16} />
-          做过了，记一笔
-        </button>
         {square ? (
           <p className="cook-line">来自 @{recipe.authorName || '未署名'} 的菜谱</p>
         ) : (
