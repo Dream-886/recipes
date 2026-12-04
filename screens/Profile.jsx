@@ -20,7 +20,7 @@ const timeAgo = (at) => {
 
 // 「我的」：账号信息、积分、等级，加上设置入口。
 // 原来底部第四个 tab 是设置，现在换成这里，设置收在这一页里。
-export default function Profile({ user, stats, recipes, onOpen, onEditProfile, onAdmin, onSettings, onShare, onSignOut }) {
+export default function Profile({ user, stats, recipes, onOpen, onEditProfile, onAdmin, onSettings, onShare, onSignOut, onPoints }) {
   if (!user) return null;
 
   const mine = (recipes || []).filter((item) => item.authorId === user.id);
@@ -41,12 +41,11 @@ export default function Profile({ user, stats, recipes, onOpen, onEditProfile, o
           )}
         </button>
         <div className="prof-id">
-          <strong>{user.nick || user.username}</strong>
+          <strong>
+            {user.nick || user.username}
+            {user.title ? <em className="prof-title">{user.title}</em> : null}
+          </strong>
           <span>@{user.username}</span>
-        </div>
-        <div className="prof-score">
-          <b>{user.points}</b>
-          <span>积分</span>
         </div>
       </div>
 
@@ -75,6 +74,10 @@ export default function Profile({ user, stats, recipes, onOpen, onEditProfile, o
           <b>{user.level}</b>
           <span>等级</span>
         </div>
+        <button type="button" className="prof-points-cell" onClick={onPoints}>
+          <b>{user.points}</b>
+          <span>积分</span>
+        </button>
       </div>
 
       {mine.length ? (
@@ -95,23 +98,6 @@ export default function Profile({ user, stats, recipes, onOpen, onEditProfile, o
         </section>
       ) : null}
 
-      {recent.length ? (
-        <section className="prof-sec">
-          <h2>积分明细</h2>
-          <div className="set-panel prof-log">
-            {recent.slice(0, 5).map((item) => (
-              <div className="set-row" key={`${item.created_at}-${item.ref_id}`}>
-                <span className="set-label">{REASON[item.reason] || item.reason}</span>
-                <span className="prof-log-right">
-                  <b>{item.delta > 0 ? `+${item.delta}` : item.delta}</b>
-                  <em>{timeAgo(item.created_at)}</em>
-                </span>
-              </div>
-            ))}
-          </div>
-        </section>
-      ) : null}
-
       <section className="prof-sec">
         <div className="set-panel">
           <button type="button" className="set-row prof-row" onClick={onEditProfile}>
@@ -122,7 +108,7 @@ export default function Profile({ user, stats, recipes, onOpen, onEditProfile, o
           {user.admin ? (
             <button type="button" className="set-row prof-row" onClick={onAdmin}>
               <Icon name="lock" size={18} />
-              <span className="set-label">管理员管理</span>
+              <span className="set-label">管理员设置</span>
               <Icon name="chevron" size={15} />
             </button>
           ) : null}

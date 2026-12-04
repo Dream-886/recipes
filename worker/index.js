@@ -95,6 +95,8 @@ const publicUser = (row) => ({
   createdAt: row.created_at,
   avatar: row.avatar || '',
   admin: row.role === 'admin',
+  approved: row.approved !== 0,
+  title: row.title || '',
   tone: INK[Math.abs([...String(row.username)].reduce((sum, c) => sum + c.charCodeAt(0), 0)) % INK.length],
   ...levelOf(row.points),
 });
@@ -145,6 +147,34 @@ async function currentUser(request, env) {
 
 const unauthorized = () => json({ error: '请先登录' }, 401);
 
+// ── 站点设置 ──────────────────────────────────────────
+// 现在只有注册模式：open（谁都行）/ code（要邀请码）/ review（要管理员批）。
+
+async function readSettings(env) {
+  const rows = await env.DB.prepare('SELECT key, value FROM settings').all();
+  const map = {};
+  for (const row of rows.results || []) map[row.key] = row.value;
+  return {
+    regMode: ['open', 'code', 'review'].includes(map.reg_mode) ? map.reg_mode : 'open',
+    regCode: map.reg_code || '',
+  };
+}
+
+async function writeSetting(env, key, value) {
+  await env.DB.prepare('INSERT INTO settings (key, value) VALUES (?1, ?2) ON CONFLICT(key) DO UPDATE SET value = ?2')
+    .bind(key, value)
+    .run();
+}
+
+async function listTitles(env) {
+  const rows = await env.DB.prepare('SELECT id, name, admin_only FROM titles ORDER BY admin_only ASC, created_at ASC').all();
+  return rows.results || [];
+}
+
+// 审核中的账号：能登录、能看「等待审核」，但碰不了菜谱。
+const pendingGate = (user) =>
+  user.approved === 0 || user.approved === false ? json({ error: '还在等管理员审核', pending: true }, 403) : null;
+
 // ── 账号 ──────────────────────────────────────────────
 
 async function register(request, env) {
@@ -157,6 +187,13 @@ async function register(request, env) {
   if (!/^[a-zA-Z0-9_\u4e00-\u9fa5]{2,24}$/.test(username)) return json({ error: '用户名要 2–24 个字，只能中文、字母、数字、下划线' }, 400);
   if (password.length < 6) return json({ error: '密码至少 6 位' }, 400);
 
+  const site = await readSettings(env);
+  if (site.regMode === 'code') {
+    const code = str(body.code, 32).trim().toUpperCase();
+    if (!site.regCode || code !== site.regCode.toUpperCase()) return json({ error: '邀请码不对' }, 403);
+  }
+  const approved = site.regMode === 'review' ? 0 : 1;
+
   const lower = username.toLowerCase();
   const exists = await env.DB.prepare('SELECT id FROM users WHERE username_lower = ?1').bind(lower).first();
   if (exists) return json({ error: '这个名字有人用了，换一个' }, 409);
@@ -168,10 +205,10 @@ async function register(request, env) {
   const recover = String(Math.floor(100000 + Math.random() * 900000));
 
   await env.DB.prepare(
-    `INSERT INTO users (id, username, username_lower, nick, pass_hash, salt, iterations, points, created_at, last_login_at, last_daily, fail_count, last_fail_at, recover, status)
-     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, 0, ?8, ?8, ?9, 0, 0, ?10, 1)`,
+    `INSERT INTO users (id, username, username_lower, nick, pass_hash, salt, iterations, points, created_at, last_login_at, last_daily, fail_count, last_fail_at, recover, status, approved)
+     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, 0, ?8, ?8, ?9, 0, 0, ?10, 1, ?11)`,
   )
-    .bind(id, username, lower, nick, passHash, salt, ITERATIONS, now, todayKey(), recover)
+    .bind(id, username, lower, nick, passHash, salt, ITERATIONS, now, todayKey(), recover, approved)
     .run();
 
   await award(env, id, POINTS.register, 'register', id);
@@ -189,6 +226,7 @@ async function login(request, env) {
 
   const row = await env.DB.prepare('SELECT * FROM users WHERE username_lower = ?1').bind(username).first();
   if (!row) return json({ error: '用户名或密码不对' }, 401);
+  if (row.status === 0) return json({ error: '这个账号被停用了，找管理员问问' }, 403);
 
   // 同一个账号 15 分钟内错 10 次就先锁一会儿，防着拿字典硬试。
   if (row.fail_count >= 10 && Date.now() - row.last_fail_at < 15 * 60000) {
@@ -227,8 +265,22 @@ async function updateProfile(request, env, user) {
   if (avatar && !/^https?:\/\//.test(avatar) && !avatar.startsWith('/api/photos/')) {
     return json({ error: '头像地址不对' }, 400);
   }
+  let title = user.title || '';
+  if (typeof body.title === 'string') {
+    const wanted = str(body.title, 24).trim();
+    if (wanted) {
+      const found = await env.DB.prepare('SELECT admin_only FROM titles WHERE name = ?1').bind(wanted).first();
+      if (!found) return json({ error: '没有这个称号' }, 400);
+      if (found.admin_only && user.role !== 'admin') return json({ error: '这个称号只有管理员能戴' }, 403);
+      title = wanted;
+    } else {
+      title = '';
+    }
+  }
 
-  await env.DB.prepare('UPDATE users SET nick = ?2, avatar = ?3 WHERE id = ?1').bind(user.id, nick, avatar).run();
+  await env.DB.prepare('UPDATE users SET nick = ?2, avatar = ?3, title = ?4 WHERE id = ?1')
+    .bind(user.id, nick, avatar, title)
+    .run();
   // 作者名跟着改，不然菜谱里还是旧名字
   await env.DB.prepare('UPDATE recipes SET author_name = ?2 WHERE author_id = ?1').bind(user.id, nick).run();
 
@@ -269,7 +321,8 @@ async function adminOverview(env) {
 
 async function adminListUsers(env) {
   const rows = await env.DB.prepare(
-    `SELECT u.id, u.username, u.nick, u.points, u.role, u.status, u.created_at, u.last_login_at,
+    `SELECT u.id, u.username, u.nick, u.points, u.role, u.status, u.approved, u.title, u.avatar,
+            u.created_at, u.last_login_at,
             (SELECT COUNT(*) FROM recipes r WHERE r.author_id = u.id AND r.deleted = 0) AS recipe_count
      FROM users u ORDER BY u.created_at DESC LIMIT 200`,
   ).all();
@@ -288,16 +341,75 @@ async function adminPatchUser(request, env, me, id) {
   const body = (await request.json().catch(() => null)) || {};
   const target = await env.DB.prepare('SELECT * FROM users WHERE id = ?1').bind(id).first();
   if (!target) return json({ error: '没有这个账号' }, 404);
-  if (target.id === me.id) return json({ error: '不能对自己下手' }, 400);
 
-  if (body.status === 0 || body.status === 1) {
+  const self = target.id === me.id;
+
+  // 停用 / 启用：停用顺手把会话掐掉。
+  if ((body.status === 0 || body.status === 1) && !self) {
     await env.DB.prepare('UPDATE users SET status = ?2 WHERE id = ?1').bind(id, body.status).run();
-    // 禁用之后把已登录的会话一起掐掉，不然他还能继续用。
     if (body.status === 0) await env.DB.prepare('DELETE FROM sessions WHERE user_id = ?1').bind(id).run();
   }
-  if (body.role === 'admin' || body.role === 'user') {
+
+  // 升管 / 撤管：不能撤自己，免得整站没人能管。
+  if ((body.role === 'admin' || body.role === 'user') && !self) {
     await env.DB.prepare('UPDATE users SET role = ?2 WHERE id = ?1').bind(id, body.role).run();
   }
+
+  // 审核通过
+  if (body.approved === 1 || body.approved === 0) {
+    await env.DB.prepare('UPDATE users SET approved = ?2 WHERE id = ?1').bind(id, body.approved).run();
+  }
+
+  // 管理员改资料：昵称、用户名、密码、头像、积分、称号
+  if (typeof body.nick === 'string' && body.nick.trim()) {
+    const nick = str(body.nick, 16).trim();
+    await env.DB.prepare('UPDATE users SET nick = ?2 WHERE id = ?1').bind(id, nick).run();
+    await env.DB.prepare('UPDATE recipes SET author_name = ?2 WHERE author_id = ?1').bind(id, nick).run();
+  }
+
+  if (typeof body.username === 'string' && body.username.trim()) {
+    const username = str(body.username, 24).trim();
+    if (!/^[a-zA-Z0-9_\u4e00-\u9fa5]{2,24}$/.test(username)) return json({ error: '用户名格式不对' }, 400);
+    const lower = username.toLowerCase();
+    const clash = await env.DB.prepare('SELECT id FROM users WHERE username_lower = ?1 AND id != ?2').bind(lower, id).first();
+    if (clash) return json({ error: '这个用户名有人用了' }, 409);
+    await env.DB.prepare('UPDATE users SET username = ?2, username_lower = ?3 WHERE id = ?1')
+      .bind(id, username, lower)
+      .run();
+  }
+
+  if (typeof body.password === 'string' && body.password) {
+    if (body.password.length < 6) return json({ error: '密码至少 6 位' }, 400);
+    const salt = b64url(crypto.getRandomValues(new Uint8Array(16)));
+    const passHash = await hashPassword(body.password, salt, ITERATIONS);
+    await env.DB.prepare('UPDATE users SET pass_hash = ?2, salt = ?3, iterations = ?4 WHERE id = ?1')
+      .bind(id, passHash, salt, ITERATIONS)
+      .run();
+    await env.DB.prepare('DELETE FROM sessions WHERE user_id = ?1').bind(id).run();
+  }
+
+  if (typeof body.avatar === 'string') {
+    const avatar = str(body.avatar, 300).trim();
+    if (avatar && !/^https?:\/\//.test(avatar) && !avatar.startsWith('/api/photos/')) {
+      return json({ error: '头像地址不对' }, 400);
+    }
+    await env.DB.prepare('UPDATE users SET avatar = ?2 WHERE id = ?1').bind(id, avatar).run();
+  }
+
+  if (typeof body.points === 'number' && Number.isFinite(body.points)) {
+    const points = Math.max(0, Math.min(1000000, Math.floor(body.points)));
+    await env.DB.prepare('UPDATE users SET points = ?2 WHERE id = ?1').bind(id, points).run();
+  }
+
+  if (typeof body.title === 'string') {
+    const title = str(body.title, 24).trim();
+    if (title) {
+      const found = await env.DB.prepare('SELECT admin_only FROM titles WHERE name = ?1').bind(title).first();
+      if (!found) return json({ error: '没有这个称号' }, 400);
+    }
+    await env.DB.prepare('UPDATE users SET title = ?2 WHERE id = ?1').bind(id, title).run();
+  }
+
   return json({ ok: true });
 }
 
@@ -320,6 +432,46 @@ async function adminFlagRecipe(request, env, id) {
   const deleted = body.deleted ? 1 : 0;
   await env.DB.prepare('UPDATE recipes SET deleted = ?2, updated_at = ?3 WHERE id = ?1').bind(id, deleted, Date.now()).run();
   return json({ ok: true });
+}
+
+async function adminGetSettings(env) {
+  const site = await readSettings(env);
+  return json({ ...site, titles: await listTitles(env) });
+}
+
+async function adminSetSettings(request, env) {
+  const body = (await request.json().catch(() => null)) || {};
+  if (typeof body.regMode === 'string') {
+    if (!['open', 'code', 'review'].includes(body.regMode)) return json({ error: '没有这个注册模式' }, 400);
+    await writeSetting(env, 'reg_mode', body.regMode);
+  }
+  if (typeof body.regCode === 'string') {
+    await writeSetting(env, 'reg_code', str(body.regCode, 32).trim().toUpperCase());
+  }
+  const site = await readSettings(env);
+  return json({ ...site, titles: await listTitles(env) });
+}
+
+async function adminAddTitle(request, env) {
+  const body = (await request.json().catch(() => null)) || {};
+  const name = str(body.name, 24).trim();
+  if (!name) return json({ error: '称号要有名字' }, 400);
+  const exists = await env.DB.prepare('SELECT id FROM titles WHERE name = ?1').bind(name).first();
+  if (exists) return json({ error: '这个称号已经有了' }, 409);
+  await env.DB.prepare('INSERT INTO titles (id, name, admin_only, created_at) VALUES (?1, ?2, ?3, ?4)')
+    .bind(crypto.randomUUID(), name, body.adminOnly ? 1 : 0, Date.now())
+    .run();
+  return json({ titles: await listTitles(env) });
+}
+
+async function adminDeleteTitle(env, id) {
+  const row = await env.DB.prepare('SELECT name FROM titles WHERE id = ?1').bind(id).first();
+  if (!row) return json({ error: '没有这个称号' }, 404);
+  await env.DB.batch([
+    env.DB.prepare('UPDATE users SET title = ?1 WHERE title = ?2').bind('', row.name),
+    env.DB.prepare('DELETE FROM titles WHERE id = ?1').bind(id),
+  ]);
+  return json({ titles: await listTitles(env) });
 }
 
 // ── 菜谱 ──────────────────────────────────────────────
@@ -509,6 +661,10 @@ export default {
       const photoMatch = path.match(/^\/api\/photos\/([^/]+)$/);
       if (photoMatch && request.method === 'GET') return servePhoto(decodeURIComponent(photoMatch[1]), url, env);
 
+      if (path === '/api/auth/mode' && request.method === 'GET') {
+        const site = await readSettings(env);
+        return json({ mode: site.regMode });
+      }
       if (path === '/api/auth/register' && request.method === 'POST') return register(request, env);
       if (path === '/api/auth/login' && request.method === 'POST') return login(request, env);
 
@@ -521,6 +677,20 @@ export default {
       if (path === '/api/auth/profile' && request.method === 'POST') {
         if (!user) return unauthorized();
         return updateProfile(request, env, user);
+      }
+      if (path === '/api/auth/titles' && request.method === 'GET') {
+        if (!user) return unauthorized();
+        const titles = await listTitles(env);
+        return json({ titles: titles.filter((item) => !item.admin_only || user.role === 'admin') });
+      }
+      if (path === '/api/auth/points' && request.method === 'GET') {
+        if (!user) return unauthorized();
+        const rows = await env.DB.prepare(
+          'SELECT delta, reason, ref_id, created_at FROM points_log WHERE user_id = ?1 ORDER BY created_at DESC LIMIT 100',
+        )
+          .bind(user.id)
+          .all();
+        return json({ points: user.points, list: rows.results || [] });
       }
       if (path === '/api/auth/logout' && request.method === 'POST') {
         if (!user) return unauthorized();
@@ -537,6 +707,12 @@ export default {
         if (path === '/api/admin/users' && request.method === 'GET') return adminListUsers(env);
         if (path === '/api/admin/recipes' && request.method === 'GET') return adminListRecipes(env);
         if (path === '/api/admin/overview' && request.method === 'GET') return json(await adminOverview(env));
+        if (path === '/api/admin/settings' && request.method === 'GET') return adminGetSettings(env);
+        if (path === '/api/admin/settings' && request.method === 'POST') return adminSetSettings(request, env);
+        if (path === '/api/admin/titles' && request.method === 'POST') return adminAddTitle(request, env);
+
+        const adminTitle = path.match(/^\/api\/admin\/titles\/([^/]+)$/);
+        if (adminTitle && request.method === 'DELETE') return adminDeleteTitle(env, decodeURIComponent(adminTitle[1]));
 
         const adminUser = path.match(/^\/api\/admin\/users\/([^/]+)$/);
         if (adminUser) {
@@ -554,6 +730,8 @@ export default {
 
       if (path === '/api/recipes') {
         if (!user) return unauthorized();
+        const gate = pendingGate(user);
+        if (gate) return gate;
         if (request.method === 'GET') return listRecipes(request, env);
         if (request.method === 'POST' || request.method === 'PUT') return saveRecipe(request, env, user);
       }
@@ -561,6 +739,8 @@ export default {
       const recipeMatch = path.match(/^\/api\/recipes\/([^/]+)$/);
       if (recipeMatch) {
         if (!user) return unauthorized();
+        const gate = pendingGate(user);
+        if (gate) return gate;
         const id = decodeURIComponent(recipeMatch[1]);
         if (request.method === 'GET') {
           const row = await env.DB.prepare('SELECT * FROM recipes WHERE id = ?1 AND deleted = 0').bind(id).first();
@@ -573,6 +753,8 @@ export default {
 
       if (path === '/api/photos' && request.method === 'POST') {
         if (!user) return unauthorized();
+        const gate = pendingGate(user);
+        if (gate) return gate;
         return uploadPhoto(request, env);
       }
 

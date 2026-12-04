@@ -1,7 +1,7 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Icon from '../components/Icons.jsx';
 import { preparePhoto } from '../lib/image.js';
-import { uploadPhoto } from '../lib/cloud.js';
+import { apiTitles, uploadPhoto } from '../lib/cloud.js';
 import { saveProfile } from '../lib/auth.js';
 import { haptic } from '../lib/haptic.js';
 
@@ -9,6 +9,20 @@ import { haptic } from '../lib/haptic.js';
 export default function ProfileEdit({ user, onBack, onSaved }) {
   const [nick, setNick] = useState(user ? user.nick || '' : '');
   const [avatar, setAvatar] = useState((user && user.avatar) || '');
+  const [title, setTitle] = useState((user && user.title) || '');
+  const [titles, setTitles] = useState([]);
+
+  useEffect(() => {
+    let alive = true;
+    apiTitles()
+      .then((data) => {
+        if (alive && data && data.titles) setTitles(data.titles);
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, []);
   const [busy, setBusy] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState('');
@@ -42,7 +56,7 @@ export default function ProfileEdit({ user, onBack, onSaved }) {
     setBusy(true);
     setError('');
     try {
-      await saveProfile({ nick: nick.trim(), avatar });
+      await saveProfile({ nick: nick.trim(), avatar, title });
       haptic('success');
       if (onSaved) onSaved();
     } catch (err) {
@@ -110,6 +124,33 @@ export default function ProfileEdit({ user, onBack, onSaved }) {
           </div>
           <div className="set-row col">
             <p className="set-note">用户名是登录用的，建好之后不能改。</p>
+          </div>
+        </div>
+      </section>
+
+      <section className="set-sec">
+        <h2>
+          <Icon name="star" size={15} />
+          称号
+        </h2>
+        <div className="set-panel">
+          <div className="set-row col">
+            <div className="admin-title-list">
+              <button type="button" className={`chip${title ? '' : ' on'}`} onClick={() => setTitle('')}>
+                不戴
+              </button>
+              {titles.map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  className={`chip${title === item.name ? ' on' : ''}`}
+                  onClick={() => setTitle(item.name)}
+                >
+                  {item.name}
+                </button>
+              ))}
+            </div>
+            <p className="set-note">称号会显示在名字后面。带「仅管理员」的只有管理员能戴。</p>
           </div>
         </div>
       </section>

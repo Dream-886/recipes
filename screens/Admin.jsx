@@ -1,6 +1,15 @@
 import { useCallback, useEffect, useState } from 'react';
 import Icon from '../components/Icons.jsx';
-import { adminDeleteUser, adminFlagRecipe, adminPatchUser, adminRecipes, adminUsers } from '../lib/cloud.js';
+import {
+  adminAddTitle,
+  adminDeleteTitle,
+  adminDeleteUser,
+  adminFlagRecipe,
+  adminPatchUser,
+  adminRecipes,
+  adminSetSettings,
+  adminUsers,
+} from '../lib/cloud.js';
 import { haptic } from '../lib/haptic.js';
 
 const when = (at) => {
@@ -13,25 +22,48 @@ const when = (at) => {
   return new Date(at).toLocaleDateString('zh-CN');
 };
 
-// 管理面板：用户和菜谱两张表，只做「禁用/启用、提升管理员、删除、删菜谱/恢复」。
-// 服务端每次请求都会再验一遍 role，前端藏起来只是别让普通用户看见入口。
+const MODES = [
+  { id: 'open', label: '关闭', note: '谁拿链接都能注册，注册完直接能看菜谱。' },
+  { id: 'code', label: '邀请码', note: '注册时必须填对邀请码。' },
+  { id: 'review', label: '管理员审核', note: '注册后要你点通过，才能进菜谱页。' },
+];
+
+// 管理面板：用户 / 菜谱 / 站点设置。
+// 所有危险操作都走应用内确认层，不用浏览器弹窗。
 export default function Admin({ user, onBack }) {
   const [tab, setTab] = useState('users');
   const [users, setUsers] = useState([]);
   const [recipes, setRecipes] = useState([]);
   const [stats, setStats] = useState({ users: 0, recipes: 0, photos: 0 });
+  const [site, setSite] = useState({ regMode: 'open', regCode: '', titles: [] });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [note, setNote] = useState('');
+  const [confirm, setConfirm] = useState(null);
+  const [editing, setEditing] = useState(null);
+  const [newTitle, setNewTitle] = useState('');
+  const [newTitleAdmin, setNewTitleAdmin] = useState(false);
 
   const load = useCallback(async () => {
     setBusy(true);
     setError('');
     try {
-      const data = tab === 'users' ? await adminUsers() : await adminRecipes();
-      if (data && data.users) setUsers(data.users);
-      if (data && data.recipes) setRecipes(data.recipes);
-      if (data && data.stats) setStats(data.stats);
+      if (tab === 'users') {
+        const data = await adminUsers();
+        if (data) {
+          setUsers(data.users || []);
+          if (data.stats) setStats(data.stats);
+        }
+      } else if (tab === 'recipes') {
+        const data = await adminRecipes();
+        if (data) {
+          setRecipes(data.recipes || []);
+          if (data.stats) setStats(data.stats);
+        }
+      } else {
+        const data = await adminSetSettings({});
+        if (data) setSite({ regMode: data.regMode || 'open', regCode: data.regCode || '', titles: data.titles || [] });
+      }
     } catch (err) {
       setError((err && err.message) || '读不到数据');
     } finally {
@@ -43,9 +75,22 @@ export default function Admin({ user, onBack }) {
     load();
   }, [load]);
 
+  // 称号列表跟当前 tab 无关，用户页打开编辑弹层也要用得上，所以单独拉一次。
+  useEffect(() => {
+    let alive = true;
+    adminSetSettings({})
+      .then((data) => {
+        if (alive && data) setSite({ regMode: data.regMode || 'open', regCode: data.regCode || '', titles: data.titles || [] });
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, []);
+
   const flash = (message) => {
     setNote(message);
-    setTimeout(() => setNote(''), 2200);
+    setTimeout(() => setNote(''), 2000);
   };
 
   const act = async (job, message) => {
@@ -60,25 +105,49 @@ export default function Admin({ user, onBack }) {
     }
   };
 
+  const ask = (title, text, job) => setConfirm({ title, text, job });
+
+  const saveMode = (mode) =>
+    act(async () => {
+      const data = await adminSetSettings({ regMode: mode });
+      if (data) setSite({ regMode: data.regMode, regCode: data.regCode || '', titles: data.titles || [] });
+    }, '注册方式已更新');
+
+  const makeCode = () =>
+    act(async () => {
+      const code = Math.random().toString(36).slice(2, 8).toUpperCase();
+      const data = await adminSetSettings({ regMode: 'code', regCode: code });
+      if (data) setSite({ regMode: data.regMode, regCode: data.regCode || '', titles: data.titles || [] });
+    }, '邀请码已生成');
+
+  const dropCode = () =>
+    ask('删掉邀请码？', '删掉之后「邀请码」模式就用不了了，记得先换模式。', () =>
+      act(async () => {
+        const data = await adminSetSettings({ regCode: '' });
+        if (data) setSite({ regMode: data.regMode, regCode: '', titles: data.titles || [] });
+      }, '邀请码已删除'),
+    );
+
   return (
     <div className="settings screen-enter">
       <header className="bar">
         <button className="round plain" onClick={onBack} aria-label="返回">
           <Icon name="back" size={20} />
         </button>
-        <strong>管理员</strong>
+        <strong>管理员设置</strong>
       </header>
 
       <div className="set-seg admin-seg">
-        <button type="button" className={tab === 'users' ? 'on' : ''} onClick={() => setTab('users')}>
-          用户 {stats.users}
-        </button>
-        <button type="button" className={tab === 'recipes' ? 'on' : ''} onClick={() => setTab('recipes')}>
-          菜谱 {stats.recipes}
-        </button>
+        {[
+          ['users', `用户 ${stats.users}`],
+          ['recipes', `菜谱 ${stats.recipes}`],
+          ['site', '设置'],
+        ].map(([id, label]) => (
+          <button key={id} type="button" className={tab === id ? 'on' : ''} onClick={() => setTab(id)}>
+            {label}
+          </button>
+        ))}
       </div>
-
-      <p className="admin-note">照片 {stats.photos} 张 · 你自己：@{user ? user.username : ''}</p>
 
       {error ? <p className="auth-error admin-error">{error}</p> : null}
       {note ? <p className="admin-toast">{note}</p> : null}
@@ -94,8 +163,10 @@ export default function Admin({ user, onBack }) {
                     <span className="admin-name">
                       <b>{item.nick}</b>
                       <em>@{item.username}</em>
+                      {item.title ? <span className="admin-tag title">{item.title}</span> : null}
                       {item.role === 'admin' ? <span className="admin-tag">管理员</span> : null}
-                      {item.status ? null : <span className="admin-tag off">已禁用</span>}
+                      {item.status ? null : <span className="admin-tag off">已停用</span>}
+                      {item.approved === 0 ? <span className="admin-tag wait">待审核</span> : null}
                     </span>
                     <span className="admin-meta">
                       {item.points} 分 · {item.recipe_count} 道菜
@@ -105,58 +176,81 @@ export default function Admin({ user, onBack }) {
                     <span className="admin-meta">
                       注册 {when(item.created_at)} · 上次 {when(item.last_login_at)}
                     </span>
-                    {self ? (
-                      <span className="admin-meta">这是你</span>
-                    ) : (
-                      <span className="admin-actions">
+                    <span className="admin-actions">
+                      <button type="button" className="admin-btn strong" disabled={busy} onClick={() => setEditing(item)}>
+                        管理
+                      </button>
+                      {item.approved === 0 ? (
                         <button
                           type="button"
                           className="admin-btn"
                           disabled={busy}
                           onClick={() =>
-                            act(
-                              () => adminPatchUser(item.id, { status: item.status ? 0 : 1 }),
-                              item.status ? '已禁用这个账号' : '已恢复这个账号',
-                            )
+                            act(() => adminPatchUser(item.id, { approved: 1 }), '已通过审核')
                           }
                         >
-                          {item.status ? '禁用' : '启用'}
+                          通过
                         </button>
-                        <button
-                          type="button"
-                          className="admin-btn"
-                          disabled={busy}
-                          onClick={() =>
-                            act(
-                              () => adminPatchUser(item.id, { role: item.role === 'admin' ? 'user' : 'admin' }),
-                              item.role === 'admin' ? '已取消管理员' : '已设为管理员',
-                            )
-                          }
-                        >
-                          {item.role === 'admin' ? '撤管' : '升管'}
-                        </button>
-                        <button
-                          type="button"
-                          className="admin-btn danger"
-                          disabled={busy}
-                          onClick={() => {
-                            if (window.confirm(`删掉 @${item.username}？他加的菜谱会一起隐藏（可以恢复）。`)) {
-                              act(() => adminDeleteUser(item.id), '账号已删除');
+                      ) : null}
+                      {self ? (
+                        <span className="admin-meta">这是你</span>
+                      ) : (
+                        <>
+                          <button
+                            type="button"
+                            className="admin-btn"
+                            disabled={busy}
+                            onClick={() =>
+                              ask(
+                                item.status ? '恢复这个账号？' : '停用这个账号？',
+                                item.status ? `@${item.username} 可以重新登录了。` : `@${item.username} 会被踢下线，也登不进来。`,
+                                () => act(() => adminPatchUser(item.id, { status: item.status ? 0 : 1 }), item.status ? '已恢复' : '已停用'),
+                              )
                             }
-                          }}
-                        >
-                          删除
-                        </button>
-                      </span>
-                    )}
+                          >
+                            {item.status ? '停用' : '恢复'}
+                          </button>
+                          <button
+                            type="button"
+                            className="admin-btn"
+                            disabled={busy}
+                            onClick={() =>
+                              ask(
+                                item.role === 'admin' ? '撤销管理员？' : '设为管理员？',
+                                item.role === 'admin'
+                                  ? `@${item.username} 将看不到管理员设置。`
+                                  : `@${item.username} 将能管理所有用户和菜谱。`,
+                                () => act(() => adminPatchUser(item.id, { role: item.role === 'admin' ? 'user' : 'admin' }), '已更新'),
+                              )
+                            }
+                          >
+                            {item.role === 'admin' ? '撤管' : '升管'}
+                          </button>
+                          <button
+                            type="button"
+                            className="admin-btn danger"
+                            disabled={busy}
+                            onClick={() =>
+                              ask('删掉这个账号？', `@${item.username} 的账号会被删除，他加的菜谱会一起隐藏（可以恢复）。`, () =>
+                                act(() => adminDeleteUser(item.id), '账号已删除'),
+                              )
+                            }
+                          >
+                            删除
+                          </button>
+                        </>
+                      )}
+                    </span>
                   </div>
                 </div>
               );
             })}
-            {!users.length && !busy ? <p className="set-note">还没有别的账号。</p> : null}
+            {!users.length && !busy ? <p className="set-note">还没有账号。</p> : null}
           </div>
         </section>
-      ) : (
+      ) : null}
+
+      {tab === 'recipes' ? (
         <section className="set-sec">
           <div className="set-panel">
             {recipes.map((item) => (
@@ -165,7 +259,7 @@ export default function Admin({ user, onBack }) {
                   <span className="admin-name">
                     <b>{item.title}</b>
                     <em>{item.author_name ? `@${item.author_name}` : '未署名'}</em>
-                    {item.deleted ? <span className="admin-tag off">已删除</span> : null}
+                    {item.deleted ? <span className="admin-tag off">已隐藏</span> : null}
                   </span>
                   <span className="admin-meta">{item.imgs ? `${item.imgs} 张图` : '无图'}</span>
                 </div>
@@ -177,9 +271,10 @@ export default function Admin({ user, onBack }) {
                       className={`admin-btn${item.deleted ? '' : ' danger'}`}
                       disabled={busy}
                       onClick={() =>
-                        act(
-                          () => adminFlagRecipe(item.id, !item.deleted),
-                          item.deleted ? '已恢复这道菜' : '已隐藏这道菜',
+                        ask(
+                          item.deleted ? '恢复这道菜？' : '隐藏这道菜？',
+                          item.deleted ? `「${item.title}」会重新出现在菜谱库。` : `「${item.title}」会从菜谱库和广场消失（可恢复）。`,
+                          () => act(() => adminFlagRecipe(item.id, !item.deleted), item.deleted ? '已恢复' : '已隐藏'),
                         )
                       }
                     >
@@ -192,7 +287,260 @@ export default function Admin({ user, onBack }) {
             {!recipes.length && !busy ? <p className="set-note">还没有菜谱。</p> : null}
           </div>
         </section>
-      )}
+      ) : null}
+
+      {tab === 'site' ? (
+        <>
+          <section className="set-sec">
+            <h2>
+              <Icon name="user" size={15} />
+              注册设置
+            </h2>
+            <div className="set-panel">
+              <div className="set-row">
+                <div className="set-seg admin-mode">
+                  {MODES.map((mode) => (
+                    <button
+                      key={mode.id}
+                      type="button"
+                      className={site.regMode === mode.id ? 'on' : ''}
+                      onClick={() => saveMode(mode.id)}
+                      disabled={busy}
+                    >
+                      {mode.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <div className="set-row col">
+                <p className="set-note">{MODES.find((mode) => mode.id === site.regMode)?.note}</p>
+              </div>
+
+              {site.regMode === 'code' ? (
+                <>
+                  <div className="set-row">
+                    <span className="set-label">邀请码</span>
+                    <span className="set-value">{site.regCode || '还没生成'}</span>
+                  </div>
+                  <div className="set-row col">
+                    <div className="set-actions">
+                      <button className="btn primary" onClick={makeCode} disabled={busy}>
+                        {site.regCode ? '重新生成' : '生成邀请码'}
+                      </button>
+                      {site.regCode ? (
+                        <button className="btn danger" onClick={dropCode} disabled={busy}>
+                          删除邀请码
+                        </button>
+                      ) : null}
+                    </div>
+                  </div>
+                </>
+              ) : null}
+            </div>
+          </section>
+
+          <section className="set-sec">
+            <h2>
+              <Icon name="star" size={15} />
+              称号管理
+            </h2>
+            <div className="set-panel">
+              {site.titles.map((item) => (
+                <div className="set-row" key={item.id}>
+                  <span className="set-label">
+                    {item.name}
+                    {item.admin_only ? <span className="admin-tag title">仅管理员</span> : null}
+                  </span>
+                  <button
+                    type="button"
+                    className="admin-btn danger"
+                    disabled={busy}
+                    onClick={() =>
+                      ask('删掉这个称号？', `戴着「${item.name}」的人会变回没称号。`, () =>
+                        act(async () => {
+                          const data = await adminDeleteTitle(item.id);
+                          if (data && data.titles) setSite((prev) => ({ ...prev, titles: data.titles }));
+                        }, '称号已删除'),
+                      )
+                    }
+                  >
+                    删除
+                  </button>
+                </div>
+              ))}
+              <div className="set-row col">
+                <label className="field prof-field">
+                  <span>新称号</span>
+                  <input
+                    value={newTitle}
+                    onChange={(event) => setNewTitle(event.target.value)}
+                    placeholder="比如：破壁机大师"
+                    maxLength={12}
+                  />
+                </label>
+                <div className="set-actions">
+                  <button
+                    className="btn primary"
+                    disabled={busy || !newTitle.trim()}
+                    onClick={() =>
+                      act(async () => {
+                        const data = await adminAddTitle({ name: newTitle.trim(), adminOnly: newTitleAdmin });
+                        if (data && data.titles) setSite((prev) => ({ ...prev, titles: data.titles }));
+                        setNewTitle('');
+                        setNewTitleAdmin(false);
+                      }, '称号已添加')
+                    }
+                  >
+                    添加称号
+                  </button>
+                  <label className="admin-check">
+                    <input
+                      type="checkbox"
+                      checked={newTitleAdmin}
+                      onChange={(event) => setNewTitleAdmin(event.target.checked)}
+                    />
+                    仅管理员可选
+                  </label>
+                </div>
+              </div>
+            </div>
+          </section>
+        </>
+      ) : null}
+
+      {confirm ? (
+        <>
+          <div className="sheet-mask" onClick={() => setConfirm(null)} aria-hidden="true" />
+          <div className="sheet" role="dialog" aria-label="确认">
+            <p className="sheet-title">{confirm.title}</p>
+            <p className="admin-confirm-text">{confirm.text}</p>
+            <button
+              type="button"
+              className="btn danger sure admin-confirm-ok"
+              onClick={async () => {
+                const job = confirm.job;
+                setConfirm(null);
+                await job();
+              }}
+            >
+              确认
+            </button>
+            <button type="button" className="sheet-action" onClick={() => setConfirm(null)}>
+              取消
+            </button>
+          </div>
+        </>
+      ) : null}
+
+      {editing ? (
+        <UserEditor
+          user={editing}
+          titles={site.titles.length ? site.titles : []}
+          onClose={() => setEditing(null)}
+          onSaved={async (message) => {
+            setEditing(null);
+            await load();
+            flash(message);
+          }}
+        />
+      ) : null}
     </div>
+  );
+}
+
+// 用户详情编辑：昵称、用户名、密码、头像、积分、称号、审核状态。
+function UserEditor({ user, titles, onClose, onSaved }) {
+  const [nick, setNick] = useState(user.nick || '');
+  const [username, setUsername] = useState(user.username || '');
+  const [password, setPassword] = useState('');
+  const [points, setPoints] = useState(String(user.points ?? 0));
+  const [title, setTitle] = useState(user.title || '');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+
+  const submit = async () => {
+    if (busy) return;
+    setBusy(true);
+    setError('');
+    try {
+      await adminPatchUser(user.id, {
+        nick: nick.trim(),
+        username: username.trim(),
+        password: password || undefined,
+        points: Number(points) || 0,
+        title,
+      });
+      haptic('success');
+      onSaved('资料已更新');
+    } catch (err) {
+      setError((err && err.message) || '没保存成功');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <>
+      <div className="sheet-mask" onClick={onClose} aria-hidden="true" />
+      <div className="sheet admin-editor" role="dialog" aria-label="管理用户">
+        <p className="sheet-title">管理 @{user.username}</p>
+
+        <label className="field prof-field admin-field">
+          <span>昵称</span>
+          <input value={nick} onChange={(event) => setNick(event.target.value)} maxLength={16} />
+        </label>
+        <label className="field prof-field admin-field">
+          <span>用户名（登录用）</span>
+          <input value={username} onChange={(event) => setUsername(event.target.value)} maxLength={24} />
+        </label>
+        <label className="field prof-field admin-field">
+          <span>新密码（不改就留空）</span>
+          <input
+            type="password"
+            value={password}
+            onChange={(event) => setPassword(event.target.value)}
+            placeholder="至少 6 位"
+          />
+        </label>
+        <label className="field prof-field admin-field">
+          <span>积分</span>
+          <input
+            type="number"
+            inputMode="numeric"
+            value={points}
+            onChange={(event) => setPoints(event.target.value)}
+          />
+        </label>
+
+        <div className="admin-titles">
+          <span>称号</span>
+          <div className="admin-title-list">
+            <button type="button" className={`chip${title ? '' : ' on'}`} onClick={() => setTitle('')}>
+              不戴
+            </button>
+            {titles.map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                className={`chip${title === item.name ? ' on' : ''}`}
+                onClick={() => setTitle(item.name)}
+              >
+                {item.name}
+                {item.admin_only ? ' · 管' : ''}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {error ? <p className="auth-error">{error}</p> : null}
+
+        <button type="button" className="btn primary admin-editor-save" onClick={submit} disabled={busy}>
+          {busy ? '保存中…' : '保存'}
+        </button>
+        <button type="button" className="sheet-action" onClick={onClose}>
+          取消
+        </button>
+      </div>
+    </>
   );
 }

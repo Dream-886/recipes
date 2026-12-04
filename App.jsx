@@ -25,6 +25,7 @@ import Profile from './screens/Profile.jsx';
 import Square from './screens/Square.jsx';
 import ProfileEdit from './screens/ProfileEdit.jsx';
 import Admin from './screens/Admin.jsx';
+import Points from './screens/Points.jsx';
 import Login from './screens/Login.jsx';
 import Shopping from './screens/Shopping.jsx';
 import CookMode from './screens/CookMode.jsx';
@@ -181,13 +182,14 @@ export default function App() {
     if (view.name === 'cookmode') return go({ name: 'detail', id: view.id, from: view.from || 'library' }, 'pop');
     if (view.name === 'profile-edit') return go({ name: 'profile' }, 'pop');
     if (view.name === 'admin') return go({ name: 'profile' }, 'pop');
+    if (view.name === 'points') return go({ name: 'profile' }, 'pop');
     if (view.name === 'settings') return go(view.from || { name: 'profile' }, 'pop');
     if (view.name === 'scan') return go(view.from || { name: 'library' }, 'pop');
     return go({ name: 'library' }, 'pop');
   };
 
   // 边缘右滑返回：起点在左侧 44px 内、位移以横向为主才认，不抢纵向滚动。
-  const canSwipeBack = () => ['detail', 'settings', 'scan', 'editor', 'cookmode', 'profile-edit', 'admin'].includes(view.name);
+  const canSwipeBack = () => ['detail', 'settings', 'scan', 'editor', 'cookmode', 'profile-edit', 'admin', 'points'].includes(view.name);
 
   const swipeBack = () => {
     if (!mayLeave()) return;
@@ -248,7 +250,7 @@ export default function App() {
     if (view.name === 'library' || view.name === 'detail') return 'library';
     if (view.name === 'scan') return 'scan';
     if (view.name === 'shopping') return 'list';
-    if (view.name === 'profile' || view.name === 'settings' || view.name === 'profile-edit' || view.name === 'admin') return 'me';
+    if (view.name === 'profile' || view.name === 'settings' || view.name === 'profile-edit' || view.name === 'admin' || view.name === 'points') return 'me';
     if (view.name === 'square') return 'square';
     if (view.name === 'editor') {
       const from = (view.from && view.from.name) || 'library';
@@ -491,6 +493,25 @@ export default function App() {
 
   if (!auth.user) return <Login onDone={() => refreshAuth()} notice={auth.error} />;
 
+  // 注册完还要管理员点通过：先别让他进菜谱页，但能退出、能刷新看状态。
+  if (auth.user.approved === false) {
+    return (
+      <div className="auth">
+        <div className="auth-brand">
+          <span className="auth-mark">菜</span>
+          <h1>等管理员通过</h1>
+          <p>账号建好了，管理员点了通过就能进菜谱库</p>
+        </div>
+        <button type="button" className="btn primary auth-submit" onClick={() => refreshAuth()}>
+          看看通过了没
+        </button>
+        <button type="button" className="btn ghost auth-submit" onClick={() => signOut()}>
+          退出登录
+        </button>
+      </div>
+    );
+  }
+
   if (recipes === null) {
     return (
       <Splash
@@ -597,6 +618,8 @@ export default function App() {
           />
         ) : null}
 
+        {view.name === 'points' ? <Points onBack={() => go({ name: 'profile' }, 'pop')} /> : null}
+
         {view.name === 'admin' ? (
           <Admin user={auth.user} onBack={() => go({ name: 'profile' }, 'pop')} />
         ) : null}
@@ -629,6 +652,7 @@ export default function App() {
             onOpen={openDetail}
             onEditProfile={() => go({ name: 'profile-edit' }, 'push')}
             onAdmin={() => go({ name: 'admin' }, 'push')}
+            onPoints={() => go({ name: 'points' }, 'push')}
             onSettings={() => go({ name: 'settings', from: { name: 'profile' } }, 'push')}
             onShare={shareApp}
             onSignOut={signOut}

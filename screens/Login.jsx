@@ -1,5 +1,6 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { adoptSession, signIn, signUp } from '../lib/auth.js';
+import { apiRegMode } from '../lib/cloud.js';
 import { haptic } from '../lib/haptic.js';
 
 // 登录 / 注册：一屏搞定，默认停在登录。
@@ -13,6 +14,20 @@ export default function Login({ onDone, notice }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [created, setCreated] = useState(null);
+  const [regMode, setRegMode] = useState('open');
+  const [code, setCode] = useState('');
+
+  useEffect(() => {
+    let alive = true;
+    apiRegMode()
+      .then((data) => {
+        if (alive && data && data.mode) setRegMode(data.mode);
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, []);
 
   const submit = async (event) => {
     if (event) event.preventDefault();
@@ -33,7 +48,7 @@ export default function Login({ onDone, notice }) {
         haptic('light');
         if (onDone) onDone();
       } else {
-        const data = await signUp({ username: username.trim(), password, nick: nick.trim() });
+        const data = await signUp({ username: username.trim(), password, nick: nick.trim(), code: code.trim() });
         haptic('success');
         setCreated(data);
       }
@@ -59,6 +74,9 @@ export default function Login({ onDone, notice }) {
           <span>恢复码</span>
           <b>{created.recover || '——'}</b>
         </div>
+        {created.user && created.user.approved === false ? (
+          <p className="auth-notice">账号要等管理员点了通过，才能进菜谱库。</p>
+        ) : null}
         <button
           type="button"
           className="btn primary auth-submit"
@@ -116,6 +134,19 @@ export default function Login({ onDone, notice }) {
             enterKeyHint={mode === 'login' ? 'go' : 'next'}
           />
         </label>
+        {mode === 'register' && regMode === 'code' ? (
+          <label className="field">
+            <span>邀请码</span>
+            <input
+              value={code}
+              onChange={(event) => setCode(event.target.value.toUpperCase())}
+              placeholder="问群主要一个"
+              autoCapitalize="characters"
+              autoCorrect="off"
+            />
+          </label>
+        ) : null}
+
         {mode === 'register' ? (
           <label className="field">
             <span>昵称</span>
