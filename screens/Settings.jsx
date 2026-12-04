@@ -1,11 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import Icon from '../components/Icons.jsx';
 import { clearImageCache } from '../components/Photo.jsx';
-import { applyBackup, backupFileName, buildBackup, parseBackup, shareBackup } from '../lib/backup.js';
-import { copyText } from '../lib/format.js';
 import { UI_STYLES, setUiStyle, useUiStyle } from '../lib/ui.js';
 import { TEXT_SIZES, setTextSize, useTextSize } from '../lib/textSize.js';
 import { THEMES, setTheme, useTheme } from '../lib/theme.js';
+import { checkVersion, currentVersion, refreshApp } from '../lib/version.js';
 
 function sizeLabel(bytes) {
   if (!bytes) return '0 KB';
@@ -35,20 +34,19 @@ function readFileText(file) {
   });
 }
 
-export default function Settings({ recipes, onBack, onImported }) {
+export default function Settings({ recipes, onBack }) {
   const uiStyle = useUiStyle();
   const theme = useTheme();
   const textSize = useTextSize();
   const [busy, setBusy] = useState(null);
+  const [refreshing, setRefreshing] = useState(false);
+  const [buildVersion] = useState(() => currentVersion());
   const [status, setStatus] = useState('');
-  const [ready, setReady] = useState(null);
   const [manual, setManual] = useState(false);
-  const [pending, setPending] = useState(null);
   const [mode, setMode] = useState('merge');
   const [pasting, setPasting] = useState(false);
   const [pasteText, setPasteText] = useState('');
   const [usage, setUsage] = useState(0);
-  const fileInput = useRef(null);
 
   const photos = useMemo(() => {
     const ids = new Set();
@@ -77,136 +75,22 @@ export default function Settings({ recipes, onBack, onImported }) {
     return () => clearTimeout(timer);
   }, [status]);
 
-  const runExport = async (includeImages) => {
-    if (busy) return;
+  // 刷新：先看一眼有没有新版本，有就直接换掉；已经是最新也一样重载，
+  // 顺手把缓存清干净——用户要的是「刷新能拿到最新的东西」，不是一份报告。
+  const runRefresh = async () => {
+    if (refreshing) return;
+    setRefreshing(true);
     setStatus('');
-    setReady(null);
-    setManual(false);
-    setBusy({ label: includeImages ? '正在打包照片' : '正在整理菜谱', done: 0, total: 1 });
     try {
-      const payload = await buildBackup({
-        includeImages,
-        onProgress: (progress) => setBusy({ label: '正在打包照片', done: progress.done, total: progress.total }),
-      });
-      if (!payload.recipes.length) {
-        setStatus('这台手机上还没有菜谱，没有可以导出的内容。');
-        return;
-      }
-      const text = JSON.stringify(payload);
-      const name = backupFileName(includeImages);
-      const result = await shareBackup({ text, name });
-      setReady({ text, name, size: result.size });
-      if (result.method === 'share') setStatus('备份好了，在分享面板里存进「文件」或者直接发到新手机。');
-      else if (result.method === 'download') setStatus('备份已下载，可以去「文件」App 的下载里找。');
-      else if (result.method === 'cancelled') setStatus('已取消导出，需要时可以点「再次分享」。');
-      else {
-        setManual(true);
-        setStatus('这台设备不能直接存文件，点下面的「复制内容」，到新手机上粘贴导入。');
-      }
+      const result = await checkVersion();
+      if (result.fresh) setStatus('已经是最新版本，正在重新载入…');
+      else if (result.unknown) setStatus('连不上服务器，正在重新载入…');
+      else setStatus('发现新版本，正在更新…');
+      await new Promise((resolve) => setTimeout(resolve, 500));
+      await refreshApp();
     } catch (error) {
-      setStatus(error && error.message ? error.message : '导出失败，请再试一次');
-    } finally {
-      setBusy(null);
-    }
-  };
-
-  const shareAgain = async () => {
-    if (!ready || busy) return;
-    setBusy({ label: '正在准备文件', done: 0, total: 1 });
-    try {
-      const result = await shareBackup({ text: ready.text, name: ready.name });
-      if (result.method === 'share') setStatus('已打开分享面板。');
-      else if (result.method === 'download') setStatus('备份已下载，可以去「文件」App 的下载里找。');
-      else if (result.method === 'cancelled') setStatus('已取消。');
-      else {
-        setManual(true);
-        setStatus('这台设备不能直接存文件，点下面的「复制内容」。');
-      }
-    } catch (error) {
-      setStatus('这次没打开分享面板，可以试试复制内容。');
-    } finally {
-      setBusy(null);
-    }
-  };
-
-  const copyBackup = async () => {
-    if (!ready) return;
-    const ok = await copyText(ready.text);
-    if (ok) setStatus('备份内容已复制，到新手机上用「粘贴备份内容」导入。');
-    else {
-      setManual(true);
-      setStatus('复制被系统挡住了，可以长按下面的内容手动全选复制。');
-    }
-  };
-
-  const acceptBackup = (raw) => {
-    try {
-      const data = parseBackup(raw);
-      setPending(data);
-      setMode('merge');
-      setPasting(false);
-      setPasteText('');
-      setStatus('');
-      setManual(false);
-    } catch (error) {
-      setStatus(error && error.message ? error.message : '这份备份读不出来');
-    }
-  };
-
-  const onPickFile = async (event) => {
-    const file = event.target.files && event.target.files[0];
-    event.target.value = '';
-    if (!file) return;
-    setBusy({ label: '正在读取备份', done: 0, total: 1 });
-    try {
-      const raw = await readFileText(file);
-      acceptBackup(raw);
-    } catch (error) {
-      setStatus('这个文件读不出来，换一个试试');
-    } finally {
-      setBusy(null);
-    }
-  };
-
-  const submitPaste = () => {
-    if (!pasteText.trim()) return;
-    acceptBackup(pasteText);
-  };
-
-  const runSync = async () => {
-    if (busy) return;
-    setBusy({ label: '正在同步到云端', done: 0, total: 1 });
-    try {
-      await onImported();
-      setStatus('已把本机的菜谱连同照片同步到云端。');
-    } catch (error) {
-      setStatus(error && error.message ? error.message : '同步失败，请再试一次');
-    } finally {
-      setBusy(null);
-    }
-  };
-
-  const runImport = async () => {
-    if (!pending || busy) return;
-    const total = pending.recipes.length + pending.images.length;
-    setBusy({ label: '正在写入菜谱', done: 0, total });
-    try {
-      const result = await applyBackup(pending, {
-        mode,
-        onProgress: (progress) => setBusy({ label: '正在写入菜谱', done: progress.done, total: progress.total }),
-      });
-      clearImageCache();
-      await onImported();
-      setPending(null);
-      setStatus(
-        `已导入 ${result.recipes} 道菜谱${result.images ? `、${result.images} 张照片` : ''}${
-          result.updated ? `（更新了 ${result.updated} 道）` : ''
-        }。`,
-      );
-    } catch (error) {
-      setStatus(error && error.message ? error.message : '导入失败，请再试一次');
-    } finally {
-      setBusy(null);
+      setRefreshing(false);
+      setStatus(error && error.message ? error.message : '刷新失败，请再试一次');
     }
   };
 
@@ -325,160 +209,20 @@ export default function Settings({ recipes, onBack, onImported }) {
 
       <section className="set-sec">
         <h2>
-          <Icon name="box" size={15} />
-          导出备份
-        </h2>
-        <div className="set-panel">
-          <div className="set-stats">
-            <div>
-              <b>{recipes.length}</b>
-              <span>道菜谱</span>
-            </div>
-            <div>
-              <b>{photos}</b>
-              <span>张照片</span>
-            </div>
-            {usage ? (
-              <div>
-                <b>{sizeLabel(usage)}</b>
-                <span>本机占用</span>
-              </div>
-            ) : null}
-          </div>
-
-          <div className="set-row col">
-            <div className="set-actions">
-              <button className="btn primary" onClick={() => runExport(true)} disabled={!!busy || !recipes.length}>
-                导出备份
-              </button>
-              <button className="btn ghost" onClick={() => runExport(false)} disabled={!!busy || !recipes.length}>
-                只导出文字
-              </button>
-            </div>
-            <p className="set-note">「导出备份」把菜谱和照片打包成一个 .json 文件，可以存进「文件」或直接发到新手机。</p>
-          </div>
-
-          {ready ? (
-            <div className="set-row col">
-              <p className="set-note">
-                备份已生成 · {sizeLabel(ready.size)}
-              </p>
-              <div className="set-actions">
-                <button className="btn ghost" onClick={shareAgain} disabled={!!busy}>
-                  <Icon name="upload" size={17} />
-                  再次分享
-                </button>
-                <button className="btn ghost" onClick={copyBackup} disabled={!!busy}>
-                  <Icon name="copy" size={16} />
-                  复制内容
-                </button>
-              </div>
-            </div>
-          ) : null}
-
-          {manual && ready ? (
-            <div className="set-row col">
-              <p className="set-note">长按下面的内容全选复制，到新手机上用「粘贴备份内容」导入。</p>
-              <textarea
-                className="set-textarea"
-                readOnly
-                value={ready.text}
-                onFocus={(event) => event.target.select()}
-                spellCheck={false}
-              />
-            </div>
-          ) : null}
-        </div>
-      </section>
-
-      <section className="set-sec">
-        <h2>
-          <Icon name="upload" size={15} />
-          导入备份
+          <Icon name="reset" size={15} />
+          刷新数据
         </h2>
         <div className="set-panel">
           <div className="set-row col">
             <div className="set-actions">
-              <button className="btn ghost" onClick={() => fileInput.current && fileInput.current.click()} disabled={!!busy}>
-                <Icon name="file" size={17} />
-                从文件导入
-              </button>
-              <button
-                className="btn ghost"
-                onClick={() => {
-                  setPasting((value) => !value);
-                  setStatus('');
-                }}
-                disabled={!!busy}
-              >
-                {pasting ? '收起' : '粘贴备份内容'}
+              <button className="btn ghost" onClick={runRefresh} disabled={refreshing}>
+                {refreshing ? '正在刷新…' : '检查并获取最新版本'}
               </button>
             </div>
-            <p className="set-note">在新手机上打开这个 App，选之前导出的 .json 文件；找不到文件时，也可以把备份内容粘贴进来。</p>
+            <p className="set-note">
+              清掉旧缓存、重新载入页面，装到主屏幕之后也能拿到新版本。菜谱数据不受影响。
+            </p>
           </div>
-
-          {pasting ? (
-            <div className="set-row col">
-              <textarea
-                className="set-textarea tall"
-                value={pasteText}
-                onChange={(event) => setPasteText(event.target.value)}
-                placeholder="把备份内容粘贴到这里…"
-                spellCheck={false}
-              />
-              <div className="set-actions">
-                <button className="btn primary" onClick={submitPaste} disabled={!pasteText.trim() || !!busy}>
-                  读取备份
-                </button>
-                <button
-                  className="btn ghost"
-                  onClick={() => {
-                    setPasting(false);
-                    setPasteText('');
-                  }}
-                >
-                  取消
-                </button>
-              </div>
-            </div>
-          ) : null}
-
-          {pending ? (
-            <div className="set-import">
-              <p className="set-import-title">
-                找到 <b>{pending.recipes.length}</b> 道菜谱
-                {pending.images.length ? (
-                  <>
-                    、<b>{pending.images.length}</b> 张照片
-                  </>
-                ) : (
-                  '（不含照片）'
-                )}
-              </p>
-              {pending.exportedAt ? <p className="set-note">导出于 {dateLabel(pending.exportedAt)}</p> : null}
-              <div className="set-seg wide" role="group" aria-label="导入方式">
-                <button className={mode === 'merge' ? 'on' : ''} onClick={() => setMode('merge')} aria-pressed={mode === 'merge'}>
-                  合并
-                </button>
-                <button className={mode === 'replace' ? 'on' : ''} onClick={() => setMode('replace')} aria-pressed={mode === 'replace'}>
-                  覆盖
-                </button>
-              </div>
-              <p className="set-note">
-                {mode === 'merge'
-                  ? '现有菜谱都留着；备份里同一条会更新成备份的版本。'
-                  : '先清空这台手机上的菜谱和照片，再写入备份。'}
-              </p>
-              <div className="set-actions">
-                <button className="btn primary" onClick={runImport} disabled={!!busy}>
-                  开始导入
-                </button>
-                <button className="btn ghost" onClick={() => setPending(null)} disabled={!!busy}>
-                  取消
-                </button>
-              </div>
-            </div>
-          ) : null}
         </div>
       </section>
 
@@ -490,23 +234,16 @@ export default function Settings({ recipes, onBack, onImported }) {
         <div className="set-panel">
           <div className="set-row">
             <span className="set-label">版本</span>
-            <span className="set-value">1.2</span>
+            <span className="set-value">1.5</span>
           </div>
-          <div className="set-row">
-            <span className="set-label">数据</span>
-            <span className="set-value">只存在这台手机</span>
-          </div>
-          <p className="set-note">菜谱和照片不会上传到任何地方。换手机前先导出一份备份，过去的菜谱就能一起带过去。</p>
+          {buildVersion ? (
+            <div className="set-row">
+              <span className="set-label">构建</span>
+              <span className="set-value">{buildVersion}</span>
+            </div>
+          ) : null}
         </div>
       </section>
-
-      <input
-        ref={fileInput}
-        type="file"
-        accept=".json,application/json,text/plain"
-        style={{ display: 'none' }}
-        onChange={onPickFile}
-      />
 
       {busy || status ? (
         <div className={`set-status${busy ? ' busy' : ''}`} role="status">

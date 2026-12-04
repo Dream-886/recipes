@@ -15,6 +15,7 @@ import { allRecipes, deleteImages, deleteRecipe, putImage, putRecipe, uid } from
 import { cloudReady, fetchRecipes, pushLocalToCloud, pushRecipe, removeRecipe, uploadPhoto } from './lib/cloud.js';
 import { SEED_RECIPES } from './lib/seed.js';
 import { useUiStyle } from './lib/ui.js';
+import { refreshApp } from './lib/version.js';
 import { toggleFavorite, forgetRecipe, useLibrary } from './lib/library.js';
 import { forgetServings } from './lib/scaling.js';
 import { getTimer, startTimer } from './lib/timer.js';
@@ -161,6 +162,18 @@ export default function App() {
   // 那会让这个函数重新生成、下面的 effect 跟着重跑，把列表清成 null，
   // 刚存完跳到详情页就白屏了。
   }, [auth.ready, auth.user ? auth.user.id : '', notify]);
+
+  // 个人主页的「刷新数据」：清缓存、重新载入，拿到最新版本。
+  const [refreshing, setRefreshing] = useState(false);
+  const doRefresh = useCallback(async () => {
+    if (refreshing) return;
+    setRefreshing(true);
+    try {
+      await refreshApp();
+    } catch {
+      setRefreshing(false);
+    }
+  }, [refreshing]);
 
   // 下拉刷新：静默重拉，失败就留着旧数据，只提示一句。
   const refreshLibrary = useCallback(async () => {
@@ -498,20 +511,6 @@ export default function App() {
     notify(ok ? '菜谱文字已复制' : '复制失败，可以长按选中文字');
   };
 
-  // 导入备份后重新读一遍数据库，菜谱库马上就是新的。
-  const reload = async () => {
-    // 导入备份之后：本机数据变了，云端也得跟着变，否则一刷新又回到旧的一份。
-    if (cloudReady()) {
-      const local = await allRecipes();
-      const pushed = await pushLocalToCloud(local);
-      setRecipes(pushed.sort(byUpdated));
-      return pushed;
-    }
-    const list = await allRecipes();
-    setRecipes(list.sort(byUpdated));
-    return list;
-  };
-
   if (!auth.ready) return <Splash />;
 
   if (!auth.user) return <Login onDone={() => refreshAuth()} notice={auth.error} />;
@@ -679,7 +678,6 @@ export default function App() {
           <Settings
             recipes={recipes}
             onBack={back}
-            onImported={reload}
           />
         ) : null}
 
@@ -687,6 +685,8 @@ export default function App() {
           <Profile
             user={auth.user}
             stats={auth.stats}
+            refreshing={refreshing}
+            onRefresh={doRefresh}
             recipes={recipes}
             onOpen={openDetail}
             onEditProfile={() => go({ name: 'profile-edit' }, 'push')}

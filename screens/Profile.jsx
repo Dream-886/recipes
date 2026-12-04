@@ -20,7 +20,7 @@ const timeAgo = (at) => {
 
 // 「我的」：账号信息、积分、等级，加上设置入口。
 // 原来底部第四个 tab 是设置，现在换成这里，设置收在这一页里。
-export default function Profile({ user, stats, recipes, onOpen, onEditProfile, onAdmin, onSettings, onShare, onSignOut, onPoints, onBack }) {
+export default function Profile({ user, stats, recipes, onOpen, onEditProfile, onAdmin, onSettings, onShare, onSignOut, onPoints, onBack, onRefresh, refreshing }) {
   if (!user) return null;
 
   const mine = (recipes || []).filter((item) => item.authorId === user.id);
@@ -111,6 +111,22 @@ export default function Profile({ user, stats, recipes, onOpen, onEditProfile, o
             <span className="set-label">分享给朋友</span>
             <span className="prof-row-chev">
               <Icon name="chevron" size={15} />
+            </span>
+          </button>
+        </div>
+      </section>
+
+      <section className="prof-sec">
+        <div className="set-panel">
+          <button
+            type="button"
+            className="set-row prof-row"
+            onClick={onRefresh}
+            disabled={refreshing}
+          >
+            <span className="set-label">{refreshing ? '正在刷新…' : '刷新数据'}</span>
+            <span className="prof-row-chev">
+              <Icon name="reset" size={15} />
             </span>
           </button>
         </div>
