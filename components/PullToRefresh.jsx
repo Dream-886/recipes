@@ -42,7 +42,16 @@ export default function PullToRefresh({ onRefresh, children, disabled }) {
   useEffect(() => {
     if (disabled) return undefined;
 
-    const atTop = () => (window.scrollY || document.documentElement.scrollTop || 0) <= 0;
+    // 页面本身滚的是 documentElement，iOS WebView 里 window.scrollY 有时滞后，
+    // 三个都看一遍，任一没到顶就不接管。
+    const atTop = () => {
+      const positions = [
+        window.scrollY,
+        document.documentElement ? document.documentElement.scrollTop : 0,
+        document.body ? document.body.scrollTop : 0,
+      ];
+      return Math.max(...positions) <= 0;
+    };
 
     const onStart = (event) => {
       if (state === 'loading') return;
