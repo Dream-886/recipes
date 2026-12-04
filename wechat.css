@@ -183,6 +183,8 @@ html[data-ui^="wechat"] .crash { background: var(--wx-bg); color: var(--wx-ink);
 /* ── 菜谱库：大标题 + 分组列表 ─────────────────────── */
 html[data-ui^="wechat"] .library {
   max-width: none;
+  min-height: 100dvh;
+  box-sizing: border-box;
   padding: 0 0 calc(96px + env(safe-area-inset-bottom));
   background: #fff;
 }
