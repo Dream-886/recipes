@@ -5,6 +5,7 @@ import Icon from './components/Icons.jsx';
 import TabBar from './components/TabBar.jsx';
 import { forgetImage } from './components/Photo.jsx';
 import ShareSheet from './components/ShareSheet.jsx';
+import Splash from './components/Splash.jsx';
 import { TimerIndicator, TimerSheet } from './components/TimerButton.jsx';
 import { asText, copyText } from './lib/format.js';
 import { allRecipes, deleteImages, deleteRecipe, putImage, putRecipe, uid } from './lib/db.js';
@@ -68,6 +69,8 @@ export default function App() {
   const [tag, setTag] = useState('');
   const [toast, setToast] = useState('');
   const [offline, setOffline] = useState(false);
+  const [loadError, setLoadError] = useState('');
+  const [loadSeq, setLoadSeq] = useState(0);
   const [timerOpen, setTimerOpen] = useState(false);
   const [pendingTimer, setPendingTimer] = useState(null);
   const [sheet, setSheet] = useState(null);
@@ -97,11 +100,24 @@ export default function App() {
     let alive = true;
     setRecipes(null);
     (async () => {
+      setLoadError('');
       const remote = await fetchRecipes();
       if (!alive) return;
       if (!remote) {
         setOffline(true);
-        setRecipes([]);
+        let local = [];
+        try {
+          local = await allRecipes();
+        } catch (error) {
+          console.warn('[storage]', error);
+        }
+        if (!alive) return;
+        if (local.length) {
+          setRecipes(local.sort(byUpdated));
+          return;
+        }
+        setLoadError('连不上服务器，检查一下网络');
+        setRecipes(null);
         return;
       }
 
@@ -131,7 +147,7 @@ export default function App() {
       setOffline(false);
     })();
     return () => { alive = false; };
-  }, [auth.ready, userId]);
+  }, [auth.ready, userId, loadSeq]);
 
   useEffect(() => {
     const target = scrolls.current[view.name] || 0;
@@ -469,23 +485,20 @@ export default function App() {
     return list;
   };
 
-  if (!auth.ready) {
-    return (
-      <div className="splash">
-        <span className="splash-mark">菜</span>
-        <p>正在打开菜谱库…</p>
-      </div>
-    );
-  }
+  if (!auth.ready) return <Splash />;
 
-  if (!auth.user) return <Login onDone={() => refreshAuth()} />;
+  if (!auth.user) return <Login onDone={() => refreshAuth()} notice={auth.error} />;
 
   if (recipes === null) {
     return (
-      <div className="splash">
-        <span className="splash-mark">菜</span>
-        <p>正在打开菜谱库…</p>
-      </div>
+      <Splash
+        failed={Boolean(loadError)}
+        message={loadError}
+        onRetry={() => {
+          setLoadError('');
+          setLoadSeq((value) => value + 1);
+        }}
+      />
     );
   }
 

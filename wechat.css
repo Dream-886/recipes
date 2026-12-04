@@ -2065,3 +2065,28 @@ html[data-ui^="wechat"] .prof-field input {
 }
 html[data-ui^="wechat"] .prof-save { min-height: 30px; padding: 0 14px; font-size: var(--fs-14); }
 html[data-ui^="wechat"] .prof-error { margin: 12px 20px; }
+
+/* ── 启动屏的慢网络提示 / 重试 ─────────────────────── */
+html[data-ui^="wechat"] .splash-hint {
+  margin-top: 6px;
+  font-size: var(--fs-12);
+  color: var(--wx-muted);
+}
+html[data-ui^="wechat"] .splash-retry {
+  margin-top: 14px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 38px;
+  padding: 0 16px;
+  font-size: var(--fs-14);
+}
+html[data-ui^="wechat"] .auth-notice {
+  margin: 0 0 14px;
+  padding: 10px 14px;
+  border-radius: var(--wx-r-card);
+  background: var(--wx-surface);
+  color: var(--wx-muted);
+  font-size: var(--fs-13);
+  text-align: center;
+}

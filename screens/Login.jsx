@@ -5,7 +5,7 @@ import { haptic } from '../lib/haptic.js';
 // 登录 / 注册：一屏搞定，默认停在登录。
 // 注册成功不直接进去，先把 6 位恢复码亮出来让人抄——没有邮箱验证，
 // 这是唯一能找回密码的凭据（丢了找管理员重置）。
-export default function Login({ onDone }) {
+export default function Login({ onDone, notice }) {
   const [mode, setMode] = useState('login');
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
@@ -48,7 +48,9 @@ export default function Login({ onDone }) {
   if (created) {
     return (
       <div className="auth">
-        <div className="auth-brand">
+        {notice ? <p className="auth-notice">{notice}</p> : null}
+
+      <div className="auth-brand">
           <span className="auth-mark">菜</span>
           <h1>账号建好了</h1>
           <p>把下面这串记在备忘录里，忘了密码就靠它</p>
@@ -73,6 +75,8 @@ export default function Login({ onDone }) {
 
   return (
     <div className="auth">
+      {notice ? <p className="auth-notice">{notice}</p> : null}
+
       <div className="auth-brand">
         <span className="auth-mark">菜</span>
         <h1>菜谱库</h1>
