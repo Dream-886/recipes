@@ -1769,11 +1769,27 @@ html[data-ui^="wechat"] .auth-form { display: flex; flex-direction: column; }
 html[data-ui^="wechat"] .auth-form .field {
   display: flex;
   flex-direction: column;
-  gap: 3px;
-  padding: 11px 16px;
+  /* 基础样式是横排的 align-items:center，竖排之后会把标签和输入框都居中，
+     文字看着就偏了；这里拉回左对齐，标签在上、输入框在下，规规矩矩一条线。 */
+  align-items: stretch;
+  justify-content: flex-start;
+  gap: 4px;
+  padding: 10px 15px 11px;
   margin-bottom: 8px;
   background: var(--wx-surface);
   border-radius: var(--wx-r-card);
+  /* 基础样式靠 inset 阴影画边框，和圆角叠在一起会发毛，换成正经的描边。 */
+  box-shadow: none;
+  border: 1px solid rgba(60, 60, 67, 0.14);
+}
+html[data-ui="wechat-dark"] .auth-form .field {
+  border-color: rgba(255, 255, 255, 0.14);
+}
+html[data-ui^="wechat"] .auth-form .field > span {
+  font-size: var(--fs-11);
+  line-height: 1.3;
+  color: var(--wx-muted);
+  text-align: left;
 }
 html[data-ui^="wechat"] .auth-form .field input {
   /* 基础样式里是 flex:1 1 0 + width:0 给横排用的；这里是竖排，得还原成实心宽度，
@@ -1789,6 +1805,8 @@ html[data-ui^="wechat"] .auth-form .field input {
   font-size: var(--fs-16);
   font-weight: 500;
   color: var(--wx-ink);
+  text-align: left;
+  line-height: 1.35;
 }
 html[data-ui^="wechat"] .auth-error {
   margin: 4px 4px 0;
@@ -2098,9 +2116,12 @@ html[data-ui^="wechat"] .prof-avatar-hint {
 html[data-ui^="wechat"] .prof-field {
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  /* 和登录页同一个毛病：基础样式横排留下的居中会把文字顶偏。 */
+  align-items: stretch;
+  gap: 4px;
   padding: 4px 0;
 }
+html[data-ui^="wechat"] .prof-field > span { text-align: left; }
 html[data-ui^="wechat"] .prof-field input {
   /* 同登录页：基础样式给横排用的 flex:1 1 0 + width:0 会把竖排输入框压没。 */
   flex: none;
