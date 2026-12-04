@@ -171,6 +171,19 @@ export default function Settings({ recipes, onBack, onImported }) {
     acceptBackup(pasteText);
   };
 
+  const runSync = async () => {
+    if (busy) return;
+    setBusy({ label: '正在同步到云端', done: 0, total: 1 });
+    try {
+      await onImported();
+      setStatus('已把本机的菜谱连同照片同步到云端。');
+    } catch (error) {
+      setStatus(error && error.message ? error.message : '同步失败，请再试一次');
+    } finally {
+      setBusy(null);
+    }
+  };
+
   const runImport = async () => {
     if (!pending || busy) return;
     const total = pending.recipes.length + pending.images.length;
@@ -258,6 +271,25 @@ export default function Settings({ recipes, onBack, onImported }) {
           ))}
         </div>
         <p className="set-note">只改排版，不改内容；做饭时切到「特大」，离得远也看得清。</p>
+      </section>
+
+      <section className="set-sec">
+        <h2>
+          <Icon name="upload" size={15} />
+          云端同步
+        </h2>
+        <div className="set-panel">
+          <div className="set-row col">
+            <div className="set-actions">
+              <button className="btn ghost" onClick={runSync} disabled={!!busy || !recipes.length}>
+                把本机菜谱重新上传
+              </button>
+            </div>
+            <p className="set-note">
+              云端那份要是缺了照片，点这个会把本机这版连照片一起传上去，覆盖云端同一条。
+            </p>
+          </div>
+        </div>
       </section>
 
       <section className="set-sec">
