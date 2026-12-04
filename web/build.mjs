@@ -79,7 +79,17 @@ for (const asset of [
     console.warn('[build] 缺少', asset, '，识别会退回 CDN 上的资源');
   }
 }
-await cp(path.join(here, 'index.html'), path.join(dist, 'index.html'));
+// index.html 里给 app.js / app.css 带上内容指纹：GitHub Pages 对这两个文件
+// 有 10 分钟缓存，不带指纹的话推完代码用户要看旧版最多十分钟。
+const indexHtml = await readFile(path.join(here, 'index.html'), 'utf8');
+const fingerprint = (await readFile(path.join(dist, 'app.js'))).length.toString(36) +
+  (await readFile(path.join(dist, 'app.css'))).length.toString(36);
+await writeFile(
+  path.join(dist, 'index.html'),
+  indexHtml
+    .replace('./app.css', `./app.css?v=${fingerprint}`)
+    .replace('./app.js', `./app.js?v=${fingerprint}`),
+);
 await cp(path.join(here, 'manifest.webmanifest'), path.join(dist, 'manifest.webmanifest'));
 
 console.log('[build] 好了：', path.relative(app, dist));
