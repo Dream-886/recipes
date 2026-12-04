@@ -170,9 +170,11 @@ export default function Library({ recipes, query, onQuery, tag, onTag, onOpen, o
           <button className="round plain" onClick={onCreate} aria-label="新建菜谱">
             <Icon name="plus" size={20} width={2.1} />
           </button>
-          <button className="round plain" onClick={onSettings} aria-label="设置">
-            <Icon name="settings" size={21} />
-          </button>
+          {onSettings ? (
+            <button className="round plain" onClick={onSettings} aria-label="设置">
+              <Icon name="settings" size={21} />
+            </button>
+          ) : null}
         </div>
       </header>
 

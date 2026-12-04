@@ -20,10 +20,13 @@ import Editor from './screens/Editor.jsx';
 import Library from './screens/Library.jsx';
 import Scan from './screens/Scan.jsx';
 import Settings from './screens/Settings.jsx';
+import Profile from './screens/Profile.jsx';
+import Login from './screens/Login.jsx';
 import Shopping from './screens/Shopping.jsx';
 import CookMode from './screens/CookMode.jsx';
 import { requestWakeLock } from './lib/cookmode.js';
 import { haptic } from './lib/haptic.js';
+import { refresh as refreshAuth, signOut, useAuth } from './lib/auth.js';
 
 const byUpdated = (a, b) => (b.updatedAt || 0) - (a.updatedAt || 0);
 
@@ -69,6 +72,7 @@ export default function App() {
   const [sheetSure, setSheetSure] = useState(false);
   const [shareFor, setShareFor] = useState(null);
   const uiStyle = useUiStyle();
+  const auth = useAuth();
   const library = useLibrary();
   // 每一页各记一个滚动位置，来回切标签还能回到原处。
   const scrolls = useRef({});
@@ -84,63 +88,48 @@ export default function App() {
 
   useEffect(() => () => { if (toastTimer.current) clearTimeout(toastTimer.current); }, []);
 
+  // 登录之后才拉菜谱：没登录时连接口都不该碰。
+  const userId = auth.user ? auth.user.id : '';
   useEffect(() => {
+    if (!auth.ready || !auth.user) return undefined;
     let alive = true;
+    setRecipes(null);
     (async () => {
-      // 云端是主：先从 Worker 拉。拉不到（没配、断网）才退回本机。
       const remote = await fetchRecipes();
-      if (remote) {
-        let list = remote;
-        if (!list.length) {
-          // 云端还是空的：把本机已有的菜谱（连同照片）整体搬上去；本机也空就放示例。
-          let local = [];
-          try {
-            local = await allRecipes();
-          } catch (error) {
-            console.warn('[storage]', error);
-          }
-          if (!local.length && !localStorage.getItem('recipes.seeded')) {
-            localStorage.setItem('recipes.seeded', '1');
-            for (const recipe of SEED_RECIPES) await putRecipe(recipe);
-            local = await allRecipes();
-            // 示例菜谱只留在本机做样子，不往云端推，别把大家的库塞满示例。
-            if (alive) {
-              setRecipes(local.sort(byUpdated));
-              setOffline(false);
-            }
-            return;
-          }
-          if (local.length) {
-            if (alive) notify(`正在把 ${local.length} 道菜搬到云端…`);
-            list = await pushLocalToCloud(local);
-          }
-        }
-        if (alive) {
-          setRecipes(list.sort(byUpdated));
-          setOffline(false);
-        }
+      if (!alive) return;
+      if (!remote) {
+        setOffline(true);
+        setRecipes([]);
         return;
       }
 
-      // 云端不可用：老规矩，只看本机。
-      try {
-        let list = await allRecipes();
-        if (!list.length && !localStorage.getItem('recipes.seeded')) {
-          localStorage.setItem('recipes.seeded', '1');
-          for (const recipe of SEED_RECIPES) await putRecipe(recipe);
-          list = await allRecipes();
+      // 老数据迁移：这道菜本机有、云端没有，就搬上去。每个账号每台设备只做一次，
+      // 免得在云端删掉的菜谱又被本机搬回来。
+      const migratedKey = `recipes.migrated.${auth.user.id}`;
+      let list = remote;
+      if (!localStorage.getItem(migratedKey)) {
+        localStorage.setItem(migratedKey, '1');
+        let local = [];
+        try {
+          local = await allRecipes();
+        } catch (error) {
+          console.warn('[storage]', error);
         }
-        if (alive) setRecipes(list.sort(byUpdated));
-      } catch (error) {
-        console.warn('[storage]', error);
-        if (alive) {
-          setOffline(true);
-          setRecipes([]);
+        const known = new Set(remote.map((item) => item.id));
+        const missing = local.filter((item) => !known.has(item.id));
+        if (missing.length) {
+          notify(`正在把本机 ${missing.length} 道菜搬到云端…`);
+          const pushed = await pushLocalToCloud(missing);
+          if (!alive) return;
+          list = [...pushed, ...remote];
         }
       }
+
+      setRecipes(list.sort(byUpdated));
+      setOffline(false);
     })();
     return () => { alive = false; };
-  }, []);
+  }, [auth.ready, userId]);
 
   useEffect(() => {
     const target = scrolls.current[view.name] || 0;
@@ -228,7 +217,7 @@ export default function App() {
     if (view.name === 'library' || view.name === 'detail') return 'library';
     if (view.name === 'scan') return 'scan';
     if (view.name === 'shopping') return 'list';
-    if (view.name === 'settings') return 'settings';
+    if (view.name === 'profile' || view.name === 'settings') return 'me';
     if (view.name === 'editor') {
       const from = (view.from && view.from.name) || 'library';
       if (from === 'detail') return 'library';
@@ -242,14 +231,14 @@ export default function App() {
     library: { name: 'library' },
     scan: { name: 'scan', from: { name: 'library' } },
     list: { name: 'shopping' },
-    settings: { name: 'settings' },
+    me: { name: 'profile' },
   };
 
   const atTabRoot = (tab) => {
     if (tab === 'library') return view.name === 'library';
     if (tab === 'scan') return view.name === 'scan';
     if (tab === 'list') return view.name === 'shopping';
-    if (tab === 'settings') return view.name === 'settings';
+    if (tab === 'me') return view.name === 'profile';
     return view.name === 'editor' && activeTab === 'new';
   };
 
@@ -336,6 +325,7 @@ export default function App() {
     }
 
     const wasEdit = Boolean(draft.id);
+    refreshAuth();
     setRecipes((list) => [recipe, ...(list || []).filter((item) => item.id !== recipe.id)]);
     setView({ name: 'detail', id: recipe.id });
     notify(wasEdit ? '已保存修改' : '已存进菜谱库');
@@ -356,6 +346,7 @@ export default function App() {
       forgetRecipe(recipe.id);
       setRecipes((list) => (list || []).filter((item) => item.id !== recipe.id));
       haptic('warning');
+      refreshAuth();
       setView({ name: 'library' });
       notify('已删除');
     } catch (error) {
@@ -395,6 +386,18 @@ export default function App() {
     setPendingTimer(null);
   };
 
+  const shareApp = async () => {
+    const url = 'https://dream-886.github.io/recipes/';
+    if (navigator.share) {
+      try {
+        await navigator.share({ title: '菜谱库', text: '咱家的菜谱都在这儿', url });
+        return;
+      } catch {}
+    }
+    const ok = await copyText(url);
+    notify(ok ? '链接已复制，发给朋友就行' : '复制失败，可以手动发这个地址');
+  };
+
   const copy = async (recipe) => {
     const ok = await copyText(asText(recipe));
     notify(ok ? '菜谱文字已复制' : '复制失败，可以长按选中文字');
@@ -413,6 +416,17 @@ export default function App() {
     setRecipes(list.sort(byUpdated));
     return list;
   };
+
+  if (!auth.ready) {
+    return (
+      <div className="splash">
+        <span className="splash-mark">菜</span>
+        <p>正在打开菜谱库…</p>
+      </div>
+    );
+  }
+
+  if (!auth.user) return <Login onDone={() => refreshAuth()} />;
 
   if (recipes === null) {
     return (
@@ -445,7 +459,6 @@ export default function App() {
             onOpen={openDetail}
             onCreate={() => openEditor({ photos: [] })}
             onScan={() => go({ name: 'scan', from: { name: 'library' } }, 'push')}
-            onSettings={() => go({ name: 'settings' }, 'push')}
             offline={offline}
             uiStyle={uiStyle}
             onLongPress={openSheet}
@@ -510,7 +523,23 @@ export default function App() {
         ) : null}
 
         {view.name === 'settings' ? (
-          <Settings recipes={recipes} onBack={back} onImported={reload} />
+          <Settings
+            recipes={recipes}
+            onBack={() => go(view.from || { name: 'library' }, 'pop')}
+            onImported={reload}
+          />
+        ) : null}
+
+        {view.name === 'profile' ? (
+          <Profile
+            user={auth.user}
+            stats={auth.stats}
+            recipes={recipes}
+            onOpen={openDetail}
+            onSettings={() => go({ name: 'settings', from: { name: 'profile' } }, 'push')}
+            onShare={shareApp}
+            onSignOut={signOut}
+          />
         ) : null}
 
         {view.name === 'detail' && !current ? (

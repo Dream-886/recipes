@@ -1,28 +1,32 @@
 // 菜谱库后端：Cloudflare Worker + D1。
 //
-// 为什么这么放：
-//   * 菜谱文字进 D1 的 recipes 表，谁写谁读都是同一份，换浏览器、换设备都能看见；
-//   * 照片按 200KB 切片存 photos 表——D1 单行有 1MB 上限，1600px 的 JPEG 有时会超；
-//   * 不依赖 R2（R2 要先在后台开通并绑付款方式），D1 免费 5GB 够放很多照片。
+// 存放策略：
+//   * 账号、积分、会话都在 D1：users / sessions / points_log
+//   * 菜谱文字在 recipes，照片按 200KB 切片存 photos（D1 单行 1MB 上限）
+//   * 密码只存 PBKDF2-SHA256 哈希 + 每人独立的盐；「记住登录」发的是 token，
+//     库里只存 token 的哈希，明文密码和明文 token 都不落库
 //
-// 接口：
-//   GET    /api/health
-//   GET    /api/recipes[?since=时间戳]     列出全部（软删除的不返回）
-//   GET    /api/recipes/:id                单条
-//   POST   /api/recipes                    新增/覆盖（body 就是前端那份菜谱对象）
-//   PUT    /api/recipes/:id                同上，id 走路径
-//   DELETE /api/recipes/:id                软删除
-//   POST   /api/photos[?k=thumb]           上传图片，body 是原始二进制，返回 { key, url }
-//   GET    /api/photos/:key[?k=thumb]      取图片
+// 访问规则：除 /api/health 和照片之外，全部要登录（家里人自己用，不是公开站）。
+// 编辑和删除只有作者本人能做；没有作者的旧菜谱，谁改谁认领。
 
 const CHUNK = 200 * 1000;
 const MAX_BODY = 4 * 1000 * 1000;
 const MAX_TITLE = 120;
+const ITERATIONS = 60000;
+const SESSION_DAYS = 90;
+const LEVELS = [
+  { floor: 0, name: '新手' },
+  { floor: 50, name: '家常' },
+  { floor: 200, name: '掌勺' },
+  { floor: 600, name: '大厨' },
+  { floor: 1500, name: '宗师' },
+];
+const POINTS = { register: 20, recipe: 10, rich: 5, daily: 1 };
 
 const CORS = {
   'access-control-allow-origin': '*',
   'access-control-allow-methods': 'GET, POST, PUT, DELETE, OPTIONS',
-  'access-control-allow-headers': 'content-type',
+  'access-control-allow-headers': 'content-type, authorization',
   'access-control-max-age': '86400',
 };
 
@@ -44,6 +48,191 @@ const parse = (text, fallback) => {
 
 const str = (value, max = 4000) => (typeof value === 'string' ? value.slice(0, max) : '');
 
+const b64url = (bytes) =>
+  btoa(String.fromCharCode(...new Uint8Array(bytes)))
+    .replace(/\+/g, '-')
+    .replace(/\//g, '_')
+    .replace(/=+$/, '');
+
+const hex = (buffer) => [...new Uint8Array(buffer)].map((b) => b.toString(16).padStart(2, '0')).join('');
+
+async function sha256(text) {
+  return hex(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text)));
+}
+
+async function hashPassword(password, salt, iterations) {
+  const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(password), 'PBKDF2', false, [
+    'deriveBits',
+  ]);
+  const bits = await crypto.subtle.deriveBits(
+    { name: 'PBKDF2', salt: new TextEncoder().encode(salt), iterations, hash: 'SHA-256' },
+    key,
+    256,
+  );
+  return hex(bits);
+}
+
+const levelOf = (points) => {
+  let index = 0;
+  for (let i = 0; i < LEVELS.length; i += 1) if (points >= LEVELS[i].floor) index = i;
+  const next = LEVELS[index + 1];
+  return {
+    level: index + 1,
+    levelName: LEVELS[index].name,
+    levelFloor: LEVELS[index].floor,
+    nextAt: next ? next.floor : null,
+    nextName: next ? next.name : null,
+  };
+};
+
+const INK = ['#0a6bd6', '#bf5522', '#1b7f4b', '#7a4fbf', '#b3352f', '#0f7f8f'];
+
+const publicUser = (row) => ({
+  id: row.id,
+  username: row.username,
+  nick: row.nick,
+  points: row.points,
+  createdAt: row.created_at,
+  tone: INK[Math.abs([...String(row.username)].reduce((sum, c) => sum + c.charCodeAt(0), 0)) % INK.length],
+  ...levelOf(row.points),
+});
+
+function todayKey() {
+  // 按北京时间算「今天」，不然半夜加成日会错。
+  return new Date(Date.now() + 8 * 3600 * 1000).toISOString().slice(0, 10);
+}
+
+async function award(env, userId, delta, reason, refId = '') {
+  if (!delta) return;
+  const now = Date.now();
+  await env.DB.batch([
+    env.DB.prepare('INSERT INTO points_log (id, user_id, delta, reason, ref_id, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6)').bind(
+      crypto.randomUUID(),
+      userId,
+      delta,
+      reason,
+      refId,
+      now,
+    ),
+    env.DB.prepare('UPDATE users SET points = points + ?2 WHERE id = ?1').bind(userId, delta),
+  ]);
+}
+
+async function newSession(env, userId, request) {
+  const token = b64url(crypto.getRandomValues(new Uint8Array(32)));
+  const now = Date.now();
+  await env.DB.prepare('INSERT INTO sessions (token_hash, user_id, created_at, expires_at, ua) VALUES (?1, ?2, ?3, ?4, ?5)')
+    .bind(await sha256(token), userId, now, now + SESSION_DAYS * 86400000, str(request.headers.get('user-agent'), 200))
+    .run();
+  return token;
+}
+
+async function currentUser(request, env) {
+  const header = request.headers.get('authorization') || '';
+  const match = header.match(/^Bearer\s+(.+)$/i);
+  if (!match) return null;
+  const tokenHash = await sha256(match[1].trim());
+  const row = await env.DB.prepare(
+    `SELECT u.* FROM sessions s JOIN users u ON u.id = s.user_id
+     WHERE s.token_hash = ?1 AND s.expires_at > ?2 AND u.status = 1`,
+  )
+    .bind(tokenHash, Date.now())
+    .first();
+  return row || null;
+}
+
+const unauthorized = () => json({ error: '请先登录' }, 401);
+
+// ── 账号 ──────────────────────────────────────────────
+
+async function register(request, env) {
+  const body = await request.json().catch(() => null);
+  if (!body) return json({ error: '内容不对' }, 400);
+  const username = str(body.username, 24).trim();
+  const password = typeof body.password === 'string' ? body.password : '';
+  const nick = str(body.nick, 16).trim() || username;
+
+  if (!/^[a-zA-Z0-9_\u4e00-\u9fa5]{2,24}$/.test(username)) return json({ error: '用户名要 2–24 个字，只能中文、字母、数字、下划线' }, 400);
+  if (password.length < 6) return json({ error: '密码至少 6 位' }, 400);
+
+  const lower = username.toLowerCase();
+  const exists = await env.DB.prepare('SELECT id FROM users WHERE username_lower = ?1').bind(lower).first();
+  if (exists) return json({ error: '这个名字有人用了，换一个' }, 409);
+
+  const salt = b64url(crypto.getRandomValues(new Uint8Array(16)));
+  const passHash = await hashPassword(password, salt, ITERATIONS);
+  const id = crypto.randomUUID();
+  const now = Date.now();
+  const recover = String(Math.floor(100000 + Math.random() * 900000));
+
+  await env.DB.prepare(
+    `INSERT INTO users (id, username, username_lower, nick, pass_hash, salt, iterations, points, created_at, last_login_at, last_daily, fail_count, last_fail_at, recover, status)
+     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, 0, ?8, ?8, ?9, 0, 0, ?10, 1)`,
+  )
+    .bind(id, username, lower, nick, passHash, salt, ITERATIONS, now, todayKey(), recover)
+    .run();
+
+  await award(env, id, POINTS.register, 'register', id);
+  const token = await newSession(env, id, request);
+  const row = await env.DB.prepare('SELECT * FROM users WHERE id = ?1').bind(id).first();
+  return json({ token, user: publicUser(row), recover });
+}
+
+async function login(request, env) {
+  const body = await request.json().catch(() => null);
+  if (!body) return json({ error: '内容不对' }, 400);
+  const username = str(body.username, 24).trim().toLowerCase();
+  const password = typeof body.password === 'string' ? body.password : '';
+  if (!username || !password) return json({ error: '用户名和密码都要填' }, 400);
+
+  const row = await env.DB.prepare('SELECT * FROM users WHERE username_lower = ?1').bind(username).first();
+  if (!row) return json({ error: '用户名或密码不对' }, 401);
+
+  // 同一个账号 15 分钟内错 10 次就先锁一会儿，防着拿字典硬试。
+  if (row.fail_count >= 10 && Date.now() - row.last_fail_at < 15 * 60000) {
+    return json({ error: '密码错太多次了，等 15 分钟再试' }, 429);
+  }
+
+  const hash = await hashPassword(password, row.salt, row.iterations || ITERATIONS);
+  if (hash !== row.pass_hash) {
+    await env.DB.prepare('UPDATE users SET fail_count = fail_count + 1, last_fail_at = ?2 WHERE id = ?1')
+      .bind(row.id, Date.now())
+      .run();
+    return json({ error: '用户名或密码不对' }, 401);
+  }
+
+  const now = Date.now();
+  const day = todayKey();
+  let points = row.points;
+  if (row.last_daily !== day) {
+    await award(env, row.id, POINTS.daily, 'daily', day);
+    points += POINTS.daily;
+  }
+  await env.DB.prepare('UPDATE users SET last_login_at = ?2, fail_count = 0, last_daily = ?3 WHERE id = ?1')
+    .bind(row.id, now, day)
+    .run();
+
+  const token = await newSession(env, row.id, request);
+  return json({ token, user: publicUser({ ...row, points }) });
+}
+
+async function stats(env, user) {
+  const [mine, all, points] = await Promise.all([
+    env.DB.prepare('SELECT COUNT(*) AS n FROM recipes WHERE deleted = 0 AND author_id = ?1').bind(user.id).first(),
+    env.DB.prepare('SELECT COUNT(*) AS n FROM recipes WHERE deleted = 0').first(),
+    env.DB.prepare('SELECT delta, reason, ref_id, created_at FROM points_log WHERE user_id = ?1 ORDER BY created_at DESC LIMIT 12')
+      .bind(user.id)
+      .all(),
+  ]);
+  return {
+    mine: (mine && mine.n) || 0,
+    total: (all && all.n) || 0,
+    recent: points.results || [],
+  };
+}
+
+// ── 菜谱 ──────────────────────────────────────────────
+
 const toRecipe = (row) => ({
   id: row.id,
   title: row.title,
@@ -56,73 +245,85 @@ const toRecipe = (row) => ({
   imageIds: parse(row.image_ids, []),
   createdAt: row.created_at,
   updatedAt: row.updated_at,
-  contributor: row.contributor || '',
+  authorId: row.author_id || '',
+  authorName: row.author_name || '',
 });
 
 async function listRecipes(request, env) {
   const url = new URL(request.url);
   const since = Number(url.searchParams.get('since') || 0) || 0;
   const rows = since
-    ? await env.DB.prepare(
-        'SELECT * FROM recipes WHERE deleted = 0 AND updated_at > ?1 ORDER BY updated_at DESC LIMIT 500',
-      )
+    ? await env.DB.prepare('SELECT * FROM recipes WHERE deleted = 0 AND updated_at > ?1 ORDER BY updated_at DESC LIMIT 500')
         .bind(since)
         .all()
     : await env.DB.prepare('SELECT * FROM recipes WHERE deleted = 0 ORDER BY updated_at DESC LIMIT 500').all();
   return json({ recipes: (rows.results || []).map(toRecipe) });
 }
 
-async function getRecipe(id, env) {
-  const row = await env.DB.prepare('SELECT * FROM recipes WHERE id = ?1 AND deleted = 0').bind(id).first();
-  if (!row) return json({ error: '没有这道菜' }, 404);
-  return json({ recipe: toRecipe(row) });
-}
-
-async function saveRecipe(request, env, pathId) {
+async function saveRecipe(request, env, user, pathId) {
   const body = await request.json().catch(() => null);
   if (!body || typeof body !== 'object') return json({ error: '内容不是合法的菜谱' }, 400);
 
   const id = str(pathId || body.id, 80) || crypto.randomUUID();
+  const existing = await env.DB.prepare('SELECT author_id FROM recipes WHERE id = ?1').bind(id).first();
+  if (existing && existing.author_id && existing.author_id !== user.id) {
+    return json({ error: '这是别人加的菜谱，只有作者能改' }, 403);
+  }
+
   const title = str(body.title, MAX_TITLE) || '未命名菜谱';
   const now = Date.now();
   const createdAt = Number(body.createdAt) || now;
-  const updatedAt = now;
+  const imageIds = Array.isArray(body.imageIds) ? body.imageIds.slice(0, 12) : [];
+  const steps = Array.isArray(body.steps) ? body.steps : [];
 
   await env.DB.prepare(
-    `INSERT INTO recipes (id, title, ingredients, steps, tags, notes, servings, time, image_ids, created_at, updated_at, contributor, deleted)
-     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, 0)
+    `INSERT INTO recipes (id, title, ingredients, steps, tags, notes, servings, time, image_ids, created_at, updated_at, contributor, deleted, author_id, author_name)
+     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, 0, ?13, ?14)
      ON CONFLICT(id) DO UPDATE SET
        title = ?2, ingredients = ?3, steps = ?4, tags = ?5, notes = ?6, servings = ?7,
-       time = ?8, image_ids = ?9, updated_at = ?11, contributor = ?12, deleted = 0`,
+       time = ?8, image_ids = ?9, updated_at = ?11, deleted = 0, author_id = ?13, author_name = ?14`,
   )
     .bind(
       id,
       title,
       JSON.stringify(Array.isArray(body.ingredients) ? body.ingredients : []),
-      JSON.stringify(Array.isArray(body.steps) ? body.steps : []),
+      JSON.stringify(steps),
       JSON.stringify(Array.isArray(body.tags) ? body.tags : []),
       str(body.notes, 8000),
       str(body.servings, 40),
       str(body.time, 40),
-      JSON.stringify(Array.isArray(body.imageIds) ? body.imageIds.slice(0, 12) : []),
+      JSON.stringify(imageIds),
       createdAt,
-      updatedAt,
-      str(body.contributor, 40),
+      now,
+      user.nick,
+      user.id,
+      user.nick,
     )
     .run();
 
-  return json({ recipe: { ...body, id, title, createdAt, updatedAt } });
+  if (!existing) {
+    let gain = POINTS.recipe;
+    if (imageIds.length && steps.length >= 3) gain += POINTS.rich;
+    await award(env, user.id, gain, 'recipe', id);
+  }
+
+  const row = await env.DB.prepare('SELECT * FROM recipes WHERE id = ?1').bind(id).first();
+  return json({ recipe: toRecipe(row) });
 }
 
-async function deleteRecipe(id, env) {
+async function deleteRecipe(env, user, id) {
+  const row = await env.DB.prepare('SELECT author_id FROM recipes WHERE id = ?1').bind(id).first();
+  if (!row) return json({ error: '没有这道菜' }, 404);
+  if (row.author_id && row.author_id !== user.id) return json({ error: '只有作者能删' }, 403);
   await env.DB.prepare('UPDATE recipes SET deleted = 1, updated_at = ?2 WHERE id = ?1').bind(id, Date.now()).run();
   return json({ ok: true });
 }
 
+// ── 照片 ──────────────────────────────────────────────
+
 function newKey() {
   const bytes = crypto.getRandomValues(new Uint8Array(9));
-  const tail = [...bytes].map((b) => b.toString(16).padStart(2, '0')).join('');
-  return `${Date.now().toString(36)}${tail}`;
+  return [...bytes].map((b) => b.toString(16).padStart(2, '0')).join('');
 }
 
 async function uploadPhoto(request, env) {
@@ -135,31 +336,28 @@ async function uploadPhoto(request, env) {
   if (!buffer.byteLength) return json({ error: '空图片' }, 400);
   if (buffer.byteLength > MAX_BODY) return json({ error: '图片太大了（上限 4MB）' }, 413);
 
-  // 大图和缩略图要共用一个 key，所以调用方可以自己指定；没给才随机生成。
-  const key =
-    (url.searchParams.get('key') || '').replace(/[^a-zA-Z0-9]/g, '').slice(0, 40) || newKey();
+  const key = (url.searchParams.get('key') || '').replace(/[^a-zA-Z0-9]/g, '').slice(0, 40) || newKey();
   const type = request.headers.get('content-type') || 'image/jpeg';
   const total = Math.ceil(buffer.byteLength / CHUNK);
   const statements = [
-    env.DB.prepare(
-      'INSERT INTO photo_meta (key, variant, type, size, chunks, created) VALUES (?1, ?2, ?3, ?4, ?5, ?6)',
-    ).bind(key, variant, type, buffer.byteLength, total, Date.now()),
+    env.DB.prepare('INSERT INTO photo_meta (key, variant, type, size, chunks, created) VALUES (?1, ?2, ?3, ?4, ?5, ?6)').bind(
+      key,
+      variant,
+      type,
+      buffer.byteLength,
+      total,
+      Date.now(),
+    ),
   ];
   for (let index = 0; index < total; index += 1) {
     const slice = buffer.slice(index * CHUNK, Math.min(buffer.byteLength, (index + 1) * CHUNK));
     statements.push(
-      env.DB.prepare('INSERT INTO photo_chunks (key, variant, idx, data) VALUES (?1, ?2, ?3, ?4)').bind(
-        key,
-        variant,
-        index,
-        slice,
-      ),
+      env.DB.prepare('INSERT INTO photo_chunks (key, variant, idx, data) VALUES (?1, ?2, ?3, ?4)').bind(key, variant, index, slice),
     );
   }
   await env.DB.batch(statements);
 
-  const suffix = variant === 'thumb' ? '?k=thumb' : '';
-  return json({ key, url: `${url.origin}/api/photos/${key}${suffix}` });
+  return json({ key, url: `${url.origin}/api/photos/${key}` });
 }
 
 async function servePhoto(key, url, env) {
@@ -192,6 +390,8 @@ async function servePhoto(key, url, env) {
   });
 }
 
+// ── 路由 ──────────────────────────────────────────────
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
@@ -205,23 +405,50 @@ export default {
         return json({ ok: true, recipes: (row && row.n) || 0, at: Date.now() });
       }
 
+      // 照片公开：<img> 标签带不了 Authorization，key 又不可猜。
+      const photoMatch = path.match(/^\/api\/photos\/([^/]+)$/);
+      if (photoMatch && request.method === 'GET') return servePhoto(decodeURIComponent(photoMatch[1]), url, env);
+
+      if (path === '/api/auth/register' && request.method === 'POST') return register(request, env);
+      if (path === '/api/auth/login' && request.method === 'POST') return login(request, env);
+
+      const user = await currentUser(request, env);
+
+      if (path === '/api/auth/me') {
+        if (!user) return unauthorized();
+        return json({ user: publicUser(user), stats: await stats(env, user) });
+      }
+      if (path === '/api/auth/logout' && request.method === 'POST') {
+        if (!user) return unauthorized();
+        const header = request.headers.get('authorization') || '';
+        const token = header.replace(/^Bearer\s+/i, '').trim();
+        await env.DB.prepare('DELETE FROM sessions WHERE token_hash = ?1').bind(await sha256(token)).run();
+        return json({ ok: true });
+      }
+
       if (path === '/api/recipes') {
+        if (!user) return unauthorized();
         if (request.method === 'GET') return listRecipes(request, env);
-        if (request.method === 'POST' || request.method === 'PUT') return saveRecipe(request, env);
+        if (request.method === 'POST' || request.method === 'PUT') return saveRecipe(request, env, user);
       }
 
       const recipeMatch = path.match(/^\/api\/recipes\/([^/]+)$/);
       if (recipeMatch) {
+        if (!user) return unauthorized();
         const id = decodeURIComponent(recipeMatch[1]);
-        if (request.method === 'GET') return getRecipe(id, env);
-        if (request.method === 'POST' || request.method === 'PUT') return saveRecipe(request, env, id);
-        if (request.method === 'DELETE') return deleteRecipe(id, env);
+        if (request.method === 'GET') {
+          const row = await env.DB.prepare('SELECT * FROM recipes WHERE id = ?1 AND deleted = 0').bind(id).first();
+          if (!row) return json({ error: '没有这道菜' }, 404);
+          return json({ recipe: toRecipe(row) });
+        }
+        if (request.method === 'POST' || request.method === 'PUT') return saveRecipe(request, env, user, id);
+        if (request.method === 'DELETE') return deleteRecipe(env, user, id);
       }
 
-      if (path === '/api/photos' && request.method === 'POST') return uploadPhoto(request, env);
-
-      const photoMatch = path.match(/^\/api\/photos\/([^/]+)$/);
-      if (photoMatch && request.method === 'GET') return servePhoto(decodeURIComponent(photoMatch[1]), url, env);
+      if (path === '/api/photos' && request.method === 'POST') {
+        if (!user) return unauthorized();
+        return uploadPhoto(request, env);
+      }
 
       return json({ error: '没有这个接口' }, 404);
     } catch (error) {
