@@ -543,6 +543,7 @@ export default function App() {
             square={view.from === 'square' && current.authorId !== myId}
             added={addedFrom.has(current.id)}
             onAddToMine={() => addToMine(current)}
+            onNotify={notify}
             onBack={back}
             onEdit={() => openEditor({ ...current, photos: (current.imageIds || []).map((id) => ({ id, key: id })) }, { name: 'detail', id: current.id })}
             onDelete={() => remove(current)}
