@@ -5,7 +5,7 @@ import { toneFor } from '../lib/format.js';
 const ingredientCount = (recipe) => (recipe.ingredients || []).filter((item) => item && item.name).length;
 
 // 广场里的一行：和别人家菜谱的区别就是把作者放在副标题最前面。
-function Row({ recipe, mine, onOpen }) {
+function Row({ recipe, mine, added, onOpen, onAdd }) {
   const tone = toneFor(recipe.title || '');
   const cover = (recipe.imageIds || [])[0];
   const stepCount = (recipe.steps || []).length;
@@ -22,13 +22,32 @@ function Row({ recipe, mine, onOpen }) {
         <span className="wx-row-title">{recipe.title || '未命名菜谱'}</span>
         <span className="wx-row-sub">{sub}</span>
       </span>
-      <span className="wx-chev" aria-hidden="true">›</span>
+      {mine ? (
+        <span className="wx-chev" aria-hidden="true">›</span>
+      ) : (
+        <span
+          className={`wx-add${added ? ' added' : ''}`}
+          role="button"
+          tabIndex={0}
+          aria-label={added ? '已在库里' : '收进我的菜谱库'}
+          onClick={(event) => {
+            event.stopPropagation();
+            if (!added && onAdd) onAdd(recipe);
+          }}
+        >
+          {added ? (
+            <Icon name="check" size={16} width={2.2} />
+          ) : (
+            <Icon name="plus" size={16} width={2.2} />
+          )}
+        </span>
+      )}
     </button>
   );
 }
 
 // 菜谱广场：别人加的菜。点进去看，再决定要不要收进自己库里。
-export default function Square({ recipes, myId, onOpen, user, onProfile }) {
+export default function Square({ recipes, myId, onOpen, user, onProfile, addedFrom, onAdd }) {
   const nick = (user && user.nick) || '';
   const initial = (nick || (user && user.username) || '我').trim().slice(0, 1);
   return (
@@ -50,7 +69,14 @@ export default function Square({ recipes, myId, onOpen, user, onProfile }) {
       {recipes.length ? (
         <div className="wx-list">
           {recipes.map((recipe) => (
-            <Row key={recipe.id} recipe={recipe} mine={recipe.authorId === myId} onOpen={(id) => onOpen && onOpen(id)} />
+            <Row
+              key={recipe.id}
+              recipe={recipe}
+              mine={recipe.authorId === myId}
+              added={Boolean(addedFrom && addedFrom.has(recipe.id))}
+              onOpen={(id) => onOpen && onOpen(id)}
+              onAdd={onAdd}
+            />
           ))}
         </div>
       ) : (

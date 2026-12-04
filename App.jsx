@@ -557,6 +557,8 @@ export default function App() {
             onOpen={(id) => openDetail(id, 'square')}
             user={auth.user}
             onProfile={() => goTab('me')}
+            addedFrom={addedFrom}
+            onAdd={addToMine}
           />
         ) : null}
 
@@ -647,6 +649,7 @@ export default function App() {
             onSettings={() => go({ name: 'settings', from: { name: 'profile' } }, 'push')}
             onShare={shareApp}
             onSignOut={signOut}
+            onBack={() => goTab('library')}
           />
         ) : null}
 

@@ -20,7 +20,7 @@ const timeAgo = (at) => {
 
 // 「我的」：账号信息、积分、等级，加上设置入口。
 // 原来底部第四个 tab 是设置，现在换成这里，设置收在这一页里。
-export default function Profile({ user, stats, recipes, onOpen, onEditProfile, onAdmin, onSettings, onShare, onSignOut, onPoints }) {
+export default function Profile({ user, stats, recipes, onOpen, onEditProfile, onAdmin, onSettings, onShare, onSignOut, onPoints, onBack }) {
   if (!user) return null;
 
   const mine = (recipes || []).filter((item) => item.authorId === user.id);
@@ -30,6 +30,13 @@ export default function Profile({ user, stats, recipes, onOpen, onEditProfile, o
 
   return (
     <div className="profile">
+      <div className="prof-top">
+        <span>主页</span>
+        <button type="button" className="prof-close" onClick={() => (onBack ? onBack() : window.history.back())} aria-label="关闭">
+          <Icon name="close" size={16} width={2.2} />
+        </button>
+      </div>
+
       <div className="prof-hero">
         <button type="button" className="prof-avatar" onClick={onEditProfile} aria-label="修改头像和昵称">
           {user.avatar ? (
