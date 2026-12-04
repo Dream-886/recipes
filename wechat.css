@@ -2554,18 +2554,37 @@ html[data-theme="purple"][data-ui="wechat-dark"] { --wx-blue: #9a7ff0; --wx-blue
   html[data-theme="purple"][data-ui="wechat"] { --wx-blue: #9a7ff0; --wx-blue-ink: #9a7ff0; --wx-soft: rgba(154, 127, 240, 0.16); }
 }
 
-/* 颜色风格：色卡用两个方块拼半，左底色右主色，一眼看出是什么组合 */
-html[data-ui^="wechat"] .wx-theme-swatch {
-  flex: none;
-  width: 30px;
-  height: 30px;
-  border-radius: 8px;
-  overflow: hidden;
+/* 颜色风格：横着一排圆点，只留颜色，不写名字。
+   选中的那圈加一道细边和黑点，不靠文字也能看出是哪个。 */
+html[data-ui^="wechat"] .wx-theme-strip {
   display: flex;
-  border: 1px solid rgba(60, 60, 67, 0.16);
+  align-items: center;
+  gap: 14px;
+  padding: 16px 16px;
 }
-html[data-ui^="wechat"] .wx-theme-swatch i {
-  flex: 1 1 50%;
-  display: block;
+html[data-ui^="wechat"] .wx-theme-chip {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 1.5px solid transparent;
+  background: transparent;
+  transition: border-color .18s ease, transform .18s cubic-bezier(.22,.9,.26,1);
 }
-html[data-ui="wechat-dark"] .wx-theme-swatch { border-color: rgba(255, 255, 255, 0.16); }
+html[data-ui^="wechat"] .wx-theme-chip.on {
+  border-color: var(--wx-ink);
+  transform: scale(1.04);
+}
+html[data-ui^="wechat"] .wx-theme-chip:active { transform: scale(0.94); }
+html[data-ui^="wechat"] .wx-theme-ball {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1px rgba(60, 60, 67, 0.14);
+}
+html[data-ui="wechat-dark"] .wx-theme-ball {
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.18);
+}

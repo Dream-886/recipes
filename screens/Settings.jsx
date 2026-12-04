@@ -2,7 +2,6 @@ import { useEffect, useState } from 'react';
 import Icon from '../components/Icons.jsx';
 import { pushLocalToCloud } from '../lib/cloud.js';
 import { UI_STYLES, setUiStyle, useUiStyle } from '../lib/ui.js';
-import { TEXT_SIZES, setTextSize, useTextSize } from '../lib/textSize.js';
 import { THEMES, setTheme, useTheme } from '../lib/theme.js';
 import { checkVersion, currentVersion, refreshApp } from '../lib/version.js';
 
@@ -26,7 +25,6 @@ function readFileText(file) {
 export default function Settings({ recipes, onBack }) {
   const uiStyle = useUiStyle();
   const theme = useTheme();
-  const textSize = useTextSize();
   const [busy, setBusy] = useState(null);
   const [refreshing, setRefreshing] = useState(false);
   const [buildVersion] = useState(() => currentVersion());
@@ -118,52 +116,25 @@ export default function Settings({ recipes, onBack }) {
           颜色风格
         </h2>
         <div className="set-panel">
-          {THEMES.map((item) => (
-            <button
-              key={item.id}
-              type="button"
-              className="wx-style-row"
-              onClick={() => setTheme(item.id)}
-              aria-pressed={theme === item.id}
-            >
-              <span className="wx-theme-swatch" aria-hidden="true">
-                <i style={{ background: item.swatch[0] }} />
-                <i style={{ background: item.swatch[1] }} />
-              </span>
-              <span className="wx-style-copy">
-                <b>{item.label}</b>
-                <small>{item.hint}</small>
-              </span>
-              <span className="wx-style-check" aria-hidden="true">{theme === item.id ? '✓' : ''}</span>
-            </button>
-          ))}
+          <div className="wx-theme-strip">
+            {THEMES.map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                className={`wx-theme-chip${theme === item.id ? ' on' : ''}`}
+                onClick={() => setTheme(item.id)}
+                aria-pressed={theme === item.id}
+                aria-label={item.label}
+              >
+                <span
+                  className="wx-theme-ball"
+                  aria-hidden="true"
+                  style={{ background: `linear-gradient(135deg, ${item.swatch[0]} 0 50%, ${item.swatch[1]} 50% 100%)` }}
+                />
+              </button>
+            ))}
+          </div>
         </div>
-        <p className="set-note">只换颜色，不改排版；第一个「黑白」就是原来那套，随时切回来。</p>
-      </section>
-
-      <section className="set-sec">
-        <h2>
-          <Icon name="text" size={15} />
-          字号
-        </h2>
-        <div className="set-panel">
-          {TEXT_SIZES.map((size) => (
-            <button
-              key={size.id}
-              type="button"
-              className="wx-style-row"
-              onClick={() => setTextSize(size.id)}
-              aria-pressed={textSize === size.id}
-            >
-              <span className="wx-style-copy">
-                <b>{size.label}</b>
-                <small>{size.hint}</small>
-              </span>
-              <span className="wx-style-check" aria-hidden="true">{textSize === size.id ? '✓' : ''}</span>
-            </button>
-          ))}
-        </div>
-        <p className="set-note">只改排版，不改内容；做饭时切到「特大」，离得远也看得清。</p>
       </section>
 
       <section className="set-sec">
