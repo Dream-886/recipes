@@ -1502,53 +1502,6 @@ html[data-ui^="wechat"] .share-switch::after {
 html[data-ui^="wechat"] .share-switch.on { background: #34c759; }
 html[data-ui^="wechat"] .share-switch.on::after { transform: translateX(20px); }
 
-/* ── 今天吃什么 ────────────────────────────────────── */
-html[data-ui^="wechat"] .dice-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  background: #0a6bd6;
-  color: #fff;
-  font-weight: 500;
-}
-html[data-ui^="wechat"] .pick-card { padding-bottom: calc(20px + env(safe-area-inset-bottom)); }
-html[data-ui^="wechat"] .pick-note {
-  margin: -2px 0 8px;
-  text-align: center;
-  font-size: var(--fs-12);
-  color: var(--wx-muted);
-}
-html[data-ui^="wechat"] .pick-main {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  padding: 14px 16px;
-  background: var(--wx-tag);
-  border-radius: var(--wx-r-card);
-}
-html[data-ui^="wechat"] .pick-thumb {
-  flex: none;
-  display: grid;
-  place-items: center;
-  width: 64px;
-  height: 64px;
-  overflow: hidden;
-  border-radius: var(--wx-r-card);
-  background: color-mix(in srgb, var(--tone-a, #a84b28) 16%, var(--wx-surface));
-  color: color-mix(in srgb, var(--tone-a, #a84b28) 72%, var(--wx-ink));
-}
-html[data-ui^="wechat"] .pick-thumb .photo-fill { width: 100%; height: 100%; }
-html[data-ui^="wechat"] .pick-thumb .photo-fill b { font-family: var(--sans); text-shadow: none; }
-html[data-ui^="wechat"] .pick-thumb img { width: 100%; height: 100%; object-fit: cover; }
-html[data-ui^="wechat"] .pick-thumb b { font-family: var(--sans); font-size: var(--fs-26); font-weight: 600; }
-html[data-ui^="wechat"] .pick-copy { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
-html[data-ui^="wechat"] .pick-copy b { font-size: var(--fs-18); font-weight: 700; color: var(--wx-ink); }
-html[data-ui^="wechat"] .pick-copy span { font-size: var(--fs-13); color: var(--wx-muted); }
-html[data-ui^="wechat"] .pick-tags { display: flex; gap: 5px; margin-top: 2px; }
-html[data-ui^="wechat"] .pick-tags .tag { font-size: var(--fs-11); padding: 2px 8px; }
-html[data-ui^="wechat"] .pick-actions { display: flex; gap: 10px; margin-top: 14px; }
-html[data-ui^="wechat"] .pick-actions .btn { flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 5px; }
-
 /* ── 食材替换建议 ──────────────────────────────────── */
 html[data-ui^="wechat"] .ing-swap {
   flex: none;
@@ -1651,23 +1604,6 @@ html[data-ui^="wechat"] .more-item .icon { color: inherit; }
 html[data-ui^="wechat"] .more-item:active { opacity: 0.7; }
 html[data-ui^="wechat"] .more-item.cancel { font-weight: 600; }
 
-/* ── 今天吃什么：从筛选行独立出来，不跟分类抢位置 ────── */
-html[data-ui^="wechat"] .row-action {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin: 4px 16px 10px;
-  padding: 13px 14px;
-  border-radius: var(--wx-r-card);
-  background: var(--wx-surface);
-  color: #0a6bd6;
-  font-size: var(--fs-15);
-  font-weight: 600;
-}
-html[data-ui^="wechat"] .row-action .icon { color: inherit; }
-html[data-ui^="wechat"] .row-action .row-action-chev { margin-left: auto; color: var(--wx-chev); }
-html[data-ui^="wechat"] .row-action:active { transform: scale(0.99); opacity: 0.85; }
-
 /* ── 字号：全部字号走令牌，跟着设置里的「标准 / 大 / 特大」放大 ── */
 html[data-ui^="wechat"] {
   --text-scale: 1;
@@ -1746,9 +1682,6 @@ html[data-ui^="wechat"] .lib-head-actions {
   gap: 0;
   flex: none;
 }
-/* 「今天吃什么」要跟下面的列表同宽 */
-html[data-ui^="wechat"] .row-action { width: calc(100% - 32px); }
-
 /* 收起后的小标题：换节点而不是字号过渡，避免样式重算卡住 */
 html[data-ui^="wechat"] .lib-head .lib-title-small {
   font-size: var(--fs-17);
