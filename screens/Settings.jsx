@@ -1,21 +1,10 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import Icon from '../components/Icons.jsx';
-import { clearImageCache } from '../components/Photo.jsx';
+import { pushLocalToCloud } from '../lib/cloud.js';
 import { UI_STYLES, setUiStyle, useUiStyle } from '../lib/ui.js';
 import { TEXT_SIZES, setTextSize, useTextSize } from '../lib/textSize.js';
 import { THEMES, setTheme, useTheme } from '../lib/theme.js';
 import { checkVersion, currentVersion, refreshApp } from '../lib/version.js';
-
-function sizeLabel(bytes) {
-  if (!bytes) return '0 KB';
-  if (bytes >= 1048576) return `${(bytes / 1048576).toFixed(bytes >= 10485760 ? 0 : 1)} MB`;
-  return `${Math.max(1, Math.round(bytes / 1024))} KB`;
-}
-
-function dateLabel(seconds) {
-  const date = new Date(seconds);
-  return `${date.getFullYear()} 年 ${date.getMonth() + 1} 月 ${date.getDate()} 日`;
-}
 
 // 三套界面的 id 由 lib/ui.js 定死，这里只把显示的名字换成 iOS 叫法。
 const LOOK_LABELS = {
@@ -42,38 +31,27 @@ export default function Settings({ recipes, onBack }) {
   const [refreshing, setRefreshing] = useState(false);
   const [buildVersion] = useState(() => currentVersion());
   const [status, setStatus] = useState('');
-  const [manual, setManual] = useState(false);
-  const [mode, setMode] = useState('merge');
-  const [pasting, setPasting] = useState(false);
-  const [pasteText, setPasteText] = useState('');
-  const [usage, setUsage] = useState(0);
-
-  const photos = useMemo(() => {
-    const ids = new Set();
-    for (const recipe of recipes) for (const id of recipe.imageIds || []) ids.add(id);
-    return ids.size;
-  }, [recipes]);
-
-  useEffect(() => {
-    let alive = true;
-    if (navigator.storage && navigator.storage.estimate) {
-      navigator.storage
-        .estimate()
-        .then((info) => {
-          if (alive) setUsage(info && info.usage ? info.usage : 0);
-        })
-        .catch(() => {});
-    }
-    return () => {
-      alive = false;
-    };
-  }, [recipes]);
 
   useEffect(() => {
     if (!status) return undefined;
     const timer = setTimeout(() => setStatus(''), 7000);
     return () => clearTimeout(timer);
   }, [status]);
+
+  // 把本机这份重新推上去：云端缺照片时用它补。
+  const runSync = async () => {
+    if (busy) return;
+    setStatus('');
+    setBusy({ label: '正在上传菜谱', done: 0, total: recipes.length || 1 });
+    try {
+      await pushLocalToCloud(recipes, (done, total) => setBusy({ label: '正在上传菜谱', done, total }));
+      setStatus(`已把 ${recipes.length} 道菜谱重新传上云端`);
+    } catch (error) {
+      setStatus(error && error.message ? error.message : '上传失败，请再试一次');
+    } finally {
+      setBusy(null);
+    }
+  };
 
   // 刷新：先看一眼有没有新版本，有就直接换掉；已经是最新也一样重载，
   // 顺手把缓存清干净——用户要的是「刷新能拿到最新的东西」，不是一份报告。
