@@ -66,19 +66,6 @@ let css = '';
 for (const file of styles) css += `\n/* ${file} */\n` + (await readFile(path.join(app, file), 'utf8'));
 await writeFile(path.join(dist, 'app.css'), css);
 
-// 识别资源跟站点放在一起；相对路径这样挂在 GitHub Pages 的 /仓库名/ 下面也能找到。
-for (const asset of [
-  'tesseract-worker.min.js',
-  'tesseract.min.js',
-  'tesseract-core-simd-lstm.wasm.js',
-  'chi_sim.traineddata.gz',
-]) {
-  try {
-    await cp(path.join(app, asset), path.join(dist, asset));
-  } catch {
-    console.warn('[build] 缺少', asset, '，识别会退回 CDN 上的资源');
-  }
-}
 // index.html 里给 app.js / app.css 带上内容指纹：GitHub Pages 对这两个文件
 // 有 10 分钟缓存，不带指纹的话推完代码用户要看旧版最多十分钟。
 const indexHtml = await readFile(path.join(here, 'index.html'), 'utf8');

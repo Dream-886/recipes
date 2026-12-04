@@ -189,7 +189,8 @@ async function adminClearNotice(env) {
 }
 
 const ARK_URL = 'https://ark.cn-beijing.volces.com/api/v3/chat/completions';
-const ARK_MODEL = 'doubao-seed-1-6-vision-250815';
+const ARK_MODEL = 'doubao-seed-2-1-pro-260915';
+const ARK_ENDPOINT = 'ep-20261204221254-44w7h';
 
 const SCAN_PROMPT = [
   '你是一个中餐菜谱识别助手。用户会给你一张照片，可能是手写菜谱、印刷菜谱、笔记本一页、菜单，也可能只是做好的菜的成品照。',
@@ -211,7 +212,7 @@ function stripDataUrl(dataUrl) {
 }
 
 async function aiScan(request, env) {
-  if (!env.ARK_API_KEY) return json({ error: '模型未配置', code: 'no_key' }, 503);
+  if (!env.ARK_API_KEY) return json({ error: 'AI 识别到期啦', code: 'expired' }, 402);
 
   const body = (await request.json().catch(() => null)) || {};
   const image = stripDataUrl(body.image);
@@ -247,6 +248,13 @@ async function aiScan(request, env) {
 
   if (!resp.ok) {
     const detail = (await resp.text().catch(() => '')).slice(0, 300);
+    // 只有「没钱了 / 没开通 / 密钥失效」才算是到期，前端据此显示「AI 识别到期啦」；
+    // 别的错误（图片太大、服务抖动）照实说明，别让用户以为要充值。
+    const expired =
+      resp.status === 402 ||
+      resp.status === 403 ||
+      /AccountOverdue|InsufficientBalance|ModelNotOpen|InvalidApiKey|AuthenticationError|QuotaExceeded|LimitExceeded/i.test(detail);
+    if (expired) return json({ error: 'AI 识别到期啦', code: 'expired', detail }, 402);
     return json({ error: '识别服务返回错误', code: 'upstream', status: resp.status, detail }, 502);
   }
 
@@ -826,6 +834,7 @@ export default {
           .run();
         return json({ ok: true });
       }
+
       if (path === '/api/ai/status' && request.method === 'GET') {
         if (!user) return unauthorized();
         return aiStatus(env);

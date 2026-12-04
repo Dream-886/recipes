@@ -1,9 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import Icon from '../components/Icons.jsx';
-import { ocrAdvice, preparePhoto, preprocessForOcr } from '../lib/image.js';
-import { cancel as cancelOcr, describeStage, recognize, warmUp } from '../lib/ocr.js';
+import { preparePhoto } from '../lib/image.js';
 import { mergePages, parseRecipe } from '../lib/parse.js';
-import { aiAvailable, aiScanPhoto } from '../lib/cloud.js';
+import { aiScanPhoto } from '../lib/cloud.js';
 
 const SAMPLE = `红烧肉（3人份）
 
@@ -39,31 +38,17 @@ export default function Scan({ onParsed, onBack, leaveGuard }) {
   const [preview, setPreview] = useState('');
   const [pasting, setPasting] = useState(false);
   const [text, setText] = useState('');
-  const [slow, setSlow] = useState(false);
   const [queue, setQueue] = useState({ index: 0, total: 0, note: '' });
   const camera = useRef(null);
   const gallery = useRef(null);
   const alive = useRef(true);
-  const [aiOn, setAiOn] = useState(null);
-  const [engineNote, setEngineNote] = useState('');
 
   useEffect(() => {
-    warmUp();
-    aiAvailable().then((on) => {
-      if (alive.current) setAiOn(on);
-    });
     alive.current = true;
     return () => {
       alive.current = false;
-      cancelOcr();
     };
   }, []);
-
-  useEffect(() => {
-    if (phase !== 'running') return undefined;
-    const timer = setTimeout(() => setSlow(true), 12000);
-    return () => clearTimeout(timer);
-  }, [phase]);
 
   // 底部的标签栏随时能点：识别到一半就走会白等一场，先问一句。
   useEffect(() => {
@@ -83,7 +68,6 @@ export default function Scan({ onParsed, onBack, leaveGuard }) {
     const list = Array.from(files || []).filter(Boolean).slice(0, MAX_PAGES);
     if (!list.length) return;
     setError('');
-    setSlow(false);
     setPhase('preparing');
     setQueue({ index: 0, total: list.length, note: '' });
     const objectUrls = [];
@@ -104,67 +88,36 @@ export default function Scan({ onParsed, onBack, leaveGuard }) {
         setPreview(index === 0 ? objectUrl : '');
         setQueue({ index, total: list.length, note: '正在校正画面' });
 
-        // 第一优先：交给后端的豆包视觉模型。它不光认字，还能看懂
-        // 这是哪道菜、成品照也能补出做法。失败了再退回本地 OCR。
-        let usedAi = false;
-        if (aiOn) {
-          setPhase('running');
-          setStage({ label: 'AI 正在看这张照片', progress: 0.45, stage: 'ai' });
-          setQueue({ index, total: list.length, note: 'AI 识别中，一般两三秒' });
-          try {
-            const dataUrl = await blobToDataUrl(prepared.blob);
-            const result = await aiScanPhoto(dataUrl, 'image/jpeg');
-            if (!alive.current) return;
-            const r = result && result.recipe;
-            if (r && (r.name || r.ingredients.length || r.steps.length)) {
-              pages.push({
-                title: r.name,
-                servings: r.serving,
-                time: r.time,
-                tags: r.tags,
-                notes: r.desc,
-                ingredients: r.ingredients.map((item) => ({
-                  name: item.name,
-                  amount: item.amount,
-                })),
-                steps: r.steps,
-                warnings: [],
-              });
-              rawTexts.push(
-                [r.name, r.desc, ...r.ingredients.map((i) => `${i.name} ${i.amount}`), ...r.steps]
-                  .filter(Boolean)
-                  .join('\n'),
-              );
-              usedAi = true;
-              setEngineNote('豆包视觉模型');
-            }
-          } catch (aiFailure) {
-            if (!alive.current) return;
-            if (aiFailure && aiFailure.message === '已取消') throw aiFailure;
-            setEngineNote('AI 没连上，已改用本地识别');
-          }
-        }
+        // 只走豆包视觉模型：它不光认字，还能看懂这是哪道菜、
+        // 成品照也能补出做法。没有本地兜底了。
+        setPhase('running');
+        setStage({ label: 'AI 正在看这张照片', progress: 0.45, stage: 'ai' });
+        setQueue({ index, total: list.length, note: 'AI 识别中，一般两三秒' });
+        const dataUrl = await blobToDataUrl(prepared.blob);
+        const result = await aiScanPhoto(dataUrl, 'image/jpeg');
         if (!alive.current) return;
-
-        if (!usedAi) {
-          // 先把照片扶正、去阴影、提对比，再交给 OCR：随手拍的菜谱纸
-          // 歪一点、有反光，识别率差很多。
-          const preparedForOcr = await preprocessForOcr(file);
-          if (!alive.current) return;
-          setQueue({ index, total: list.length, note: ocrAdvice(preparedForOcr.stats) });
-
-          setPhase('running');
-          setStage({ label: describeStage('loading tesseract core'), progress: 0, stage: 'loading tesseract core' });
-          const { text: raw, title: titleHint } = await recognize(preparedForOcr.canvas, (progress) => {
-            if (!alive.current) return;
-            setStage({ label: progress.label, progress: progress.progress, stage: progress.stage });
-          });
-          if (!alive.current) return;
-          if (raw && raw.trim()) {
-            pages.push(parseRecipe(raw, titleHint));
-            rawTexts.push(raw);
-          }
+        const r = result && result.recipe;
+        if (!r || (!r.name && !r.ingredients.length && !r.steps.length)) {
+          throw new Error('这张图里没认出菜谱内容，换一张清楚一点的试试');
         }
+        pages.push({
+          title: r.name,
+          servings: r.serving,
+          time: r.time,
+          tags: r.tags,
+          notes: r.desc,
+          ingredients: r.ingredients.map((item) => ({
+            name: item.name,
+            amount: item.amount,
+          })),
+          steps: r.steps,
+          warnings: [],
+        });
+        rawTexts.push(
+          [r.name, r.desc, ...r.ingredients.map((i) => `${i.name} ${i.amount}`), ...r.steps]
+            .filter(Boolean)
+            .join('\n'),
+        );
         photos.push({
           key: `scan-${index}`,
           blob: prepared.blob,
@@ -197,7 +150,22 @@ export default function Scan({ onParsed, onBack, leaveGuard }) {
       objectUrls.length = 0;
     } catch (failure) {
       if (!alive.current) return;
-      const message = failure && failure.message ? failure.message : '识别失败';
+      // 只有额度用完 / 没开通 / 密钥失效才说「到期」，别的错误照实说，
+      // 免得用户看到「到期」跑去充值，其实只是图太大或者网络抖了一下。
+      const code = (failure && failure.code) || '';
+      const status = (failure && failure.status) || 0;
+      let message;
+      if (code === 'expired' || status === 402) {
+        message = 'AI 识别到期啦，续上之后就能继续用';
+      } else if (code === 'network' || code === 'offline' || !status) {
+        message = '连不上 AI 识别服务，检查一下网络再试';
+      } else if (status === 413) {
+        message = '照片太大了，换一张再试';
+      } else if (code === 'upstream') {
+        message = 'AI 识别服务忙不过来，过一会儿再试';
+      } else {
+        message = (failure && failure.message) || '识别失败';
+      }
       if (message === '已取消') {
         setPhase('idle');
         return;
@@ -213,7 +181,6 @@ export default function Scan({ onParsed, onBack, leaveGuard }) {
   };
 
   const stop = async () => {
-    await cancelOcr();
     setPhase('idle');
     setPreview('');
   };
@@ -268,13 +235,11 @@ export default function Scan({ onParsed, onBack, leaveGuard }) {
               queue.note
             ) : queue.total > 1 ? (
               `正在识别第 ${queue.index + 1} 张，共 ${queue.total} 张`
-            ) : phase === 'running' && stage.stage === 'recognizing text'
-              ? `读完这一页大概要十几秒 · ${percent}%`
-              : stage.stage === 'ai'
-                ? '照片会加密送到后端做识别，识别完不留存'
-                : slow
-                  ? '第一次使用要加载识别引擎（约 5 MB），中文模型已内置，之后会快很多'
-                  : '正在本机识别'}
+            ) : stage.stage === 'ai' ? (
+              '照片会送到后端做识别，识别完不留存'
+            ) : (
+              '正在识别，一般两三秒'
+            )}
           </p>
           <div className="progress">
             <span style={{ width: `${phase === 'preparing' ? 6 : Math.max(6, percent)}%` }} />
@@ -374,9 +339,7 @@ export default function Scan({ onParsed, onBack, leaveGuard }) {
 
           <p className="scan-foot">
             <Icon name="check" size={14} />
-            {aiOn === false
-              ? '当前用的是本机识别：照片不出手机，中文模型已内置。AI 识别连不上时也会自动走这条路。'
-              : '照片会送到后端由 AI 识别，用完即弃、不存档；连不上 AI 时自动改用本机识别，照片不出手机。'}
+            {error ? '' : '照片会送到后端由 AI 识别，用完即弃、不存档。'}
             {' '}手写字迹容易认错，存之前可以逐条改。
           </p>
         </>
