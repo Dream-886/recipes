@@ -6,7 +6,13 @@ import { initialOf, toneFor } from '../lib/format.js';
 const urls = new Map();
 const pending = new Map();
 
+// 云端的照片直接就是一个地址，大图和缩略图共用 key，靠 ?k=thumb 区分。
+const isRemote = (id) => typeof id === 'string' && /^https?:\/\//.test(id);
+const remoteUrl = (id, kind) =>
+  kind === 'thumb' ? `${id}${id.includes('?') ? '&' : '?'}k=thumb` : id;
+
 function loadUrl(id, kind) {
+  if (isRemote(id)) return Promise.resolve(remoteUrl(id, kind));
   const key = `${id}:${kind}`;
   if (urls.has(key)) return Promise.resolve(urls.get(key));
   if (pending.has(key)) return pending.get(key);

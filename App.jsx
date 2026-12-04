@@ -8,6 +8,7 @@ import ShareSheet from './components/ShareSheet.jsx';
 import { TimerIndicator, TimerSheet } from './components/TimerButton.jsx';
 import { asText, copyText } from './lib/format.js';
 import { allRecipes, deleteImages, deleteRecipe, putImage, putRecipe, uid } from './lib/db.js';
+import { cloudReady, fetchRecipes, pushLocalToCloud, pushRecipe, removeRecipe, uploadPhoto } from './lib/cloud.js';
 import { SEED_RECIPES } from './lib/seed.js';
 import { useUiStyle } from './lib/ui.js';
 import { toggleFavorite, forgetRecipe, useLibrary } from './lib/library.js';
@@ -86,6 +87,42 @@ export default function App() {
   useEffect(() => {
     let alive = true;
     (async () => {
+      // 云端是主：先从 Worker 拉。拉不到（没配、断网）才退回本机。
+      const remote = await fetchRecipes();
+      if (remote) {
+        let list = remote;
+        if (!list.length) {
+          // 云端还是空的：把本机已有的菜谱（连同照片）整体搬上去；本机也空就放示例。
+          let local = [];
+          try {
+            local = await allRecipes();
+          } catch (error) {
+            console.warn('[storage]', error);
+          }
+          if (!local.length && !localStorage.getItem('recipes.seeded')) {
+            localStorage.setItem('recipes.seeded', '1');
+            for (const recipe of SEED_RECIPES) await putRecipe(recipe);
+            local = await allRecipes();
+            // 示例菜谱只留在本机做样子，不往云端推，别把大家的库塞满示例。
+            if (alive) {
+              setRecipes(local.sort(byUpdated));
+              setOffline(false);
+            }
+            return;
+          }
+          if (local.length) {
+            if (alive) notify(`正在把 ${local.length} 道菜搬到云端…`);
+            list = await pushLocalToCloud(local);
+          }
+        }
+        if (alive) {
+          setRecipes(list.sort(byUpdated));
+          setOffline(false);
+        }
+        return;
+      }
+
+      // 云端不可用：老规矩，只看本机。
       try {
         let list = await allRecipes();
         if (!list.length && !localStorage.getItem('recipes.seeded')) {
@@ -233,12 +270,23 @@ export default function App() {
 
   const save = async (draft) => {
     const imageIds = [];
+    let cloudPhotos = cloudReady();
     for (const photo of draft.photos || []) {
       if (photo.id) {
         imageIds.push(photo.id);
         continue;
       }
       if (!photo.blob) continue;
+      if (cloudPhotos) {
+        try {
+          imageIds.push(await uploadPhoto(photo));
+          continue;
+        } catch (error) {
+          // 云端存不下就别把菜谱也弄丢，退成本机存一份。
+          console.warn('[cloud] 照片上传失败', error);
+          cloudPhotos = false;
+        }
+      }
       const id = uid();
       await putImage({ id, blob: photo.blob, thumb: photo.thumb || photo.blob, w: photo.width, h: photo.height, createdAt: Date.now() });
       imageIds.push(id);
@@ -258,7 +306,21 @@ export default function App() {
       createdAt: draft.createdAt || now,
       updatedAt: now,
     };
-    await putRecipe(recipe);
+
+    // 先写云端——写不进去就告诉用户，别让人以为存好了。
+    if (cloudReady()) {
+      try {
+        await pushRecipe(recipe);
+      } catch (error) {
+        notify(error.message || '存到云端失败，请再试一次');
+        return;
+      }
+    }
+    try {
+      await putRecipe(recipe);
+    } catch (error) {
+      console.warn('[storage]', error);
+    }
 
     // 用户改过食材，旧的记忆份量基准就不可信了：回到原方（S10）。
     forgetServings(recipe.id);
@@ -281,6 +343,14 @@ export default function App() {
 
   const remove = async (recipe) => {
     try {
+      if (cloudReady()) {
+        try {
+          await removeRecipe(recipe.id);
+        } catch (error) {
+          notify(error.message || '云端删除失败，请再试一次');
+          return;
+        }
+      }
       await deleteRecipe(recipe);
       (recipe.imageIds || []).forEach(forgetImage);
       forgetRecipe(recipe.id);
@@ -332,8 +402,16 @@ export default function App() {
 
   // 导入备份后重新读一遍数据库，菜谱库马上就是新的。
   const reload = async () => {
+    // 导入备份之后：本机数据变了，云端也得跟着变，否则一刷新又回到旧的一份。
+    if (cloudReady()) {
+      const local = await allRecipes();
+      const pushed = await pushLocalToCloud(local);
+      setRecipes(pushed.sort(byUpdated));
+      return pushed;
+    }
     const list = await allRecipes();
     setRecipes(list.sort(byUpdated));
+    return list;
   };
 
   if (recipes === null) {
