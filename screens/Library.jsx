@@ -91,7 +91,7 @@ function WxRow({ recipe, hint, tokens, onOpen, onLongPress }) {
   );
 }
 
-export default function Library({ recipes, query, onQuery, tag, onTag, onOpen, onCreate, onScan, onSettings, offline, uiStyle = 'wechat', onLongPress, user, onProfile }) {
+export default function Library({ recipes, query, onQuery, tag, onTag, onOpen, onCreate, onScan, onSettings, offline, uiStyle = 'wechat', onLongPress, user, onProfile, searchOpen = false, onCloseSearch }) {
   const searchRef = useRef(null);
   const nick = (user && user.nick) || '';
   const initial = (nick || (user && user.username) || '我').trim().slice(0, 1);
@@ -118,19 +118,27 @@ export default function Library({ recipes, query, onQuery, tag, onTag, onOpen, o
 
   const searching = tokens.length > 0;
 
-  // 底部玻璃搜索钮点一下，回到这里并聚焦搜索框。
+  // 搜索面板打开就把光标放进输入框；关掉时把词清干净，下次是空的。
   useEffect(() => {
-    const focus = () => {
-      window.scrollTo({ top: 0, behavior: 'smooth' });
+    if (!searchOpen) return undefined;
+    const timer = setTimeout(() => {
       const el = searchRef.current;
-      if (el) {
-        el.focus({ preventScroll: true });
-        el.select();
-      }
-    };
-    window.addEventListener('recipe:focus-search', focus);
-    return () => window.removeEventListener('recipe:focus-search', focus);
-  }, []);
+      if (el) el.focus({ preventScroll: true });
+    }, 60);
+    return () => clearTimeout(timer);
+  }, [searchOpen]);
+
+  const closeSearch = () => {
+    onQuery('');
+    if (onCloseSearch) onCloseSearch();
+  };
+
+  // 从搜索结果点进去：先收面板，再开详情。
+  const pick = (id) => {
+    onQuery('');
+    if (onCloseSearch) onCloseSearch();
+    if (onOpen) onOpen(id);
+  };
 
   // 大标题随滚动收成小标题条：只改一个 class，动效交给 CSS。
   const [collapsed, setCollapsed] = useState(false);
@@ -175,24 +183,6 @@ export default function Library({ recipes, query, onQuery, tag, onTag, onOpen, o
         </div>
       </header>
 
-      <div className={`search${searching ? ' active' : ''}`}>
-        <Icon name="search" size={18} width={2} />
-        <input
-          ref={searchRef}
-          value={query}
-          onChange={(event) => onQuery(event.target.value)}
-          placeholder="搜菜名、食材、做法"
-          enterKeyHint="search"
-          autoComplete="off"
-          spellCheck={false}
-        />
-        {query ? (
-          <button className="search-clear" onClick={() => onQuery('')} aria-label="清空搜索">
-            <Icon name="close" size={14} width={2.4} />
-          </button>
-        ) : null}
-      </div>
-
       {recipes.length ? (
         <div className="chips" role="tablist" aria-label="按分类筛选">
           {tags.map((name) => (
@@ -201,12 +191,6 @@ export default function Library({ recipes, query, onQuery, tag, onTag, onOpen, o
             </button>
           ))}
         </div>
-      ) : null}
-
-      {searching ? (
-        <p className="result-count">
-          找到 <b>{results.length}</b> 道{tag ? `「${tag}」` : ''}菜谱
-        </p>
       ) : null}
 
       <RecentStrip recipes={recipes} onOpen={onOpen} />
@@ -261,6 +245,77 @@ export default function Library({ recipes, query, onQuery, tag, onTag, onOpen, o
         </div>
       )}
 
+
+      {searchOpen ? (
+        <div className="search-panel" role="dialog" aria-label="搜索菜谱">
+          <div className="search-top">
+            <div className="search-field">
+              <Icon name="search" size={18} width={2} />
+              <input
+                ref={searchRef}
+                value={query}
+                onChange={(event) => onQuery(event.target.value)}
+                placeholder="搜菜名、食材、做法"
+                enterKeyHint="search"
+                autoComplete="off"
+                spellCheck={false}
+              />
+              {query ? (
+                <button className="search-clear" onClick={() => onQuery('')} aria-label="清空搜索">
+                  <Icon name="close" size={14} width={2.4} />
+                </button>
+              ) : null}
+            </div>
+            <button className="search-cancel" onClick={closeSearch}>取消</button>
+          </div>
+
+          <div className="search-body">
+            {searching ? (
+              <>
+                <p className="result-count">找到 <b>{results.length}</b> 道菜谱</p>
+                {results.length ? (
+                  <div className="wx-list search-list">
+                    {results.map(({ recipe, hint }) => (
+                      <WxRow
+                        key={recipe.id}
+                        recipe={recipe}
+                        hint={hint}
+                        tokens={tokens}
+                        onOpen={pick}
+                        onLongPress={onLongPress}
+                      />
+                    ))}
+                  </div>
+                ) : (
+                  <div className="empty small">
+                    <h2>没有搜到「{query}」</h2>
+                    <p>换个词试试，菜名、食材、做法都能搜。</p>
+                  </div>
+                )}
+              </>
+            ) : (
+              <>
+                <p className="search-hint">菜名、食材、做法都能搜</p>
+                {tags.length ? (
+                  <>
+                    <p className="search-sub">试试搜这些</p>
+                    <div className="chips search-chips">
+                      {tags.slice(0, 8).map((name) => (
+                        <button key={name} className="chip" onClick={() => onQuery(name)}>
+                          {name}
+                        </button>
+                      ))}
+                    </div>
+                  </>
+                ) : null}
+                <p className="search-count">
+                  {recipes.length ? `库里现在有 ${recipes.length} 道菜谱` : '库还是空的，先去加一道'}
+                </p>
+              </>
+            )}
+          </div>
+        </div>
+      ) : null}
 
       <div className="dock">
         <button className="dock-btn dock-scan" onClick={onScan} aria-label="识别配方照片">

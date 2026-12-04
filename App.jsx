@@ -65,6 +65,7 @@ export default function App() {
   const [dragX, setDragX] = useState(0);
   const swipeState = useRef(null);
   const [query, setQuery] = useState('');
+  const [searchOpen, setSearchOpen] = useState(false);
   const [tag, setTag] = useState('');
   const [toast, setToast] = useState('');
   const [offline, setOffline] = useState(false);
@@ -273,11 +274,12 @@ export default function App() {
       return;
     }
     if (!mayLeave()) return;
+    setSearchOpen(false);
     if (tab === 'new') openEditor({ photos: [] });
     else go(tabRoot[tab], 'tab');
   };
 
-  // 底部搜索圆钮：回到菜谱并聚焦搜索框（菜谱页监听这个事件）
+  // 底部搜索圆钮：直接开全屏搜索面板（搜索栏已经不在菜谱页上）
   const openSearch = () => {
     if (view.name !== 'library' && view.name !== 'detail') {
       if (!mayLeave()) return;
@@ -285,7 +287,7 @@ export default function App() {
     } else if (view.name === 'detail') {
       back();
     }
-    setTimeout(() => window.dispatchEvent(new Event('recipe:focus-search')), 80);
+    setSearchOpen(true);
   };
 
   const current = view.name === 'detail' ? recipes.find((recipe) => recipe.id === view.id) : null;
@@ -543,6 +545,8 @@ export default function App() {
             onLongPress={openSheet}
             user={auth.user}
             onProfile={() => goTab('me')}
+            searchOpen={searchOpen}
+            onCloseSearch={() => setSearchOpen(false)}
           />
         ) : null}
 

@@ -227,6 +227,79 @@ html[data-ui^="wechat"] .search input { font-size: var(--fs-15); color: var(--wx
 html[data-ui^="wechat"] .search input::placeholder { color: var(--wx-faint); }
 html[data-ui^="wechat"] .search-clear { color: var(--wx-faint); background: transparent; }
 
+/* ── 全屏搜索面板：搜索钮点开，不占菜谱页一层 ────────── */
+html[data-ui^="wechat"] .search-panel {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  padding-top: env(safe-area-inset-top);
+  background: var(--wx-bg);
+  animation: wx-search-in 0.22s cubic-bezier(0.22, 0.9, 0.26, 1) both;
+}
+@keyframes wx-search-in {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: none; }
+}
+html[data-ui^="wechat"] .search-top {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: none;
+  padding: 8px 14px 10px;
+}
+html[data-ui^="wechat"] .search-field {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 44px;
+  padding: 0 12px;
+  border-radius: 22px;
+  background: var(--wx-surface);
+  box-shadow: inset 0 0 0 0.5px var(--wx-line), 0 1px 3px rgba(0, 0, 0, 0.05);
+  color: var(--wx-muted);
+}
+html[data-ui^="wechat"] .search-field .icon { flex: none; }
+html[data-ui^="wechat"] .search-field input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: none;
+  background: none;
+  font: inherit;
+  font-size: var(--fs-16);
+  color: var(--wx-ink);
+}
+html[data-ui^="wechat"] .search-field input::placeholder { color: var(--wx-faint); }
+html[data-ui^="wechat"] .search-field .search-clear { flex: none; color: var(--wx-faint); background: transparent; }
+html[data-ui^="wechat"] .search-cancel {
+  flex: none;
+  border: 0;
+  background: none;
+  padding: 6px 2px;
+  font-size: var(--fs-15);
+  font-weight: 500;
+  color: var(--wx-blue);
+  -webkit-tap-highlight-color: transparent;
+}
+html[data-ui^="wechat"] .search-body {
+  flex: 1;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+  padding: 0 16px calc(28px + env(safe-area-inset-bottom));
+}
+html[data-ui^="wechat"] .search-body .result-count { padding: 8px 0 2px; }
+html[data-ui^="wechat"] .search-body .wx-list { padding: 0; }
+html[data-ui^="wechat"] .search-list { border-top: 0; }
+html[data-ui^="wechat"] .search-hint { margin: 16px 0 4px; font-size: var(--fs-13); color: var(--wx-muted); }
+html[data-ui^="wechat"] .search-sub { margin: 16px 0 8px; font-size: var(--fs-13); color: var(--wx-muted); }
+html[data-ui^="wechat"] .search-count { margin-top: 18px; font-size: var(--fs-13); color: var(--wx-faint); }
+html[data-ui^="wechat"] .search-chips { padding: 0; gap: 8px; }
+
 html[data-ui^="wechat"] .chips { padding: 2px 16px 8px; gap: 8px; }
 html[data-ui^="wechat"] .chip {
   padding: 6px 13px;
