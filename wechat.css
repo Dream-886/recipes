@@ -2372,3 +2372,42 @@ html[data-ui^="wechat"] .notice-live-body {
   white-space: pre-wrap;
   word-break: break-word;
 }
+
+/* ── 下拉刷新 ───────────────────────────────────────────── */
+/* 圈和字都跟着手指走，用 transform 不用 rAF，WebView 切后台也不会卡住。 */
+html[data-ui^="wechat"] .ptr {
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 0;
+  color: var(--wx-muted);
+  font-size: 13px;
+  transition: height 0.28s cubic-bezier(0.32, 0.72, 0, 1);
+  will-change: height;
+}
+html[data-ui^="wechat"] .ptr.on { transition: none; }
+html[data-ui^="wechat"] .ptr.ready .ptr-text { color: var(--wx-ink); }
+html[data-ui^="wechat"] .ptr-body { will-change: transform; }
+html[data-ui^="wechat"] .ptr-spin {
+  width: 16px;
+  height: 16px;
+  flex: 0 0 16px;
+  border-radius: 50%;
+  border: 1.8px solid rgba(60, 60, 67, 0.25);
+  border-top-color: var(--wx-ink);
+  transition: transform 0.2s ease;
+}
+html[data-ui^="wechat"] .ptr.ready .ptr-spin { transform: rotate(180deg); }
+html[data-ui^="wechat"] .ptr.loading .ptr-spin {
+  animation: ptr-turn 0.72s linear infinite;
+}
+html[data-ui^="wechat"] .ptr.done .ptr-spin {
+  border-top-color: var(--wx-ink);
+  transform: rotate(180deg);
+}
+@keyframes ptr-turn {
+  to { transform: rotate(360deg); }
+}
+html[data-ui^="wx"] .ptr-spin { border-color: rgba(60, 60, 67, 0.25); border-top-color: #000; }

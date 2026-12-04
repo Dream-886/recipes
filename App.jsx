@@ -5,6 +5,7 @@ import Icon from './components/Icons.jsx';
 import TabBar from './components/TabBar.jsx';
 import { forgetImage } from './components/Photo.jsx';
 import Portal from './components/Portal.jsx';
+import PullToRefresh from './components/PullToRefresh.jsx';
 import ShareSheet from './components/ShareSheet.jsx';
 import NoticeSheet from './components/NoticeSheet.jsx';
 import Splash from './components/Splash.jsx';
@@ -72,6 +73,7 @@ export default function App() {
   const [offline, setOffline] = useState(false);
   const [loadError, setLoadError] = useState('');
   const [loadSeq, setLoadSeq] = useState(0);
+  const loadToken = useRef({ alive: true });
   const [timerOpen, setTimerOpen] = useState(false);
   const [pendingTimer, setPendingTimer] = useState(null);
   const [sheet, setSheet] = useState(null);
@@ -94,16 +96,17 @@ export default function App() {
 
   useEffect(() => () => { if (toastTimer.current) clearTimeout(toastTimer.current); }, []);
 
-  // 登录之后才拉菜谱：没登录时连接口都不该碰。
-  const userId = auth.user ? auth.user.id : '';
-  useEffect(() => {
-    if (!auth.ready || !auth.user) return undefined;
-    let alive = true;
-    setRecipes(null);
-    (async () => {
-      setLoadError('');
+  // 拉一次云端菜谱，返回 Promise；下拉刷新和首次加载共用这一份逻辑。
+  // silent 为真时不把列表清成 null（那样整页会闪成开屏），只在后台换数据。
+  const loadRecipes = useCallback(async ({ silent } = {}) => {
+    if (!auth.ready || !auth.user) return;
+    const mine = { alive: true };
+    loadToken.current = mine;
+    if (!silent) setRecipes(null);
+    setLoadError('');
+    try {
       const remote = await fetchRecipes();
-      if (!alive) return;
+      if (!mine.alive) return;
       if (!remote) {
         setOffline(true);
         let local = [];
@@ -112,13 +115,13 @@ export default function App() {
         } catch (error) {
           console.warn('[storage]', error);
         }
-        if (!alive) return;
+        if (!mine.alive) return;
         if (local.length) {
           setRecipes(local.sort(byUpdated));
           return;
         }
         setLoadError('连不上服务器，检查一下网络');
-        setRecipes(null);
+        if (!silent) setRecipes(null);
         return;
       }
 
@@ -139,16 +142,38 @@ export default function App() {
         if (missing.length) {
           notify(`正在把本机 ${missing.length} 道菜搬到云端…`);
           const pushed = await pushLocalToCloud(missing);
-          if (!alive) return;
+          if (!mine.alive) return;
           list = [...pushed, ...remote];
         }
       }
 
       setRecipes(list.sort(byUpdated));
       setOffline(false);
-    })();
-    return () => { alive = false; };
-  }, [auth.ready, userId, loadSeq]);
+    } catch (error) {
+      if (!mine.alive) return;
+      setOffline(true);
+      if (!silent) {
+        setLoadError('连不上服务器，检查一下网络');
+        setRecipes(null);
+      }
+    }
+  }, [auth.ready, auth.user, notify]);
+
+  // 下拉刷新：静默重拉，失败就留着旧数据，只提示一句。
+  const refreshLibrary = useCallback(async () => {
+    await loadRecipes({ silent: true });
+    if (loadError) notify('没刷到新的，网络好像不太稳');
+  }, [loadRecipes, loadError, notify]);
+
+
+  // 登录之后才拉菜谱：没登录时连接口都不该碰。
+  const userId = auth.user ? auth.user.id : '';
+  useEffect(() => {
+    loadRecipes({ silent: false });
+    return () => {
+      if (loadToken.current) loadToken.current.alive = false;
+    };
+  }, [userId, loadSeq, loadRecipes]);
 
   useEffect(() => {
     const target = scrolls.current[view.name] || 0;
@@ -532,6 +557,7 @@ export default function App() {
           onTouchCancel={onSwipeEnd}
         >
         {view.name === 'library' ? (
+          <PullToRefresh onRefresh={refreshLibrary}>
           <Library
             recipes={myRecipes}
             query={query}
@@ -549,9 +575,11 @@ export default function App() {
             searchOpen={searchOpen}
             onCloseSearch={() => setSearchOpen(false)}
           />
+          </PullToRefresh>
         ) : null}
 
         {view.name === 'square' ? (
+          <PullToRefresh onRefresh={refreshLibrary}>
           <Square
             recipes={squareRecipes}
             myId={myId}
@@ -561,6 +589,7 @@ export default function App() {
             addedFrom={addedFrom}
             onAdd={addToMine}
           />
+          </PullToRefresh>
         ) : null}
 
         {view.name === 'detail' && current ? (
