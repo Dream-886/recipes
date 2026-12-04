@@ -2424,3 +2424,12 @@ html[data-ui^="wechat"] .empty-fallback {
   color: var(--wx-muted);
 }
 html[data-ui^="wechat"] .empty-fallback p { font-size: 15px; }
+
+/* ── 锁死缩放 ──────────────────────────────────────────── */
+/* viewport 已经禁了缩放，这里再挡一层：iOS 上「文字大小」辅助设置
+   仍可能把字号顶起来，-webkit-text-size-adjust 能压回去。 */
+html[data-ui^="wechat"] {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+  touch-action: manipulation;
+}
