@@ -1,5 +1,4 @@
 import { useState } from 'react';
-import Icon from '../components/Icons.jsx';
 import { adoptSession, signIn, signUp } from '../lib/auth.js';
 import { haptic } from '../lib/haptic.js';
 
@@ -133,10 +132,6 @@ export default function Login({ onDone }) {
         </button>
       </form>
 
-      <p className="auth-note">
-        <Icon name="lock" size={13} />
-        登录一次就记住，下次直接进；密码只存加密后的样子
-      </p>
     </div>
   );
 }
