@@ -160,6 +160,34 @@ async function readSettings(env) {
   };
 }
 
+// 公告：管理员发一条，所有人下次打开时弹一次，点「知道了」就记下，不再弹。
+// 发了新的（id 变了）才会再弹。停用表示撤回，等于没发。
+async function currentNotice(env) {
+  const row = await env.DB.prepare(
+    'SELECT id, title, body, created_at FROM notices WHERE active = 1 ORDER BY created_at DESC LIMIT 1',
+  ).first();
+  return row || null;
+}
+
+async function adminSendNotice(request, env, user) {
+  const body = (await request.json().catch(() => null)) || {};
+  const title = str(body.title, 60).trim();
+  const text = str(body.body, 600).trim();
+  if (!text) return json({ error: '公告内容不能空着' }, 400);
+  const id = `n_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
+  await env.DB.batch([
+    env.DB.prepare('UPDATE notices SET active = 0 WHERE active = 1'),
+    env.DB.prepare('INSERT INTO notices (id, title, body, created_by, created_at, active) VALUES (?1, ?2, ?3, ?4, ?5, 1)')
+      .bind(id, title, text, user.id, Date.now()),
+  ]);
+  return json({ notice: await currentNotice(env) });
+}
+
+async function adminClearNotice(env) {
+  await env.DB.prepare('UPDATE notices SET active = 0 WHERE active = 1').run();
+  return json({ notice: null });
+}
+
 async function writeSetting(env, key, value) {
   await env.DB.prepare('INSERT INTO settings (key, value) VALUES (?1, ?2) ON CONFLICT(key) DO UPDATE SET value = ?2')
     .bind(key, value)
@@ -674,6 +702,27 @@ export default {
         if (!user) return unauthorized();
         return json({ user: publicUser(user), stats: await stats(env, user) });
       }
+      if (path === '/api/notice' && request.method === 'GET') {
+        if (!user) return unauthorized();
+        const notice = await currentNotice(env);
+        if (!notice) return json({ notice: null });
+        const seen = await env.DB.prepare('SELECT 1 AS ok FROM notice_seen WHERE user_id = ?1 AND notice_id = ?2')
+          .bind(user.id, notice.id)
+          .first();
+        return json({ notice: seen ? null : notice });
+      }
+      if (path === '/api/notice/seen' && request.method === 'POST') {
+        if (!user) return unauthorized();
+        const body = (await request.json().catch(() => null)) || {};
+        const id = str(body.id, 60).trim();
+        if (!id) return json({ ok: false }, 400);
+        await env.DB.prepare(
+          'INSERT INTO notice_seen (user_id, notice_id, seen_at) VALUES (?1, ?2, ?3) ON CONFLICT(user_id, notice_id) DO NOTHING',
+        )
+          .bind(user.id, id, Date.now())
+          .run();
+        return json({ ok: true });
+      }
       if (path === '/api/auth/profile' && request.method === 'POST') {
         if (!user) return unauthorized();
         return updateProfile(request, env, user);
@@ -710,6 +759,9 @@ export default {
         if (path === '/api/admin/settings' && request.method === 'GET') return adminGetSettings(env);
         if (path === '/api/admin/settings' && request.method === 'POST') return adminSetSettings(request, env);
         if (path === '/api/admin/titles' && request.method === 'POST') return adminAddTitle(request, env);
+        if (path === '/api/admin/notice' && request.method === 'GET') return json({ notice: await currentNotice(env) });
+        if (path === '/api/admin/notice' && request.method === 'POST') return adminSendNotice(request, env, user);
+        if (path === '/api/admin/notice' && request.method === 'DELETE') return adminClearNotice(env);
 
         const adminTitle = path.match(/^\/api\/admin\/titles\/([^/]+)$/);
         if (adminTitle && request.method === 'DELETE') return adminDeleteTitle(env, decodeURIComponent(adminTitle[1]));

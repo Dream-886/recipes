@@ -6,6 +6,7 @@ import TabBar from './components/TabBar.jsx';
 import { forgetImage } from './components/Photo.jsx';
 import Portal from './components/Portal.jsx';
 import ShareSheet from './components/ShareSheet.jsx';
+import NoticeSheet from './components/NoticeSheet.jsx';
 import Splash from './components/Splash.jsx';
 import { TimerIndicator, TimerSheet } from './components/TimerButton.jsx';
 import { asText, copyText } from './lib/format.js';
@@ -663,6 +664,8 @@ export default function App() {
         </div>
 
         <TabBar active={activeTab} onSelect={goTab} onSearch={openSearch} />
+
+        <NoticeSheet enabled={Boolean(auth.user)} />
 
         <TimerIndicator hidden={timerOpen} onOpen={() => setTimerOpen(true)} />
         <TimerSheet

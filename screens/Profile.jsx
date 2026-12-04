@@ -24,9 +24,6 @@ export default function Profile({ user, stats, recipes, onOpen, onEditProfile, o
   if (!user) return null;
 
   const mine = (recipes || []).filter((item) => item.authorId === user.id);
-  const recent = (stats && stats.recent) || [];
-  const span = user.nextAt ? user.nextAt - user.levelFloor : 0;
-  const progress = user.nextAt ? Math.max(0, Math.min(1, (user.points - user.levelFloor) / span)) : 1;
 
   return (
     <div className="profile">
@@ -42,29 +39,17 @@ export default function Profile({ user, stats, recipes, onOpen, onEditProfile, o
           {user.avatar ? (
             <img src={user.avatar} alt="" />
           ) : (
-            <span className="prof-avatar-letter" style={{ background: user.tone || '#0a6bd6' }}>
+            <span className="prof-avatar-letter">
               {(user.nick || user.username || '?').slice(0, 1)}
             </span>
           )}
         </button>
         <div className="prof-id">
-          <strong>
-            {user.nick || user.username}
+          <strong>{user.nick || user.username}</strong>
+          <span>
+            @{user.username} · {user.levelName}
             {user.title ? <em className="prof-title">{user.title}</em> : null}
-          </strong>
-          <span>@{user.username}</span>
-        </div>
-      </div>
-
-      <div className="prof-level">
-        <div className="prof-level-top">
-          <span className="prof-badge">{user.levelName}</span>
-          <span className="prof-level-note">
-            {user.nextAt ? `还差 ${Math.max(0, user.nextAt - user.points)} 分到「${user.nextName}」` : '已经到顶了'}
           </span>
-        </div>
-        <div className="prof-bar" aria-hidden="true">
-          <i style={{ width: `${Math.round(progress * 100)}%` }} />
         </div>
       </div>
 
@@ -77,67 +62,74 @@ export default function Profile({ user, stats, recipes, onOpen, onEditProfile, o
           <b>{(stats && stats.total) || (recipes || []).length}</b>
           <span>库里的菜</span>
         </div>
-        <div>
-          <b>{user.level}</b>
-          <span>等级</span>
-        </div>
         <button type="button" className="prof-points-cell" onClick={onPoints}>
           <b>{user.points}</b>
           <span>积分</span>
         </button>
       </div>
 
-      {mine.length ? (
-        <section className="prof-sec">
-          <h2>我加的菜</h2>
-          <div className="prof-dishes">
-            {mine.slice(0, 8).map((recipe) => (
-              <button key={recipe.id} type="button" className="prof-dish" onClick={() => onOpen(recipe.id)}>
-                {(recipe.imageIds || [])[0] ? (
-                  <Photo id={recipe.imageIds[0]} kind="thumb" title={recipe.title} />
-                ) : (
-                  <span className="prof-dish-fill">{recipe.title.slice(0, 1)}</span>
-                )}
-                <span>{recipe.title}</span>
-              </button>
-            ))}
+      <section className="prof-sec">
+        <div className="set-panel">
+          <button type="button" className="set-row prof-row" onClick={() => onOpen && onOpen(mine[0] && mine[0].id)}>
+            <span className="set-label">我的菜谱</span>
+            <span className="prof-row-count">{mine.length}</span>
+          </button>
+          <button type="button" className="set-row prof-row" onClick={onPoints}>
+            <span className="set-label">积分明细</span>
+            <span className="prof-row-note">
+              {user.nextAt ? `还差 ${Math.max(0, user.nextAt - user.points)} 分到${user.nextName}` : '已经到顶了'}
+            </span>
+          </button>
+          <div className="set-row prof-row">
+            <span className="set-label">通知</span>
+            <span className="prof-row-chev">
+              <Icon name="chevron" size={15} />
+            </span>
           </div>
-        </section>
-      ) : null}
+        </div>
+      </section>
 
       <section className="prof-sec">
         <div className="set-panel">
           <button type="button" className="set-row prof-row" onClick={onEditProfile}>
-            <Icon name="user" size={18} />
             <span className="set-label">个人资料</span>
-            <Icon name="chevron" size={15} />
+            <span className="prof-row-chev">
+              <Icon name="chevron" size={15} />
+            </span>
           </button>
           {user.admin ? (
             <button type="button" className="set-row prof-row" onClick={onAdmin}>
-              <Icon name="lock" size={18} />
               <span className="set-label">管理员设置</span>
-              <Icon name="chevron" size={15} />
+              <span className="prof-row-chev">
+                <Icon name="chevron" size={15} />
+              </span>
             </button>
           ) : null}
           <button type="button" className="set-row prof-row" onClick={onSettings}>
-            <Icon name="settings" size={18} />
             <span className="set-label">设置</span>
-            <Icon name="chevron" size={15} />
+            <span className="prof-row-chev">
+              <Icon name="chevron" size={15} />
+            </span>
           </button>
           <button type="button" className="set-row prof-row" onClick={onShare}>
-            <Icon name="copy" size={18} />
             <span className="set-label">分享给朋友</span>
-            <Icon name="chevron" size={15} />
+            <span className="prof-row-chev">
+              <Icon name="chevron" size={15} />
+            </span>
           </button>
+        </div>
+      </section>
+
+      <section className="prof-sec">
+        <div className="set-panel">
           <button
             type="button"
-            className="set-row prof-row danger"
+            className="set-row prof-row"
             onClick={() => {
               haptic('warning');
               onSignOut();
             }}
           >
-            <Icon name="logout" size={18} />
             <span className="set-label">退出登录</span>
           </button>
         </div>

@@ -3,6 +3,9 @@ import Icon from '../components/Icons.jsx';
 import Portal from '../components/Portal.jsx';
 import {
   adminAddTitle,
+  adminClearNotice,
+  adminGetNotice,
+  adminSendNotice,
   adminDeleteTitle,
   adminDeleteUser,
   adminFlagRecipe,
@@ -44,6 +47,9 @@ export default function Admin({ user, onBack }) {
   const [editing, setEditing] = useState(null);
   const [newTitle, setNewTitle] = useState('');
   const [newTitleAdmin, setNewTitleAdmin] = useState(false);
+  const [notice, setNotice] = useState(null);
+  const [noticeTitle, setNoticeTitle] = useState('');
+  const [noticeBody, setNoticeBody] = useState('');
 
   const load = useCallback(async () => {
     setBusy(true);
@@ -88,6 +94,48 @@ export default function Admin({ user, onBack }) {
       alive = false;
     };
   }, []);
+
+  // 公告：跟 tab 无关，进页面就拉一次当前生效的那条。
+  useEffect(() => {
+    let alive = true;
+    adminGetNotice()
+      .then((data) => {
+        if (alive && data) setNotice(data.notice || null);
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  const sendNotice = async () => {
+    if (!noticeBody.trim()) {
+      setError('公告内容不能空着');
+      return;
+    }
+    setBusy(true);
+    setError('');
+    try {
+      const data = await adminSendNotice({ title: noticeTitle.trim(), body: noticeBody.trim() });
+      if (data) setNotice(data.notice || null);
+      setNoticeTitle('');
+      setNoticeBody('');
+      haptic('light');
+      flash('公告已发出，大家下次打开就会看到');
+    } catch (err) {
+      setError((err && err.message) || '没发出去');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const withdrawNotice = () =>
+    ask('撤回这条公告？', '撤回后还没看到的人也不会再看到了。', () =>
+      act(async () => {
+        await adminClearNotice();
+        setNotice(null);
+      }, '公告已撤回'),
+    );
 
   const flash = (message) => {
     setNote(message);
@@ -337,6 +385,60 @@ export default function Admin({ user, onBack }) {
                   </div>
                 </>
               ) : null}
+            </div>
+          </section>
+
+          <section className="set-sec">
+            <h2>
+              <Icon name="info" size={15} />
+              公告通知
+            </h2>
+            <div className="set-panel">
+              <div className="set-row col">
+                <p className="set-note">
+                  发出后所有人下次打开软件会弹一次公告，点「知道了」就不再提示；只有发新公告才会再弹。
+                </p>
+              </div>
+              {notice ? (
+                <div className="set-row col notice-live">
+                  <span className="set-label">正在生效</span>
+                  <p className="notice-live-title">{notice.title || '（无标题）'}</p>
+                  <p className="notice-live-body">{notice.body}</p>
+                  <div className="set-actions">
+                    <button className="btn danger" onClick={withdrawNotice} disabled={busy}>
+                      撤回这条公告
+                    </button>
+                  </div>
+                </div>
+              ) : null}
+              <div className="set-row col">
+                <span className="set-label">标题（可不填）</span>
+                <input
+                  className="admin-input"
+                  value={noticeTitle}
+                  onChange={(event) => setNoticeTitle(event.target.value)}
+                  placeholder="比如：本周暂停加菜"
+                  maxLength={60}
+                />
+              </div>
+              <div className="set-row col">
+                <span className="set-label">内容</span>
+                <textarea
+                  className="admin-input admin-textarea"
+                  value={noticeBody}
+                  onChange={(event) => setNoticeBody(event.target.value)}
+                  placeholder="写清楚要告诉大家什么"
+                  rows={4}
+                  maxLength={600}
+                />
+              </div>
+              <div className="set-row col">
+                <div className="set-actions">
+                  <button className="btn primary" onClick={sendNotice} disabled={busy}>
+                    发送公告
+                  </button>
+                </div>
+              </div>
             </div>
           </section>
 
