@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import Icon from '../components/Icons.jsx';
 import Photo from '../components/Photo.jsx';
+import Portal from '../components/Portal.jsx';
 import RecentStrip from '../components/RecentStrip.jsx';
 import { useLongPress } from '../components/longPress.js';
 import { ingredientCount, metaLine, toneFor } from '../lib/format.js';
@@ -291,7 +292,7 @@ export default function Library({ recipes, query, onQuery, tag, onTag, onOpen, o
       )}
 
       {suggestion ? (
-        <>
+        <Portal>
           <div className="sheet-mask" onClick={() => setSuggestion(null)} aria-hidden="true" />
           <div className="sheet pick-card" role="dialog" aria-label="今天吃什么">
             <p className="sheet-title">今天吃这个</p>
@@ -341,7 +342,7 @@ export default function Library({ recipes, query, onQuery, tag, onTag, onOpen, o
               ) : null}
             </div>
           </div>
-        </>
+        </Portal>
       ) : null}
 
       <div className="dock">

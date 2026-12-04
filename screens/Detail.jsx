@@ -2,6 +2,7 @@ import { useRef, useState, Fragment } from 'react';
 import Icon from '../components/Icons.jsx';
 import FavoriteButton from '../components/FavoriteButton.jsx';
 import Photo from '../components/Photo.jsx';
+import Portal from '../components/Portal.jsx';
 import SubstituteList from '../components/SubstituteList.jsx';
 import { StepTimerChip } from '../components/TimerButton.jsx';
 import { relativeTime } from '../lib/format.js';
@@ -299,6 +300,7 @@ export default function Detail({ recipe, onBack, onEdit, onDelete, onCopy, onAdd
       </footer>
 
       {more ? (
+        <Portal>
         <div className="sheet-backdrop" onClick={() => setMore(false)}>
           <div
             className="more-sheet"
@@ -340,9 +342,11 @@ export default function Detail({ recipe, onBack, onEdit, onDelete, onCopy, onAdd
             <button className="more-item cancel" onClick={() => setMore(false)}>取消</button>
           </div>
         </div>
+        </Portal>
       ) : null}
 
       {viewing ? (
+        <Portal>
         <div className="viewer" onClick={() => setViewing(false)}>
           <button className="viewer-close" aria-label="关闭" onClick={() => setViewing(false)}>
             <Icon name="close" size={18} width={2.2} />
@@ -350,6 +354,7 @@ export default function Detail({ recipe, onBack, onEdit, onDelete, onCopy, onAdd
           <Photo id={images[page]} kind="full" title={recipe.title} />
           <span className="viewer-count">{page + 1} / {images.length}</span>
         </div>
+        </Portal>
       ) : null}
     </div>
   );

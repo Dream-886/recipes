@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import Icon from './Icons.jsx';
+import Portal from './Portal.jsx';
 import { canShareFile, copyRecipeText, downloadImage, manualCopyText, renderRecipeImage, shareImage } from '../lib/share.js';
 
 // 分享面板：上半长图预览，下半三个出口。
@@ -62,7 +63,7 @@ export default function ShareSheet({ recipe, onClose, notify }) {
   };
 
   return (
-    <>
+    <Portal>
       <div className="sheet-mask" onClick={onClose} aria-hidden="true" />
       <div className="sheet share-sheet" role="dialog" aria-label="分享这道菜">
         <p className="sheet-title">{recipe.title || '未命名菜谱'}</p>
@@ -97,6 +98,6 @@ export default function ShareSheet({ recipe, onClose, notify }) {
           </div>
         ) : null}
       </div>
-    </>
+    </Portal>
   );
 }

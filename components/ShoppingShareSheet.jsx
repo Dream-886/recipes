@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import Icon from './Icons.jsx';
+import Portal from './Portal.jsx';
 import { copyText } from '../lib/format.js';
 import { downloadImage, canShareFile, shareImage } from '../lib/share.js';
 import { buildShoppingText, isShareEmpty, renderShoppingImage, shoppingShareStats } from '../lib/shoppingShare.js';
@@ -78,7 +79,7 @@ export default function ShoppingShareSheet({ items, recipes, onClose, notify }) 
   };
 
   return (
-    <>
+    <Portal>
       <div className="sheet-mask" onClick={onClose} aria-hidden="true" />
       <div className="sheet share-sheet" role="dialog" aria-label="分享购物清单">
         <p className="sheet-title">购物清单</p>
@@ -120,6 +121,6 @@ export default function ShoppingShareSheet({ items, recipes, onClose, notify }) 
           </div>
         ) : null}
       </div>
-    </>
+    </Portal>
   );
 }

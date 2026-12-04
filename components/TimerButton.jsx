@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import Icon from './Icons.jsx';
+import Portal from './Portal.jsx';
 import { getTimer, pauseTimer, resetTimer, resumeTimer, stopTimer, useTimer } from '../lib/timer.js';
 
 // 步骤计时三件套：
@@ -61,7 +62,7 @@ export function TimerSheet({ open, onClose, pending, onReplace }) {
   const face = done ? '时间到' : formatClock(state.remainingMs);
 
   return (
-    <>
+    <Portal>
       <div className="sheet-mask" onClick={onClose} aria-hidden="true" />
       <div className="sheet timer-sheet" role="dialog" aria-label="步骤计时">
         {pending ? (
@@ -118,7 +119,7 @@ export function TimerSheet({ open, onClose, pending, onReplace }) {
         </div>
         <p className="timer-hint">关了面板计时也继续，顶部有小指示。</p>
       </div>
-    </>
+    </Portal>
   );
 }
 

@@ -90,6 +90,9 @@ input, textarea { -webkit-appearance: none; appearance: none; border-radius: 0; 
 .app { position: relative; min-height: 100dvh; }
 .library, .detail, .editor, .scan, .settings { position: relative; z-index: 1; }
 
+/* 浮层挂到 body 上的容器：必须压过底部 tab 栏，也不受页面 z-index 影响 */
+.portal-layer { position: relative; z-index: 45; }
+
 /* 占位图：没有照片时用菜名首字和一道暖色 */
 .photo-fill {
   display: flex;

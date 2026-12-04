@@ -4,6 +4,7 @@ import './wechat.css';
 import Icon from './components/Icons.jsx';
 import TabBar from './components/TabBar.jsx';
 import { forgetImage } from './components/Photo.jsx';
+import Portal from './components/Portal.jsx';
 import ShareSheet from './components/ShareSheet.jsx';
 import Splash from './components/Splash.jsx';
 import { TimerIndicator, TimerSheet } from './components/TimerButton.jsx';
@@ -692,7 +693,7 @@ export default function App() {
         ) : null}
 
         {sheet ? (
-          <>
+          <Portal>
             <div className="sheet-mask" onClick={() => setSheet(null)} aria-hidden="true" />
             <div className="sheet action-sheet" role="dialog" aria-label="菜谱操作">
               <p className="sheet-title">{sheet.title || '未命名菜谱'}</p>
@@ -753,7 +754,7 @@ export default function App() {
                 取消
               </button>
             </div>
-          </>
+          </Portal>
         ) : null}
 
         {toast ? <div className="toast" role="status">{toast}</div> : null}

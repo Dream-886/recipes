@@ -2,6 +2,7 @@ import { Fragment, useState } from 'react';
 import Icon from '../components/Icons.jsx';
 import ShoppingShareSheet from '../components/ShoppingShareSheet.jsx';
 import SubstituteList from '../components/SubstituteList.jsx';
+import Portal from '../components/Portal.jsx';
 import { useLongPress } from '../components/longPress.js';
 import { findSubstitutes } from '../lib/substitute.js';
 import { addItem, clearDone, listItems, removeItem, toggleItem, updateItem, useShoppingList } from '../lib/shopping.js';
@@ -178,7 +179,7 @@ export default function Shopping({ recipes = [], onNotify = () => {} }) {
       ) : null}
 
       {editing ? (
-        <>
+        <Portal>
           <div className="sheet-mask" onClick={() => setEditing(null)} aria-hidden="true" />          <div className="sheet" role="dialog" aria-label="编辑清单项">
             <p className="sheet-title">{editing.name}</p>
             <div className="sheet-field">
@@ -232,7 +233,7 @@ export default function Shopping({ recipes = [], onNotify = () => {} }) {
               </button>
             </div>
           </div>
-        </>
+        </Portal>
       ) : null}
 
       {shareOpen ? (

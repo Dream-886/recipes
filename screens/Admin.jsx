@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import Icon from '../components/Icons.jsx';
+import Portal from '../components/Portal.jsx';
 import {
   adminAddTitle,
   adminDeleteTitle,
@@ -409,7 +410,7 @@ export default function Admin({ user, onBack }) {
       ) : null}
 
       {confirm ? (
-        <>
+        <Portal>
           <div className="sheet-mask" onClick={() => setConfirm(null)} aria-hidden="true" />
           <div className="sheet" role="dialog" aria-label="确认">
             <p className="sheet-title">{confirm.title}</p>
@@ -429,7 +430,7 @@ export default function Admin({ user, onBack }) {
               取消
             </button>
           </div>
-        </>
+        </Portal>
       ) : null}
 
       {editing ? (
@@ -480,7 +481,7 @@ function UserEditor({ user, titles, onClose, onSaved }) {
   };
 
   return (
-    <>
+    <Portal>
       <div className="sheet-mask" onClick={onClose} aria-hidden="true" />
       <div className="sheet admin-editor" role="dialog" aria-label="管理用户">
         <p className="sheet-title">管理 @{user.username}</p>
@@ -541,6 +542,6 @@ function UserEditor({ user, titles, onClose, onSaved }) {
           取消
         </button>
       </div>
-    </>
+    </Portal>
   );
 }
