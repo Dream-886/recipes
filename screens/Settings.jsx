@@ -5,6 +5,7 @@ import { applyBackup, backupFileName, buildBackup, parseBackup, shareBackup } fr
 import { copyText } from '../lib/format.js';
 import { UI_STYLES, setUiStyle, useUiStyle } from '../lib/ui.js';
 import { TEXT_SIZES, setTextSize, useTextSize } from '../lib/textSize.js';
+import { THEMES, setTheme, useTheme } from '../lib/theme.js';
 
 function sizeLabel(bytes) {
   if (!bytes) return '0 KB';
@@ -36,6 +37,7 @@ function readFileText(file) {
 
 export default function Settings({ recipes, onBack, onImported }) {
   const uiStyle = useUiStyle();
+  const theme = useTheme();
   const textSize = useTextSize();
   const [busy, setBusy] = useState(null);
   const [status, setStatus] = useState('');
@@ -246,6 +248,35 @@ export default function Settings({ recipes, onBack, onImported }) {
           })}
         </div>
         <p className="set-note">界面是 iOS 原生风格，随时切换；菜谱和照片不受影响。</p>
+      </section>
+
+      <section className="set-sec">
+        <h2>
+          <Icon name="palette" size={15} />
+          颜色风格
+        </h2>
+        <div className="set-panel">
+          {THEMES.map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              className="wx-style-row"
+              onClick={() => setTheme(item.id)}
+              aria-pressed={theme === item.id}
+            >
+              <span className="wx-theme-swatch" aria-hidden="true">
+                <i style={{ background: item.swatch[0] }} />
+                <i style={{ background: item.swatch[1] }} />
+              </span>
+              <span className="wx-style-copy">
+                <b>{item.label}</b>
+                <small>{item.hint}</small>
+              </span>
+              <span className="wx-style-check" aria-hidden="true">{theme === item.id ? '✓' : ''}</span>
+            </button>
+          ))}
+        </div>
+        <p className="set-note">只换颜色，不改排版；第一个「黑白」就是原来那套，随时切回来。</p>
       </section>
 
       <section className="set-sec">
