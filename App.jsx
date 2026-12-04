@@ -24,6 +24,7 @@ import Settings from './screens/Settings.jsx';
 import Profile from './screens/Profile.jsx';
 import Square from './screens/Square.jsx';
 import ProfileEdit from './screens/ProfileEdit.jsx';
+import Admin from './screens/Admin.jsx';
 import Login from './screens/Login.jsx';
 import Shopping from './screens/Shopping.jsx';
 import CookMode from './screens/CookMode.jsx';
@@ -179,13 +180,14 @@ export default function App() {
     if (view.name === 'detail') return go({ name: view.from === 'square' ? 'square' : 'library' }, 'pop');
     if (view.name === 'cookmode') return go({ name: 'detail', id: view.id, from: view.from || 'library' }, 'pop');
     if (view.name === 'profile-edit') return go({ name: 'profile' }, 'pop');
+    if (view.name === 'admin') return go({ name: 'profile' }, 'pop');
     if (view.name === 'settings') return go(view.from || { name: 'profile' }, 'pop');
     if (view.name === 'scan') return go(view.from || { name: 'library' }, 'pop');
     return go({ name: 'library' }, 'pop');
   };
 
   // 边缘右滑返回：起点在左侧 44px 内、位移以横向为主才认，不抢纵向滚动。
-  const canSwipeBack = () => ['detail', 'settings', 'scan', 'editor', 'cookmode', 'profile-edit'].includes(view.name);
+  const canSwipeBack = () => ['detail', 'settings', 'scan', 'editor', 'cookmode', 'profile-edit', 'admin'].includes(view.name);
 
   const swipeBack = () => {
     if (!mayLeave()) return;
@@ -246,7 +248,7 @@ export default function App() {
     if (view.name === 'library' || view.name === 'detail') return 'library';
     if (view.name === 'scan') return 'scan';
     if (view.name === 'shopping') return 'list';
-    if (view.name === 'profile' || view.name === 'settings' || view.name === 'profile-edit') return 'me';
+    if (view.name === 'profile' || view.name === 'settings' || view.name === 'profile-edit' || view.name === 'admin') return 'me';
     if (view.name === 'square') return 'square';
     if (view.name === 'editor') {
       const from = (view.from && view.from.name) || 'library';
@@ -594,6 +596,10 @@ export default function App() {
           />
         ) : null}
 
+        {view.name === 'admin' ? (
+          <Admin user={auth.user} onBack={() => go({ name: 'profile' }, 'pop')} />
+        ) : null}
+
         {view.name === 'profile-edit' ? (
           <ProfileEdit
             user={auth.user}
@@ -621,6 +627,7 @@ export default function App() {
             recipes={recipes}
             onOpen={openDetail}
             onEditProfile={() => go({ name: 'profile-edit' }, 'push')}
+            onAdmin={() => go({ name: 'admin' }, 'push')}
             onSettings={() => go({ name: 'settings', from: { name: 'profile' } }, 'push')}
             onShare={shareApp}
             onSignOut={signOut}

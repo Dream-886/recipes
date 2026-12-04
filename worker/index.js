@@ -94,6 +94,7 @@ const publicUser = (row) => ({
   points: row.points,
   createdAt: row.created_at,
   avatar: row.avatar || '',
+  admin: row.role === 'admin',
   tone: INK[Math.abs([...String(row.username)].reduce((sum, c) => sum + c.charCodeAt(0), 0)) % INK.length],
   ...levelOf(row.points),
 });
@@ -248,6 +249,77 @@ async function stats(env, user) {
     total: (all && all.n) || 0,
     recent: points.results || [],
   };
+}
+
+// ── 管理员 ────────────────────────────────────────────
+// 只有 role = 'admin' 的账号能进。管理面板就是「看所有用户、看所有菜谱、
+// 该禁的禁、该删的删」，不做花哨的权限矩阵。
+
+const isAdmin = (user) => Boolean(user && user.role === 'admin');
+const forbidden = () => json({ error: '只有管理员能做这个' }, 403);
+
+async function adminOverview(env) {
+  const [users, recipes, photos] = await Promise.all([
+    env.DB.prepare('SELECT COUNT(*) AS n FROM users').first(),
+    env.DB.prepare('SELECT COUNT(*) AS n FROM recipes WHERE deleted = 0').first(),
+    env.DB.prepare('SELECT COUNT(*) AS n FROM photo_meta').first(),
+  ]);
+  return { users: (users && users.n) || 0, recipes: (recipes && recipes.n) || 0, photos: (photos && photos.n) || 0 };
+}
+
+async function adminListUsers(env) {
+  const rows = await env.DB.prepare(
+    `SELECT u.id, u.username, u.nick, u.points, u.role, u.status, u.created_at, u.last_login_at,
+            (SELECT COUNT(*) FROM recipes r WHERE r.author_id = u.id AND r.deleted = 0) AS recipe_count
+     FROM users u ORDER BY u.created_at DESC LIMIT 200`,
+  ).all();
+  return json({ users: rows.results || [], stats: await adminOverview(env) });
+}
+
+async function adminListRecipes(env) {
+  const rows = await env.DB.prepare(
+    `SELECT id, title, author_name, author_id, updated_at, deleted, json_array_length(image_ids) AS imgs
+     FROM recipes ORDER BY updated_at DESC LIMIT 300`,
+  ).all();
+  return json({ recipes: rows.results || [], stats: await adminOverview(env) });
+}
+
+async function adminPatchUser(request, env, me, id) {
+  const body = (await request.json().catch(() => null)) || {};
+  const target = await env.DB.prepare('SELECT * FROM users WHERE id = ?1').bind(id).first();
+  if (!target) return json({ error: '没有这个账号' }, 404);
+  if (target.id === me.id) return json({ error: '不能对自己下手' }, 400);
+
+  if (body.status === 0 || body.status === 1) {
+    await env.DB.prepare('UPDATE users SET status = ?2 WHERE id = ?1').bind(id, body.status).run();
+    // 禁用之后把已登录的会话一起掐掉，不然他还能继续用。
+    if (body.status === 0) await env.DB.prepare('DELETE FROM sessions WHERE user_id = ?1').bind(id).run();
+  }
+  if (body.role === 'admin' || body.role === 'user') {
+    await env.DB.prepare('UPDATE users SET role = ?2 WHERE id = ?1').bind(id, body.role).run();
+  }
+  return json({ ok: true });
+}
+
+async function adminDeleteUser(env, me, id) {
+  if (id === me.id) return json({ error: '不能删自己' }, 400);
+  const target = await env.DB.prepare('SELECT id FROM users WHERE id = ?1').bind(id).first();
+  if (!target) return json({ error: '没有这个账号' }, 404);
+  // 账号删掉，他加的菜谱一起软删（能捞回来），会话和积分记录清掉。
+  await env.DB.batch([
+    env.DB.prepare('UPDATE recipes SET deleted = 1, updated_at = ?2 WHERE author_id = ?1').bind(id, Date.now()),
+    env.DB.prepare('DELETE FROM sessions WHERE user_id = ?1').bind(id),
+    env.DB.prepare('DELETE FROM points_log WHERE user_id = ?1').bind(id),
+    env.DB.prepare('DELETE FROM users WHERE id = ?1').bind(id),
+  ]);
+  return json({ ok: true });
+}
+
+async function adminFlagRecipe(request, env, id) {
+  const body = (await request.json().catch(() => null)) || {};
+  const deleted = body.deleted ? 1 : 0;
+  await env.DB.prepare('UPDATE recipes SET deleted = ?2, updated_at = ?3 WHERE id = ?1').bind(id, deleted, Date.now()).run();
+  return json({ ok: true });
 }
 
 // ── 菜谱 ──────────────────────────────────────────────
@@ -456,6 +528,28 @@ export default {
         const token = header.replace(/^Bearer\s+/i, '').trim();
         await env.DB.prepare('DELETE FROM sessions WHERE token_hash = ?1').bind(await sha256(token)).run();
         return json({ ok: true });
+      }
+
+      if (path.startsWith('/api/admin/')) {
+        if (!user) return unauthorized();
+        if (!isAdmin(user)) return forbidden();
+
+        if (path === '/api/admin/users' && request.method === 'GET') return adminListUsers(env);
+        if (path === '/api/admin/recipes' && request.method === 'GET') return adminListRecipes(env);
+        if (path === '/api/admin/overview' && request.method === 'GET') return json(await adminOverview(env));
+
+        const adminUser = path.match(/^\/api\/admin\/users\/([^/]+)$/);
+        if (adminUser) {
+          const id = decodeURIComponent(adminUser[1]);
+          if (request.method === 'POST' || request.method === 'PUT') return adminPatchUser(request, env, user, id);
+          if (request.method === 'DELETE') return adminDeleteUser(env, user, id);
+        }
+
+        const adminRecipe = path.match(/^\/api\/admin\/recipes\/([^/]+)$/);
+        if (adminRecipe && (request.method === 'POST' || request.method === 'PUT')) {
+          return adminFlagRecipe(request, env, decodeURIComponent(adminRecipe[1]));
+        }
+        return json({ error: '没有这个管理接口' }, 404);
       }
 
       if (path === '/api/recipes') {

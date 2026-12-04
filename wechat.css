@@ -2090,3 +2090,48 @@ html[data-ui^="wechat"] .auth-notice {
   font-size: var(--fs-13);
   text-align: center;
 }
+
+/* ── 管理员面板 ─────────────────────────────────────── */
+html[data-ui^="wechat"] .admin-seg { margin: 8px 16px 6px; padding: 2px; display: flex; }
+html[data-ui^="wechat"] .admin-seg button { flex: 1; height: 32px; border: 0; background: none; font-size: var(--fs-13); }
+html[data-ui^="wechat"] .admin-note { padding: 0 20px 8px; font-size: var(--fs-12); color: var(--wx-muted); }
+html[data-ui^="wechat"] .admin-error { margin: 0 20px 8px; }
+html[data-ui^="wechat"] .admin-toast {
+  margin: 0 20px 8px;
+  font-size: var(--fs-12);
+  color: var(--wx-blue);
+}
+html[data-ui^="wechat"] .admin-row { border-bottom: 0.5px solid var(--wx-line); }
+html[data-ui^="wechat"] .admin-row-top,
+html[data-ui^="wechat"] .admin-row-bottom {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+html[data-ui^="wechat"] .admin-row-top { padding-top: 2px; }
+html[data-ui^="wechat"] .admin-row-bottom { margin-top: 6px; }
+html[data-ui^="wechat"] .admin-name { display: flex; align-items: center; gap: 6px; min-width: 0; flex-wrap: wrap; }
+html[data-ui^="wechat"] .admin-name b { font-size: var(--fs-15); font-weight: 600; color: var(--wx-ink); }
+html[data-ui^="wechat"] .admin-name em { font-style: normal; font-size: var(--fs-12); color: var(--wx-muted); }
+html[data-ui^="wechat"] .admin-tag {
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--wx-soft);
+  color: var(--wx-blue);
+  font-size: var(--fs-11);
+  font-weight: 600;
+}
+html[data-ui^="wechat"] .admin-tag.off { background: var(--wx-tag); color: var(--wx-muted); }
+html[data-ui^="wechat"] .admin-meta { font-size: var(--fs-11); color: var(--wx-muted); }
+html[data-ui^="wechat"] .admin-actions { display: flex; gap: 6px; }
+html[data-ui^="wechat"] .admin-btn {
+  min-height: 28px;
+  padding: 0 10px;
+  border-radius: 8px;
+  background: var(--wx-tag);
+  color: var(--wx-ink);
+  font-size: var(--fs-12);
+}
+html[data-ui^="wechat"] .admin-btn.danger { color: var(--wx-red); }
+html[data-ui^="wechat"] .admin-btn:disabled { opacity: 0.5; }
