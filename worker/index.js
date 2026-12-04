@@ -188,6 +188,109 @@ async function adminClearNotice(env) {
   return json({ notice: null });
 }
 
+const ARK_URL = 'https://ark.cn-beijing.volces.com/api/v3/chat/completions';
+const ARK_MODEL = 'doubao-seed-1-6-vision-250815';
+
+const SCAN_PROMPT = [
+  '你是一个中餐菜谱识别助手。用户会给你一张照片，可能是手写菜谱、印刷菜谱、笔记本一页、菜单，也可能只是做好的菜的成品照。',
+  '请尽力从中提取菜谱信息，只输出一个 JSON 对象，不要任何解释文字、不要 markdown 代码块。',
+  'JSON 结构固定为：',
+  '{"name":"菜名","desc":"一句话简介","serving":"份量，如 2人份","time":"耗时，如 30分钟","tags":["家常","快手"],"ingredients":[{"name":"食材名","amount":"用量，如 200g"}],"steps":["步骤1","步骤2"]}',
+  '规则：',
+  '1. 照片里能读到的文字优先照抄，不要编造图片中没有的用量；读不到用量就留空字符串。',
+  '2. 如果是成品照、纸上没写步骤，按这道菜的常规做法补全，并在 desc 末尾不加任何说明。',
+  '3. 菜名必须给出；食材至少 2 条；步骤至少 2 条，每步一句话，不要带「步骤1」这类前缀。',
+  '4. 不要输出 JSON 之外的内容。',
+].join('\n');
+
+function stripDataUrl(dataUrl) {
+  const text = String(dataUrl || '');
+  const m = text.match(/^data:([^;]+);base64,(.+)$/);
+  if (m) return m[2];
+  return text.replace(/\s+/g, '');
+}
+
+async function aiScan(request, env) {
+  if (!env.ARK_API_KEY) return json({ error: '模型未配置', code: 'no_key' }, 503);
+
+  const body = (await request.json().catch(() => null)) || {};
+  const image = stripDataUrl(body.image);
+  if (!image || image.length < 200) return json({ error: '图片内容为空' }, 400);
+  if (image.length > 6 * 1024 * 1024) return json({ error: '照片太大，请换一张' }, 413);
+
+  const mime = body.mime && /^image\//.test(body.mime) ? body.mime : 'image/jpeg';
+  const payload = {
+    model: ARK_MODEL,
+    messages: [
+      {
+        role: 'user',
+        content: [
+          { type: 'image_url', image_url: { url: `data:${mime};base64,${image}` } },
+          { type: 'text', text: SCAN_PROMPT },
+        ],
+      },
+    ],
+    temperature: 0.2,
+    max_tokens: 1600,
+  };
+
+  let resp;
+  try {
+    resp = await fetch(ARK_URL, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', authorization: `Bearer ${env.ARK_API_KEY}` },
+      body: JSON.stringify(payload),
+    });
+  } catch (error) {
+    return json({ error: '连不上识别服务', code: 'network' }, 502);
+  }
+
+  if (!resp.ok) {
+    const detail = (await resp.text().catch(() => '')).slice(0, 300);
+    return json({ error: '识别服务返回错误', code: 'upstream', status: resp.status, detail }, 502);
+  }
+
+  const data = await resp.json().catch(() => null);
+  const content = data && data.choices && data.choices[0] && data.choices[0].message && data.choices[0].message.content;
+  if (!content) return json({ error: '识别服务没有返回内容', code: 'empty' }, 502);
+
+  const text = typeof content === 'string' ? content : (Array.isArray(content) ? content.map((c) => c.text || '').join('') : '');
+  const match = text.match(/\{[\s\S]*\}/);
+  if (!match) return json({ error: '识别结果格式不对', code: 'parse' }, 502);
+
+  let recipe;
+  try {
+    recipe = JSON.parse(match[0]);
+  } catch (error) {
+    return json({ error: '识别结果格式不对', code: 'parse' }, 502);
+  }
+
+  return json({
+    ok: true,
+    model: ARK_MODEL,
+    recipe: {
+      name: String(recipe.name || '').trim().slice(0, 60),
+      desc: String(recipe.desc || '').trim().slice(0, 200),
+      serving: String(recipe.serving || '').trim().slice(0, 40),
+      time: String(recipe.time || '').trim().slice(0, 40),
+      tags: Array.isArray(recipe.tags) ? recipe.tags.slice(0, 6).map((t) => String(t).trim()).filter(Boolean) : [],
+      ingredients: Array.isArray(recipe.ingredients)
+        ? recipe.ingredients.slice(0, 40).map((item) => ({
+            name: String((item && item.name) || '').trim().slice(0, 40),
+            amount: String((item && item.amount) || '').trim().slice(0, 40),
+          })).filter((item) => item.name)
+        : [],
+      steps: Array.isArray(recipe.steps)
+        ? recipe.steps.slice(0, 30).map((s) => String(s || '').trim()).filter(Boolean)
+        : [],
+    },
+  });
+}
+
+async function aiStatus(env) {
+  return json({ enabled: Boolean(env.ARK_API_KEY), model: env.ARK_API_KEY ? ARK_MODEL : null });
+}
+
 async function writeSetting(env, key, value) {
   await env.DB.prepare('INSERT INTO settings (key, value) VALUES (?1, ?2) ON CONFLICT(key) DO UPDATE SET value = ?2')
     .bind(key, value)
@@ -722,6 +825,14 @@ export default {
           .bind(user.id, id, Date.now())
           .run();
         return json({ ok: true });
+      }
+      if (path === '/api/ai/status' && request.method === 'GET') {
+        if (!user) return unauthorized();
+        return aiStatus(env);
+      }
+      if (path === '/api/ai/scan' && request.method === 'POST') {
+        if (!user) return unauthorized();
+        return aiScan(request, env);
       }
       if (path === '/api/auth/profile' && request.method === 'POST') {
         if (!user) return unauthorized();
