@@ -2411,3 +2411,16 @@ html[data-ui^="wechat"] .ptr.done .ptr-spin {
   to { transform: rotate(360deg); }
 }
 html[data-ui^="wx"] .ptr-spin { border-color: rgba(60, 60, 67, 0.25); border-top-color: #000; }
+
+/* 详情页找不到菜谱时的兜底：别让整页空着 */
+html[data-ui^="wechat"] .empty-fallback {
+  min-height: 60vh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  padding: 40px 24px;
+  color: var(--wx-muted);
+}
+html[data-ui^="wechat"] .empty-fallback p { font-size: 15px; }

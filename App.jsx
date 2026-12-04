@@ -157,7 +157,10 @@ export default function App() {
         setRecipes(null);
       }
     }
-  }, [auth.ready, auth.user, notify]);
+  // 只认 id，不认整个 user 对象：refreshAuth() 每次都会换一个新对象，
+  // 那会让这个函数重新生成、下面的 effect 跟着重跑，把列表清成 null，
+  // 刚存完跳到详情页就白屏了。
+  }, [auth.ready, auth.user ? auth.user.id : '', notify]);
 
   // 下拉刷新：静默重拉，失败就留着旧数据，只提示一句。
   const refreshLibrary = useCallback(async () => {
@@ -316,7 +319,8 @@ export default function App() {
     setSearchOpen(true);
   };
 
-  const current = view.name === 'detail' ? recipes.find((recipe) => recipe.id === view.id) : null;
+  // 列表还没到（null）时不能直接 find，否则一存完就白屏。
+  const current = view.name === 'detail' && recipes ? recipes.find((recipe) => recipe.id === view.id) || null : null;
 
   // 我的菜谱只看自己加的，广场看别人加的。
   const myId = auth.user ? auth.user.id : '';
@@ -607,6 +611,18 @@ export default function App() {
             onStartTimer={requestTimer}
             onShare={() => setShareFor(current)}
           />
+        ) : null}
+
+        {/* 详情页的菜没找到（被删了，或列表还在路上）：给个说明和出口，
+            总比整页空白强。 */}
+        {view.name === 'detail' && !current ? (
+          <div className="empty-fallback">
+            <Icon name="info" size={28} />
+            <p>{recipes ? '这道菜可能已经被删掉了' : '正在打开…'}</p>
+            {recipes ? (
+              <button className="btn ghost" onClick={() => go({ name: 'library' }, 'pop')}>回到菜谱库</button>
+            ) : null}
+          </div>
         ) : null}
 
         {view.name === 'editor' ? (
