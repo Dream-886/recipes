@@ -1801,6 +1801,12 @@ html[data-ui^="wechat"] .auth-form .field {
   border-radius: var(--wx-r-card);
 }
 html[data-ui^="wechat"] .auth-form .field input {
+  /* 基础样式里是 flex:1 1 0 + width:0 给横排用的；这里是竖排，得还原成实心宽度，
+     否则输入框会被压成 0×0，点不进去也打不了字。 */
+  flex: none;
+  width: 100%;
+  min-width: 0;
+  min-height: 22px;
   border: 0;
   background: none;
   outline: none;
