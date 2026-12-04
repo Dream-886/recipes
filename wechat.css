@@ -2433,3 +2433,139 @@ html[data-ui^="wechat"] {
   text-size-adjust: 100%;
   touch-action: manipulation;
 }
+
+/* ── 颜色风格（lib/theme.js） ─────────────────────────────── */
+/* 和布局风格分开：这里只覆盖 --wx-* 那组颜色变量，排版一律不动。
+   默认的「黑白」不挂 data-theme，所以还是原来那套。
+   深色模式（系统深色 / 界面风格选深色）下各套各有自己的深色版本。 */
+
+/* 海蓝 */
+html[data-theme="blue"] {
+  --wx-bg: #eef4fb;
+  --wx-nav: rgba(240, 246, 253, 0.84);
+  --wx-surface: #ffffff;
+  --wx-ink: #10233b;
+  --wx-muted: #5a708c;
+  --wx-faint: #9aabc0;
+  --wx-line: rgba(31, 111, 235, 0.18);
+  --wx-blue: #1f6feb;
+  --wx-blue-ink: #1f6feb;
+  --wx-soft: rgba(31, 111, 235, 0.1);
+  --wx-tag: rgba(31, 111, 235, 0.1);
+  --wx-chev: #b6c5d8;
+  --wx-tab: rgba(246, 250, 254, 0.94);
+  --wx-tab-ink: #7f93aa;
+}
+
+/* 草木 */
+html[data-theme="green"] {
+  --wx-bg: #eef5ee;
+  --wx-nav: rgba(241, 248, 241, 0.84);
+  --wx-surface: #ffffff;
+  --wx-ink: #16281b;
+  --wx-muted: #5e7564;
+  --wx-faint: #9db0a2;
+  --wx-line: rgba(47, 125, 79, 0.16);
+  --wx-blue: #2f7d4f;
+  --wx-blue-ink: #2f7d4f;
+  --wx-soft: rgba(47, 125, 79, 0.1);
+  --wx-tag: rgba(47, 125, 79, 0.1);
+  --wx-chev: #bccabd;
+  --wx-tab: rgba(245, 250, 245, 0.94);
+  --wx-tab-ink: #829587;
+}
+
+/* 暖橙 */
+html[data-theme="warm"] {
+  --wx-bg: #fdf3ea;
+  --wx-nav: rgba(253, 246, 239, 0.86);
+  --wx-surface: #ffffff;
+  --wx-ink: #2d1d10;
+  --wx-muted: #7d6653;
+  --wx-faint: #bda994;
+  --wx-line: rgba(198, 95, 28, 0.16);
+  --wx-blue: #c65f1c;
+  --wx-blue-ink: #c65f1c;
+  --wx-soft: rgba(198, 95, 28, 0.1);
+  --wx-tag: rgba(198, 95, 28, 0.1);
+  --wx-chev: #d9c4ad;
+  --wx-tab: rgba(253, 247, 241, 0.95);
+  --wx-tab-ink: #9a8571;
+}
+
+/* 暮紫 */
+html[data-theme="purple"] {
+  --wx-bg: #f2eff8;
+  --wx-nav: rgba(246, 244, 251, 0.86);
+  --wx-surface: #ffffff;
+  --wx-ink: #1e1733;
+  --wx-muted: #6d6284;
+  --wx-faint: #ab9fbe;
+  --wx-line: rgba(101, 72, 184, 0.16);
+  --wx-blue: #6548b8;
+  --wx-blue-ink: #6548b8;
+  --wx-soft: rgba(101, 72, 184, 0.1);
+  --wx-tag: rgba(101, 72, 184, 0.1);
+  --wx-chev: #c6bcd8;
+  --wx-tab: rgba(249, 247, 253, 0.95);
+  --wx-tab-ink: #8b809e;
+}
+
+/* 深色模式下各套配色的版本：保持同样的色相，亮度压到夜里看着舒服 */
+html[data-theme="blue"][data-ui="wechat-dark"],
+html[data-theme="green"][data-ui="wechat-dark"],
+html[data-theme="warm"][data-ui="wechat-dark"],
+html[data-theme="purple"][data-ui="wechat-dark"] {
+  --wx-bg: #0d0f13;
+  --wx-nav: rgba(26, 29, 35, 0.8);
+  --wx-surface: #1a1d23;
+  --wx-ink: #f2f4f8;
+  --wx-muted: rgba(232, 236, 244, 0.78);
+  --wx-faint: rgba(232, 236, 244, 0.34);
+  --wx-line: rgba(90, 98, 112, 0.6);
+  --wx-tab: rgba(26, 29, 35, 0.94);
+  --wx-tab-ink: #7d848f;
+  color-scheme: dark !important;
+}
+html[data-theme="blue"][data-ui="wechat-dark"] { --wx-blue: #4d97ff; --wx-blue-ink: #4d97ff; --wx-soft: rgba(77, 151, 255, 0.16); }
+html[data-theme="green"][data-ui="wechat-dark"] { --wx-blue: #4fb478; --wx-blue-ink: #4fb478; --wx-soft: rgba(79, 180, 120, 0.16); }
+html[data-theme="warm"][data-ui="wechat-dark"] { --wx-blue: #e08a4c; --wx-blue-ink: #e08a4c; --wx-soft: rgba(224, 138, 76, 0.16); }
+html[data-theme="purple"][data-ui="wechat-dark"] { --wx-blue: #9a7ff0; --wx-blue-ink: #9a7ff0; --wx-soft: rgba(154, 127, 240, 0.16); }
+
+@media (prefers-color-scheme: dark) {
+  html[data-theme="blue"][data-ui="wechat"],
+  html[data-theme="green"][data-ui="wechat"],
+  html[data-theme="warm"][data-ui="wechat"],
+  html[data-theme="purple"][data-ui="wechat"] {
+    --wx-bg: #0d0f13;
+    --wx-nav: rgba(26, 29, 35, 0.8);
+    --wx-surface: #1a1d23;
+    --wx-ink: #f2f4f8;
+    --wx-muted: rgba(232, 236, 244, 0.78);
+    --wx-faint: rgba(232, 236, 244, 0.34);
+    --wx-line: rgba(90, 98, 112, 0.6);
+    --wx-tab: rgba(26, 29, 35, 0.94);
+    --wx-tab-ink: #7d848f;
+    color-scheme: dark !important;
+  }
+  html[data-theme="blue"][data-ui="wechat"] { --wx-blue: #4d97ff; --wx-blue-ink: #4d97ff; --wx-soft: rgba(77, 151, 255, 0.16); }
+  html[data-theme="green"][data-ui="wechat"] { --wx-blue: #4fb478; --wx-blue-ink: #4fb478; --wx-soft: rgba(79, 180, 120, 0.16); }
+  html[data-theme="warm"][data-ui="wechat"] { --wx-blue: #e08a4c; --wx-blue-ink: #e08a4c; --wx-soft: rgba(224, 138, 76, 0.16); }
+  html[data-theme="purple"][data-ui="wechat"] { --wx-blue: #9a7ff0; --wx-blue-ink: #9a7ff0; --wx-soft: rgba(154, 127, 240, 0.16); }
+}
+
+/* 颜色风格：色卡用两个方块拼半，左底色右主色，一眼看出是什么组合 */
+html[data-ui^="wechat"] .wx-theme-swatch {
+  flex: none;
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  overflow: hidden;
+  display: flex;
+  border: 1px solid rgba(60, 60, 67, 0.16);
+}
+html[data-ui^="wechat"] .wx-theme-swatch i {
+  flex: 1 1 50%;
+  display: block;
+}
+html[data-ui="wechat-dark"] .wx-theme-swatch { border-color: rgba(255, 255, 255, 0.16); }
