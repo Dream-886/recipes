@@ -218,12 +218,14 @@ export default function App() {
 
   // 当前页面属于哪个标签：详情算「菜谱」，从详情进来编辑也算「菜谱」。
   const activeTab = (() => {
+    // 从广场点进来的详情/常看模式要先判，否则会被下面那条「detail 算菜谱」吃掉，
+    // 底部就跳回菜谱了。
+    if ((view.name === 'detail' || view.name === 'cookmode') && view.from === 'square') return 'square';
     if (view.name === 'library' || view.name === 'detail') return 'library';
     if (view.name === 'scan') return 'scan';
     if (view.name === 'shopping') return 'list';
     if (view.name === 'profile' || view.name === 'settings') return 'me';
     if (view.name === 'square') return 'square';
-    if ((view.name === 'detail' || view.name === 'cookmode') && view.from === 'square') return 'square';
     if (view.name === 'editor') {
       const from = (view.from && view.from.name) || 'library';
       if (from === 'detail') return 'library';
