@@ -143,7 +143,6 @@ export default function Profile({ user, stats, recipes, onOpen, onEditProfile, o
         </div>
       </section>
 
-      <p className="prof-footer">账号和菜谱都存在云端，换手机也不丢</p>
     </div>
   );
 }
