@@ -98,11 +98,12 @@ html[data-ui^="wechat"] body {
 
 html[data-ui^="wechat"] .app { background: var(--wx-bg); }
 html[data-ui^="wechat"] .app::before { display: none; }
-html[data-ui^="wechat"] .library,
 html[data-ui^="wechat"] .detail,
 html[data-ui^="wechat"] .editor,
 html[data-ui^="wechat"] .scan,
 html[data-ui^="wechat"] .settings { background: var(--wx-bg); color: var(--wx-ink); }
+/* 菜谱页是纯白底，和主页的灰底分开 */
+html[data-ui^="wechat"] .library { background: #fff; color: var(--wx-ink); }
 html[data-ui^="wechat"] .photo-fill b { font-family: var(--sans); }
 
 /* ── 按钮 / 通用 ───────────────────────────────────── */
