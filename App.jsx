@@ -268,8 +268,8 @@ export default function App() {
   // 我的菜谱只看自己加的，广场看别人加的。
   const myId = auth.user ? auth.user.id : '';
   const myRecipes = (recipes || []).filter((recipe) => recipe.authorId === myId);
-  // 广场是「所有人加的菜」，自己的也在里面，方便看别人怎么评说；自己的那条不会出现「添加到我的菜谱库」。
-  const squareRecipes = recipes || [];
+  // 广场只放别人加的菜：自己加的在「我的菜谱」里，不用再重复一遍。
+  const squareRecipes = (recipes || []).filter((recipe) => recipe.authorId !== myId);
   // 广场里哪些已经收进自己库了（按来源 id 认，不看标题）
   const addedFrom = new Set(myRecipes.filter((recipe) => recipe.fromId).map((recipe) => recipe.fromId));
 
