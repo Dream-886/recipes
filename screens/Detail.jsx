@@ -9,7 +9,7 @@ import { cookStats, recordCook, useLibrary } from '../lib/library.js';
 import { parseDurations } from '../lib/duration.js';
 import { forgetServings, lastServings, parseServings, rememberServings, scaleRecipe } from '../lib/scaling.js';
 
-export default function Detail({ recipe, onBack, onEdit, onDelete, onCopy, onAddToList, onStartTimer, onCooked, onCookMode, onShare }) {
+export default function Detail({ recipe, onBack, onEdit, onDelete, onCopy, onAddToList, onStartTimer, onCooked, onCookMode, onShare, square, onAddToMine, added }) {
   const images = recipe.imageIds || [];
   const [page, setPage] = useState(0);
   const [viewing, setViewing] = useState(false);
@@ -64,7 +64,18 @@ export default function Detail({ recipe, onBack, onEdit, onDelete, onCopy, onAdd
         </button>
         <strong>{recipe.title || '菜谱'}</strong>
         <div className="bar-actions">
-          <FavoriteButton id={recipe.id} />
+          {square ? (
+            <button
+              className={`round plain${added ? ' solid' : ''}`}
+              onClick={onAddToMine}
+              aria-label="添加到我的菜谱库"
+              title="添加到我的菜谱库"
+            >
+              <Icon name={added ? 'check' : 'download'} size={19} width={2} />
+            </button>
+          ) : (
+            <FavoriteButton id={recipe.id} />
+          )}
           <button
             className="round plain"
             onClick={() => setMore(true)}
@@ -275,19 +286,25 @@ export default function Detail({ recipe, onBack, onEdit, onDelete, onCopy, onAdd
           <Icon name="flame" size={16} />
           做过了，记一笔
         </button>
-        <p>最后编辑于 {relativeTime(recipe.updatedAt)}</p>
-        <button
-          className={`btn danger${sure ? ' sure' : ''}`}
-          onClick={() => {
-            if (sure) onDelete();
-            else {
-              setSure(true);
-              setTimeout(() => setSure(false), 3200);
-            }
-          }}
-        >
-          {sure ? '再点一次，删除这条菜谱' : '删除这条菜谱'}
-        </button>
+        {square ? (
+          <p className="cook-line">来自 @{recipe.authorName || '未署名'} 的菜谱</p>
+        ) : (
+          <p>最后编辑于 {relativeTime(recipe.updatedAt)}</p>
+        )}
+        {square ? null : (
+          <button
+            className={`btn danger${sure ? ' sure' : ''}`}
+            onClick={() => {
+              if (sure) onDelete();
+              else {
+                setSure(true);
+                setTimeout(() => setSure(false), 3200);
+              }
+            }}
+          >
+            {sure ? '再点一次，删除这条菜谱' : '删除这条菜谱'}
+          </button>
+        )}
       </footer>
 
       {more ? (
@@ -307,10 +324,12 @@ export default function Detail({ recipe, onBack, onEdit, onDelete, onCopy, onAdd
                 <Icon name="copy" size={19} />
                 复制文字
               </button>
-              <button className="more-item" onClick={() => { setMore(false); onEdit(); }}>
-                <Icon name="edit" size={19} />
-                编辑
-              </button>
+              {square ? null : (
+                <button className="more-item" onClick={() => { setMore(false); onEdit(); }}>
+                  <Icon name="edit" size={19} />
+                  编辑
+                </button>
+              )}
             </div>
             <button className="more-item cancel" onClick={() => setMore(false)}>取消</button>
           </div>

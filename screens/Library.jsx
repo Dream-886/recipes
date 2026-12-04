@@ -159,7 +159,7 @@ export default function Library({ recipes, query, onQuery, tag, onTag, onOpen, o
             <span className="lib-title-small">菜谱库</span>
           ) : (
             <>
-              <h1>菜谱库</h1>
+              <h1>我的菜谱</h1>
               <p className="lib-sub">
                 {recipes.length ? `已收好 ${recipes.length} 道配方` : '把配方一张张收进来'}
               </p>
@@ -167,6 +167,9 @@ export default function Library({ recipes, query, onQuery, tag, onTag, onOpen, o
           )}
         </div>
         <div className="lib-head-actions">
+          <button className="round plain" onClick={onScan} aria-label="识别配方">
+            <Icon name="camera" size={20} />
+          </button>
           <button className="round plain" onClick={onCreate} aria-label="新建菜谱">
             <Icon name="plus" size={20} width={2.1} />
           </button>
@@ -252,7 +255,7 @@ export default function Library({ recipes, query, onQuery, tag, onTag, onOpen, o
           <span className="empty-mark">
             <Icon name="bowl" size={44} width={1.6} />
           </span>
-          <h2>还没有菜谱</h2>
+          <h2>你还没有加过菜谱</h2>
           <p>拍一张配方照片，我会把菜名、食材和步骤整理好存进来；也可以手动写一条。</p>
           <div className="empty-actions">
             <button className="btn primary" onClick={onScan}>

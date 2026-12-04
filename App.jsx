@@ -21,6 +21,7 @@ import Library from './screens/Library.jsx';
 import Scan from './screens/Scan.jsx';
 import Settings from './screens/Settings.jsx';
 import Profile from './screens/Profile.jsx';
+import Square from './screens/Square.jsx';
 import Login from './screens/Login.jsx';
 import Shopping from './screens/Shopping.jsx';
 import CookMode from './screens/CookMode.jsx';
@@ -150,12 +151,15 @@ export default function App() {
     setView(next);
   };
 
-  const openDetail = (id) => {
+  const openDetail = (id, from) => {
     scrolls.current.detail = 0;
-    go({ name: 'detail', id }, 'push');
+    go({ name: 'detail', id, from: from || 'library' }, 'push');
   };
 
-  const back = () => go({ name: 'library' }, 'pop');
+  const back = () => {
+    if (view.name === 'detail' && view.from === 'square') return go({ name: 'square' }, 'pop');
+    return go({ name: 'library' }, 'pop');
+  };
 
   // 边缘右滑返回：起点在左侧 44px 内、位移以横向为主才认，不抢纵向滚动。
   const canSwipeBack = () => ['detail', 'settings', 'scan', 'editor', 'cookmode'].includes(view.name);
@@ -204,7 +208,7 @@ export default function App() {
     if (!current) return;
     // 必须在这个点击手势里申请常亮；页面不可见时申请会被拒。
     requestWakeLock().catch(() => {});
-    go({ name: 'cookmode', id: current.id }, 'push');
+    go({ name: 'cookmode', id: current.id, from: view.from || 'library' }, 'push');
   };
 
   const openEditor = (initial, from) => {
@@ -218,6 +222,8 @@ export default function App() {
     if (view.name === 'scan') return 'scan';
     if (view.name === 'shopping') return 'list';
     if (view.name === 'profile' || view.name === 'settings') return 'me';
+    if (view.name === 'square') return 'square';
+    if ((view.name === 'detail' || view.name === 'cookmode') && view.from === 'square') return 'square';
     if (view.name === 'editor') {
       const from = (view.from && view.from.name) || 'library';
       if (from === 'detail') return 'library';
@@ -230,6 +236,7 @@ export default function App() {
   const tabRoot = {
     library: { name: 'library' },
     scan: { name: 'scan', from: { name: 'library' } },
+    square: { name: 'square' },
     list: { name: 'shopping' },
     me: { name: 'profile' },
   };
@@ -237,6 +244,7 @@ export default function App() {
   const atTabRoot = (tab) => {
     if (tab === 'library') return view.name === 'library';
     if (tab === 'scan') return view.name === 'scan';
+    if (tab === 'square') return view.name === 'square';
     if (tab === 'list') return view.name === 'shopping';
     if (tab === 'me') return view.name === 'profile';
     return view.name === 'editor' && activeTab === 'new';
@@ -256,6 +264,41 @@ export default function App() {
   };
 
   const current = view.name === 'detail' || view.name === 'cookmode' ? recipes.find((recipe) => recipe.id === view.id) : null;
+
+  // 我的菜谱只看自己加的，广场看别人加的。
+  const myId = auth.user ? auth.user.id : '';
+  const myRecipes = (recipes || []).filter((recipe) => recipe.authorId === myId);
+  const others = (recipes || []).filter((recipe) => recipe.authorId !== myId);
+  // 广场里哪些已经收进自己库了（按来源 id 认，不看标题）
+  const addedFrom = new Set(myRecipes.filter((recipe) => recipe.fromId).map((recipe) => recipe.fromId));
+
+  // 广场里「添加到我的菜谱库」= 复制一份到自己名下，可以随便改；原作还留在原作者那儿。
+  const addToMine = async (recipe) => {
+    if (!auth.user || !recipe) return;
+    const copy = {
+      ...recipe,
+      id: uid(),
+      createdAt: Date.now(),
+      updatedAt: Date.now(),
+      authorId: auth.user.id,
+      authorName: auth.user.nick,
+      fromId: recipe.id,
+      fromName: recipe.authorName || '',
+      copyOf: recipe.id,
+    };
+    try {
+      await pushRecipe(copy);
+    } catch (error) {
+      notify((error && error.message) || '没加成功，再试一次');
+      return;
+    }
+    const stored = { ...copy };
+    delete stored.copyOf;
+    haptic('light');
+    refreshAuth();
+    setRecipes((list) => [stored, ...(list || []).filter((item) => item.id !== stored.id)]);
+    notify('已加到我的菜谱库');
+  };
 
   const save = async (draft) => {
     const imageIds = [];
@@ -451,7 +494,7 @@ export default function App() {
         >
         {view.name === 'library' ? (
           <Library
-            recipes={recipes}
+            recipes={myRecipes}
             query={query}
             onQuery={setQuery}
             tag={tag}
@@ -465,10 +508,17 @@ export default function App() {
           />
         ) : null}
 
+        {view.name === 'square' ? (
+          <Square recipes={others} onOpen={(id) => openDetail(id, 'square')} />
+        ) : null}
+
         {view.name === 'detail' && current ? (
           <Detail
             key={current.id}
             recipe={current}
+            square={view.from === 'square'}
+            added={addedFrom.has(current.id)}
+            onAddToMine={() => addToMine(current)}
             onBack={back}
             onEdit={() => openEditor({ ...current, photos: (current.imageIds || []).map((id) => ({ id, key: id })) }, { name: 'detail', id: current.id })}
             onDelete={() => remove(current)}
@@ -484,7 +534,7 @@ export default function App() {
         {view.name === 'cookmode' && current ? (
           <CookMode
             recipe={current}
-            onClose={() => go({ name: 'detail', id: current.id }, 'pop')}
+            onClose={() => go({ name: 'detail', id: current.id, from: view.from || 'library' }, 'pop')}
             onStartTimer={requestTimer}
           />
         ) : null}

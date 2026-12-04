@@ -247,6 +247,8 @@ const toRecipe = (row) => ({
   updatedAt: row.updated_at,
   authorId: row.author_id || '',
   authorName: row.author_name || '',
+  fromId: row.from_id || '',
+  fromName: row.from_name || '',
 });
 
 async function listRecipes(request, env) {
@@ -275,13 +277,18 @@ async function saveRecipe(request, env, user, pathId) {
   const createdAt = Number(body.createdAt) || now;
   const imageIds = Array.isArray(body.imageIds) ? body.imageIds.slice(0, 12) : [];
   const steps = Array.isArray(body.steps) ? body.steps : [];
+  // 从菜谱广场「添加到我的菜谱库」是复制，不是原创，所以不给积分。
+  const isCopy = Boolean(body.copyOf);
+  const fromId = isCopy ? str(body.copyOf, 80) : str(body.fromId, 80);
+  const fromName = isCopy ? str(body.fromName, 40) : str(body.fromName, 40);
 
   await env.DB.prepare(
-    `INSERT INTO recipes (id, title, ingredients, steps, tags, notes, servings, time, image_ids, created_at, updated_at, contributor, deleted, author_id, author_name)
-     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, 0, ?13, ?14)
+    `INSERT INTO recipes (id, title, ingredients, steps, tags, notes, servings, time, image_ids, created_at, updated_at, contributor, deleted, author_id, author_name, from_id, from_name)
+     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, 0, ?13, ?14, ?15, ?16)
      ON CONFLICT(id) DO UPDATE SET
        title = ?2, ingredients = ?3, steps = ?4, tags = ?5, notes = ?6, servings = ?7,
-       time = ?8, image_ids = ?9, updated_at = ?11, deleted = 0, author_id = ?13, author_name = ?14`,
+       time = ?8, image_ids = ?9, updated_at = ?11, deleted = 0, author_id = ?13, author_name = ?14,
+       from_id = ?15, from_name = ?16`,
   )
     .bind(
       id,
@@ -298,10 +305,12 @@ async function saveRecipe(request, env, user, pathId) {
       user.nick,
       user.id,
       user.nick,
+      fromId,
+      fromName,
     )
     .run();
 
-  if (!existing) {
+  if (!existing && !isCopy) {
     let gain = POINTS.recipe;
     if (imageIds.length && steps.length >= 3) gain += POINTS.rich;
     await award(env, user.id, gain, 'recipe', id);
