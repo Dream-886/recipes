@@ -11,7 +11,7 @@ import { cookStats, useLibrary } from '../lib/library.js';
 import { parseDurations } from '../lib/duration.js';
 import { forgetServings, lastServings, parseServings, rememberServings, scaleRecipe } from '../lib/scaling.js';
 
-export default function Detail({ recipe, onBack, onEdit, onDelete, onCopy, onAddToList, onStartTimer, onCooked, onCookMode, onShare, square, onAddToMine, added, onNotify }) {
+export default function Detail({ recipe, onBack, onEdit, onDelete, onCopy, onStartTimer, onShare, square, onAddToMine, added, onNotify }) {
   const images = recipe.imageIds || [];
   const [page, setPage] = useState(0);
   const [viewing, setViewing] = useState(false);
@@ -59,7 +59,7 @@ export default function Detail({ recipe, onBack, onEdit, onDelete, onCopy, onAdd
   };
 
   return (
-    <div className={`detail screen-enter${steps.length ? ' has-action' : ''}`}>
+    <div className="detail screen-enter">
       <header className="bar">
         <button className="round plain" onClick={onBack} aria-label="返回">
           <Icon name="back" size={20} />
@@ -183,14 +183,6 @@ export default function Detail({ recipe, onBack, onEdit, onDelete, onCopy, onAdd
         <section className="block">
           <h2>
             食材<span>{ingredients.length}</span>
-            <button
-              className="block-add"
-              onClick={() => onAddToList(recipe)}
-              aria-label="把这道菜的食材加入购物清单"
-            >
-              <Icon name="plus" size={15} width={2.2} />
-              加进清单
-            </button>
           </h2>
           <ul className="ingredients">
             {ingredients.map((item, index) => {

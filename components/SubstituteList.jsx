@@ -1,6 +1,6 @@
 import { findSubstitutes, NO_MATCH_TEXT } from '../lib/substitute.js';
 
-// 替换建议列表：详情页食材行和购物清单条目共用。
+// 替换建议列表：详情页食材行用。
 // 查不到就只显示「没查到替代」这一句——不给猜测、不给空列表（S2）。
 // kind 三档：direct 直接换 / adjust 要调整 / omit 可以不放。
 export default function SubstituteList({ name }) {

@@ -14,7 +14,6 @@ import { cloudReady, fetchRecipes, pushLocalToCloud, pushRecipe, removeRecipe, u
 import { SEED_RECIPES } from './lib/seed.js';
 import { useUiStyle } from './lib/ui.js';
 import { toggleFavorite, forgetRecipe, useLibrary } from './lib/library.js';
-import { addRecipeToList } from './lib/shopping.js';
 import { forgetServings } from './lib/scaling.js';
 import { getTimer, startTimer } from './lib/timer.js';
 import Detail from './screens/Detail.jsx';
@@ -28,9 +27,6 @@ import ProfileEdit from './screens/ProfileEdit.jsx';
 import Admin from './screens/Admin.jsx';
 import Points from './screens/Points.jsx';
 import Login from './screens/Login.jsx';
-import Shopping from './screens/Shopping.jsx';
-import CookMode from './screens/CookMode.jsx';
-import { requestWakeLock } from './lib/cookmode.js';
 import { haptic } from './lib/haptic.js';
 import { refresh as refreshAuth, signOut, useAuth } from './lib/auth.js';
 
@@ -180,7 +176,6 @@ export default function App() {
   // 每一页在进入时都记了 from（从哪来），这里照着回去。
   const back = () => {
     if (view.name === 'detail') return go({ name: view.from === 'square' ? 'square' : 'library' }, 'pop');
-    if (view.name === 'cookmode') return go({ name: 'detail', id: view.id, from: view.from || 'library' }, 'pop');
     if (view.name === 'profile-edit') return go({ name: 'profile' }, 'pop');
     if (view.name === 'admin') return go({ name: 'profile' }, 'pop');
     if (view.name === 'points') return go({ name: 'profile' }, 'pop');
@@ -190,7 +185,7 @@ export default function App() {
   };
 
   // 边缘右滑返回：起点在左侧 44px 内、位移以横向为主才认，不抢纵向滚动。
-  const canSwipeBack = () => ['detail', 'settings', 'scan', 'editor', 'cookmode', 'profile-edit', 'admin', 'points'].includes(view.name);
+  const canSwipeBack = () => ['detail', 'settings', 'scan', 'editor', 'profile-edit', 'admin', 'points'].includes(view.name);
 
   const swipeBack = () => {
     if (!mayLeave()) return;
@@ -231,13 +226,6 @@ export default function App() {
     if (dx > 88) swipeBack();
   };
 
-  const openCookMode = () => {
-    if (!current) return;
-    // 必须在这个点击手势里申请常亮；页面不可见时申请会被拒。
-    requestWakeLock().catch(() => {});
-    go({ name: 'cookmode', id: current.id, from: view.from || 'library' }, 'push');
-  };
-
   const openEditor = (initial, from) => {
     scrolls.current.editor = 0;
     go({ name: 'editor', initial, from: from || { name: 'library' } }, 'push');
@@ -247,10 +235,9 @@ export default function App() {
   const activeTab = (() => {
     // 从广场点进来的详情/常看模式要先判，否则会被下面那条「detail 算菜谱」吃掉，
     // 底部就跳回菜谱了。
-    if ((view.name === 'detail' || view.name === 'cookmode') && view.from === 'square') return 'square';
+    if (view.name === 'detail' && view.from === 'square') return 'square';
     if (view.name === 'library' || view.name === 'detail') return 'library';
     if (view.name === 'scan') return 'scan';
-    if (view.name === 'shopping') return 'list';
     if (view.name === 'profile' || view.name === 'settings' || view.name === 'profile-edit' || view.name === 'admin' || view.name === 'points') return 'me';
     if (view.name === 'square') return 'square';
     if (view.name === 'editor') {
@@ -266,7 +253,6 @@ export default function App() {
     library: { name: 'library' },
     scan: { name: 'scan', from: { name: 'library' } },
     square: { name: 'square' },
-    list: { name: 'shopping' },
     me: { name: 'profile' },
   };
 
@@ -274,7 +260,6 @@ export default function App() {
     if (tab === 'library') return view.name === 'library';
     if (tab === 'scan') return view.name === 'scan';
     if (tab === 'square') return view.name === 'square';
-    if (tab === 'list') return view.name === 'shopping';
     if (tab === 'me') return view.name === 'profile';
     return view.name === 'editor' && activeTab === 'new';
   };
@@ -292,7 +277,7 @@ export default function App() {
     else go(tabRoot[tab], 'tab');
   };
 
-  const current = view.name === 'detail' || view.name === 'cookmode' ? recipes.find((recipe) => recipe.id === view.id) : null;
+  const current = view.name === 'detail' ? recipes.find((recipe) => recipe.id === view.id) : null;
 
   // 我的菜谱只看自己加的，广场看别人加的。
   const myId = auth.user ? auth.user.id : '';
@@ -427,16 +412,10 @@ export default function App() {
     }
   };
 
-  // 长按列表卡片弹出的操作表：收藏 / 加清单 / 复制 / 删除。
+  // 长按列表卡片弹出的操作表：收藏 / 复制 / 删除。
   const openSheet = (recipe) => {
     setSheetSure(false);
     setSheet(recipe);
-  };
-
-  const addToList = (recipe) => {
-    haptic('light');
-    const { added, merged } = addRecipeToList(recipe);
-    notify(merged ? `已加入清单，同名食材合并了 ${merged} 项` : `已把 ${added} 样食材加入清单`);
   };
 
   // 步骤上的计时按钮：有计时在跑就先问一句要不要替换（B9），没有就直接开始。
@@ -570,19 +549,8 @@ export default function App() {
             onEdit={() => openEditor({ ...current, photos: (current.imageIds || []).map((id) => ({ id, key: id })) }, { name: 'detail', id: current.id })}
             onDelete={() => remove(current)}
             onCopy={() => copy(current)}
-            onAddToList={addToList}
             onStartTimer={requestTimer}
-            onCooked={() => notify('记下了，做的什么好吃的？')}
             onShare={() => setShareFor(current)}
-            onCookMode={openCookMode}
-          />
-        ) : null}
-
-        {view.name === 'cookmode' && current ? (
-          <CookMode
-            recipe={current}
-            onClose={() => go({ name: 'detail', id: current.id, from: view.from || 'library' }, 'pop')}
-            onStartTimer={requestTimer}
           />
         ) : null}
 
@@ -603,7 +571,6 @@ export default function App() {
           />
         ) : null}
 
-        {view.name === 'shopping' ? <Shopping recipes={recipes} onNotify={notify} /> : null}
 
         {view.name === 'scan' ? (
           <Scan
@@ -669,16 +636,7 @@ export default function App() {
 
         </div>
 
-        {view.name === 'detail' && current && (current.steps || []).filter(Boolean).length ? (
-          <div className="action-bar">
-            <button type="button" className="btn primary action-btn" onClick={openCookMode}>
-              <Icon name="hat" size={19} />
-              开始做
-            </button>
-          </div>
-        ) : null}
-
-        {view.name !== 'cookmode' ? <TabBar active={activeTab} onSelect={goTab} /> : null}
+        <TabBar active={activeTab} onSelect={goTab} />
 
         <TimerIndicator hidden={timerOpen} onOpen={() => setTimerOpen(true)} />
         <TimerSheet
@@ -709,17 +667,6 @@ export default function App() {
               >
                 <Icon name="star" size={17} filled={library.favorites.some((item) => item.id === sheet.id)} />
                 {library.favorites.some((item) => item.id === sheet.id) ? '取消收藏' : '收藏'}
-              </button>
-              <button
-                type="button"
-                className="sheet-action"
-                onClick={() => {
-                  addToList(sheet);
-                  setSheet(null);
-                }}
-              >
-                <Icon name="basket" size={17} />
-                加入购物清单
               </button>
               <button
                 type="button"
