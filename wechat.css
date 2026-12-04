@@ -1990,3 +1990,78 @@ html[data-ui^="wechat"] .prof-footer {
   font-size: var(--fs-11);
   color: var(--wx-faint);
 }
+
+/* ── 我的：头像可点 / 个人资料 ─────────────────────── */
+html[data-ui^="wechat"] button.prof-avatar {
+  padding: 0;
+  border: 0;
+  background: none;
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  overflow: hidden;
+  flex: none;
+}
+html[data-ui^="wechat"] .prof-avatar img { width: 56px; height: 56px; object-fit: cover; border-radius: 50%; }
+html[data-ui^="wechat"] .prof-avatar-letter {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  color: #fff;
+  font-size: var(--fs-24);
+  font-weight: 600;
+}
+html[data-ui^="wechat"] .prof-avatar-edit { padding: 18px 0; display: flex; justify-content: center; }
+html[data-ui^="wechat"] .prof-avatar-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  border: 0;
+  background: none;
+  padding: 0;
+}
+html[data-ui^="wechat"] .prof-avatar-btn img { width: 88px; height: 88px; border-radius: 50%; object-fit: cover; }
+html[data-ui^="wechat"] .prof-avatar-big {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 88px;
+  height: 88px;
+  border-radius: 50%;
+  color: #fff;
+  font-size: var(--fs-34);
+  font-weight: 600;
+}
+html[data-ui^="wechat"] .prof-avatar-hint {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: var(--fs-12);
+  color: var(--wx-blue);
+}
+html[data-ui^="wechat"] .prof-field {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 4px 0;
+}
+html[data-ui^="wechat"] .prof-field input {
+  /* 同登录页：基础样式给横排用的 flex:1 1 0 + width:0 会把竖排输入框压没。 */
+  flex: none;
+  width: 100%;
+  min-width: 0;
+  min-height: 22px;
+  border: 0;
+  background: none;
+  outline: none;
+  padding: 0;
+  font-size: var(--fs-16);
+  font-weight: 500;
+  color: var(--wx-ink);
+}
+html[data-ui^="wechat"] .prof-save { min-height: 30px; padding: 0 14px; font-size: var(--fs-14); }
+html[data-ui^="wechat"] .prof-error { margin: 12px 20px; }

@@ -20,7 +20,7 @@ const timeAgo = (at) => {
 
 // 「我的」：账号信息、积分、等级，加上设置入口。
 // 原来底部第四个 tab 是设置，现在换成这里，设置收在这一页里。
-export default function Profile({ user, stats, recipes, onOpen, onSettings, onShare, onSignOut }) {
+export default function Profile({ user, stats, recipes, onOpen, onEditProfile, onSettings, onShare, onSignOut }) {
   if (!user) return null;
 
   const mine = (recipes || []).filter((item) => item.authorId === user.id);
@@ -31,9 +31,15 @@ export default function Profile({ user, stats, recipes, onOpen, onSettings, onSh
   return (
     <div className="profile">
       <div className="prof-hero">
-        <span className="prof-avatar" style={{ background: user.tone || '#0a6bd6' }}>
-          {(user.nick || user.username || '?').slice(0, 1)}
-        </span>
+        <button type="button" className="prof-avatar" onClick={onEditProfile} aria-label="修改头像和昵称">
+          {user.avatar ? (
+            <img src={user.avatar} alt="" />
+          ) : (
+            <span className="prof-avatar-letter" style={{ background: user.tone || '#0a6bd6' }}>
+              {(user.nick || user.username || '?').slice(0, 1)}
+            </span>
+          )}
+        </button>
         <div className="prof-id">
           <strong>{user.nick || user.username}</strong>
           <span>@{user.username}</span>
@@ -108,6 +114,11 @@ export default function Profile({ user, stats, recipes, onOpen, onSettings, onSh
 
       <section className="prof-sec">
         <div className="set-panel">
+          <button type="button" className="set-row prof-row" onClick={onEditProfile}>
+            <Icon name="user" size={18} />
+            <span className="set-label">个人资料</span>
+            <Icon name="chevron" size={15} />
+          </button>
           <button type="button" className="set-row prof-row" onClick={onSettings}>
             <Icon name="settings" size={18} />
             <span className="set-label">设置</span>

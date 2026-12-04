@@ -22,6 +22,7 @@ import Scan from './screens/Scan.jsx';
 import Settings from './screens/Settings.jsx';
 import Profile from './screens/Profile.jsx';
 import Square from './screens/Square.jsx';
+import ProfileEdit from './screens/ProfileEdit.jsx';
 import Login from './screens/Login.jsx';
 import Shopping from './screens/Shopping.jsx';
 import CookMode from './screens/CookMode.jsx';
@@ -162,7 +163,7 @@ export default function App() {
   };
 
   // 边缘右滑返回：起点在左侧 44px 内、位移以横向为主才认，不抢纵向滚动。
-  const canSwipeBack = () => ['detail', 'settings', 'scan', 'editor', 'cookmode'].includes(view.name);
+  const canSwipeBack = () => ['detail', 'settings', 'scan', 'editor', 'cookmode', 'profile-edit'].includes(view.name);
 
   const swipeBack = () => {
     if (!mayLeave()) return;
@@ -224,7 +225,7 @@ export default function App() {
     if (view.name === 'library' || view.name === 'detail') return 'library';
     if (view.name === 'scan') return 'scan';
     if (view.name === 'shopping') return 'list';
-    if (view.name === 'profile' || view.name === 'settings') return 'me';
+    if (view.name === 'profile' || view.name === 'settings' || view.name === 'profile-edit') return 'me';
     if (view.name === 'square') return 'square';
     if (view.name === 'editor') {
       const from = (view.from && view.from.name) || 'library';
@@ -575,6 +576,18 @@ export default function App() {
           />
         ) : null}
 
+        {view.name === 'profile-edit' ? (
+          <ProfileEdit
+            user={auth.user}
+            onBack={() => go({ name: 'profile' }, 'pop')}
+            onSaved={() => {
+              refreshAuth();
+              go({ name: 'profile' }, 'pop');
+              notify('资料已更新');
+            }}
+          />
+        ) : null}
+
         {view.name === 'settings' ? (
           <Settings
             recipes={recipes}
@@ -589,6 +602,7 @@ export default function App() {
             stats={auth.stats}
             recipes={recipes}
             onOpen={openDetail}
+            onEditProfile={() => go({ name: 'profile-edit' }, 'push')}
             onSettings={() => go({ name: 'settings', from: { name: 'profile' } }, 'push')}
             onShare={shareApp}
             onSignOut={signOut}

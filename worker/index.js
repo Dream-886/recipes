@@ -93,6 +93,7 @@ const publicUser = (row) => ({
   nick: row.nick,
   points: row.points,
   createdAt: row.created_at,
+  avatar: row.avatar || '',
   tone: INK[Math.abs([...String(row.username)].reduce((sum, c) => sum + c.charCodeAt(0), 0)) % INK.length],
   ...levelOf(row.points),
 });
@@ -214,6 +215,24 @@ async function login(request, env) {
 
   const token = await newSession(env, row.id, request);
   return json({ token, user: publicUser({ ...row, points }) });
+}
+
+async function updateProfile(request, env, user) {
+  const body = await request.json().catch(() => null);
+  if (!body) return json({ error: '内容不对' }, 400);
+
+  const nick = str(body.nick, 16).trim() || user.nick;
+  const avatar = str(body.avatar, 300).trim();
+  if (avatar && !/^https?:\/\//.test(avatar) && !avatar.startsWith('/api/photos/')) {
+    return json({ error: '头像地址不对' }, 400);
+  }
+
+  await env.DB.prepare('UPDATE users SET nick = ?2, avatar = ?3 WHERE id = ?1').bind(user.id, nick, avatar).run();
+  // 作者名跟着改，不然菜谱里还是旧名字
+  await env.DB.prepare('UPDATE recipes SET author_name = ?2 WHERE author_id = ?1').bind(user.id, nick).run();
+
+  const row = await env.DB.prepare('SELECT * FROM users WHERE id = ?1').bind(user.id).first();
+  return json({ user: publicUser(row) });
 }
 
 async function stats(env, user) {
@@ -426,6 +445,10 @@ export default {
       if (path === '/api/auth/me') {
         if (!user) return unauthorized();
         return json({ user: publicUser(user), stats: await stats(env, user) });
+      }
+      if (path === '/api/auth/profile' && request.method === 'POST') {
+        if (!user) return unauthorized();
+        return updateProfile(request, env, user);
       }
       if (path === '/api/auth/logout' && request.method === 'POST') {
         if (!user) return unauthorized();
