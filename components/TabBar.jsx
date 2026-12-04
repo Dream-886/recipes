@@ -1,36 +1,40 @@
 import Icon from './Icons.jsx';
 
-// 三个目的地一直在底部：我的菜谱、菜谱广场、我的。
-// 「新建」「识别」都是动作，不占 tab 位——放在我的菜谱页右上角。
-// 设置收进「我的」，不再单独占一格。
-// active 由 App 根据当前页面算出来，所以在哪一页都能直接切走，不用先点左上角返回。
+// 底部只留两个目的地：菜谱、广场。
+// 搜索单独一颗圆钮；「我的」搬到右上角头像，不再占底部一格。
 const TABS = [
   { id: 'library', label: '菜谱', icon: 'bowl' },
-  { id: 'square', label: '广场', icon: 'grid' },
-  { id: 'me', label: '我的', icon: 'user' },
+  { id: 'square', label: '广场', icon: 'gridSolid' },
 ];
 
-export default function TabBar({ active = 'library', onSelect }) {
+export default function TabBar({ active = 'library', onSelect, onSearch }) {
+  const index = Math.max(0, TABS.findIndex((tab) => tab.id === active));
+
   return (
-    <nav className="wx-tabbar" aria-label="主导航">
-      {TABS.map((tab) => (
-        <button
-          key={tab.id}
-          type="button"
-          className={`wx-tab${active === tab.id ? ' on' : ''}`}
-          onClick={() => onSelect && onSelect(tab.id)}
-          aria-current={active === tab.id ? 'page' : undefined}
-        >
-          {tab.primary ? (
-            <span className="wx-tab-plus">
-              <Icon name={tab.icon} size={20} width={2.2} />
-            </span>
-          ) : (
-            <Icon name={tab.icon} size={22} width={1.7} />
-          )}
-          <span>{tab.label}</span>
-        </button>
-      ))}
+    <nav className="wx-dock" aria-label="主导航">
+      <div className="wx-pill wx-glass">
+        <span
+          className="wx-pill-liquid"
+          style={{ transform: `translateX(${index * 88}px)` }}
+          aria-hidden="true"
+        />
+        {TABS.map((tab) => (
+          <button
+            key={tab.id}
+            type="button"
+            className={`wx-tab${active === tab.id ? ' on' : ''}`}
+            onClick={() => onSelect && onSelect(tab.id)}
+            aria-current={active === tab.id ? 'page' : undefined}
+          >
+            <Icon name={tab.icon} size={22} width={1.8} filled />
+            <span>{tab.label}</span>
+          </button>
+        ))}
+      </div>
+
+      <button type="button" className="wx-fab wx-glass" onClick={() => onSearch && onSearch()} aria-label="搜索菜谱">
+        <Icon name="search" size={25} width={2.3} />
+      </button>
     </nav>
   );
 }

@@ -28,7 +28,9 @@ function Row({ recipe, mine, onOpen }) {
 }
 
 // 菜谱广场：别人加的菜。点进去看，再决定要不要收进自己库里。
-export default function Square({ recipes, myId, onOpen }) {
+export default function Square({ recipes, myId, onOpen, user, onProfile }) {
+  const nick = (user && user.nick) || '';
+  const initial = (nick || (user && user.username) || '我').trim().slice(0, 1);
   return (
     <div className="library square-screen">
       <header className="lib-head">
@@ -38,6 +40,11 @@ export default function Square({ recipes, myId, onOpen }) {
             {recipes.length ? `大家一共做了 ${recipes.length} 道菜` : '等有人加了菜，这里就会热闹起来'}
           </p>
         </div>
+        {onProfile ? (
+          <button className="round avatar-btn" onClick={onProfile} aria-label="我的">
+            {user && user.avatar ? <img src={user.avatar} alt="" /> : <b>{initial}</b>}
+          </button>
+        ) : null}
       </header>
 
       {recipes.length ? (

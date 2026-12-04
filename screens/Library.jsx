@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import Icon from '../components/Icons.jsx';
 import Photo from '../components/Photo.jsx';
 import RecentStrip from '../components/RecentStrip.jsx';
@@ -91,7 +91,10 @@ function WxRow({ recipe, hint, tokens, onOpen, onLongPress }) {
   );
 }
 
-export default function Library({ recipes, query, onQuery, tag, onTag, onOpen, onCreate, onScan, onSettings, offline, uiStyle = 'wechat', onLongPress }) {
+export default function Library({ recipes, query, onQuery, tag, onTag, onOpen, onCreate, onScan, onSettings, offline, uiStyle = 'wechat', onLongPress, user, onProfile }) {
+  const searchRef = useRef(null);
+  const nick = (user && user.nick) || '';
+  const initial = (nick || (user && user.username) || '我').trim().slice(0, 1);
   const tokens = useMemo(() => tokensOf(query), [query]);
 
   const tags = useMemo(() => {
@@ -114,6 +117,20 @@ export default function Library({ recipes, query, onQuery, tag, onTag, onOpen, o
   }, [recipes, query, tag]);
 
   const searching = tokens.length > 0;
+
+  // 底部玻璃搜索钮点一下，回到这里并聚焦搜索框。
+  useEffect(() => {
+    const focus = () => {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      const el = searchRef.current;
+      if (el) {
+        el.focus({ preventScroll: true });
+        el.select();
+      }
+    };
+    window.addEventListener('recipe:focus-search', focus);
+    return () => window.removeEventListener('recipe:focus-search', focus);
+  }, []);
 
   // 大标题随滚动收成小标题条：只改一个 class，动效交给 CSS。
   const [collapsed, setCollapsed] = useState(false);
@@ -146,7 +163,11 @@ export default function Library({ recipes, query, onQuery, tag, onTag, onOpen, o
           <button className="round plain" onClick={onCreate} aria-label="新建菜谱">
             <Icon name="plus" size={20} width={2.1} />
           </button>
-          {onSettings ? (
+          {onProfile ? (
+            <button className="round avatar-btn" onClick={onProfile} aria-label="我的">
+              {user && user.avatar ? <img src={user.avatar} alt="" /> : <b>{initial}</b>}
+            </button>
+          ) : onSettings ? (
             <button className="round plain" onClick={onSettings} aria-label="设置">
               <Icon name="settings" size={21} />
             </button>
@@ -157,6 +178,7 @@ export default function Library({ recipes, query, onQuery, tag, onTag, onOpen, o
       <div className={`search${searching ? ' active' : ''}`}>
         <Icon name="search" size={18} width={2} />
         <input
+          ref={searchRef}
           value={query}
           onChange={(event) => onQuery(event.target.value)}
           placeholder="搜菜名、食材、做法"

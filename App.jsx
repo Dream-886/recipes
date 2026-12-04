@@ -277,6 +277,17 @@ export default function App() {
     else go(tabRoot[tab], 'tab');
   };
 
+  // 底部搜索圆钮：回到菜谱并聚焦搜索框（菜谱页监听这个事件）
+  const openSearch = () => {
+    if (view.name !== 'library' && view.name !== 'detail') {
+      if (!mayLeave()) return;
+      go({ name: 'library' }, 'tab');
+    } else if (view.name === 'detail') {
+      back();
+    }
+    setTimeout(() => window.dispatchEvent(new Event('recipe:focus-search')), 80);
+  };
+
   const current = view.name === 'detail' ? recipes.find((recipe) => recipe.id === view.id) : null;
 
   // 我的菜谱只看自己加的，广场看别人加的。
@@ -530,11 +541,19 @@ export default function App() {
             offline={offline}
             uiStyle={uiStyle}
             onLongPress={openSheet}
+            user={auth.user}
+            onProfile={() => goTab('me')}
           />
         ) : null}
 
         {view.name === 'square' ? (
-          <Square recipes={squareRecipes} myId={myId} onOpen={(id) => openDetail(id, 'square')} />
+          <Square
+            recipes={squareRecipes}
+            myId={myId}
+            onOpen={(id) => openDetail(id, 'square')}
+            user={auth.user}
+            onProfile={() => goTab('me')}
+          />
         ) : null}
 
         {view.name === 'detail' && current ? (
@@ -636,7 +655,7 @@ export default function App() {
 
         </div>
 
-        <TabBar active={activeTab} onSelect={goTab} />
+        <TabBar active={activeTab} onSelect={goTab} onSearch={openSearch} />
 
         <TimerIndicator hidden={timerOpen} onOpen={() => setTimerOpen(true)} />
         <TimerSheet
