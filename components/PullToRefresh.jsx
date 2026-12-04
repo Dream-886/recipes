@@ -102,7 +102,7 @@ export default function PullToRefresh({ onRefresh, children, disabled }) {
           resetTimer.current = setTimeout(() => {
             if (!alive.current) return;
             settle('idle', 0);
-          }, 420);
+          }, 700);
         });
     };
 
@@ -137,7 +137,7 @@ export default function PullToRefresh({ onRefresh, children, disabled }) {
       </div>
       <div
         className="ptr-body"
-        style={pulling ? { transform: `translate3d(0, ${offset}px, 0)`, transition: active.current ? 'none' : 'transform .28s cubic-bezier(.32,.72,0,1)' } : undefined}
+        style={pulling ? { transform: `translate3d(0, ${offset}px, 0)`, transition: active.current ? 'none' : 'transform .52s cubic-bezier(.22,.68,.24,1)' } : undefined}
       >
         {children}
       </div>

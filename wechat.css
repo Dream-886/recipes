@@ -2384,7 +2384,7 @@ html[data-ui^="wechat"] .ptr {
   height: 0;
   color: var(--wx-muted);
   font-size: 13px;
-  transition: height 0.28s cubic-bezier(0.32, 0.72, 0, 1);
+  transition: height 0.52s cubic-bezier(0.22, 0.68, 0.24, 1);
   will-change: height;
 }
 html[data-ui^="wechat"] .ptr.on { transition: none; }
@@ -2401,7 +2401,7 @@ html[data-ui^="wechat"] .ptr-spin {
 }
 html[data-ui^="wechat"] .ptr.ready .ptr-spin { transform: rotate(180deg); }
 html[data-ui^="wechat"] .ptr.loading .ptr-spin {
-  animation: ptr-turn 0.72s linear infinite;
+  animation: ptr-turn 1s linear infinite;
 }
 html[data-ui^="wechat"] .ptr.done .ptr-spin {
   border-top-color: var(--wx-ink);
