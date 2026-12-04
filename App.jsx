@@ -157,8 +157,14 @@ export default function App() {
     go({ name: 'detail', id, from: from || 'library' }, 'push');
   };
 
+  // 返回就是回「上一页」，不是一律回菜谱库。
+  // 每一页在进入时都记了 from（从哪来），这里照着回去。
   const back = () => {
-    if (view.name === 'detail' && view.from === 'square') return go({ name: 'square' }, 'pop');
+    if (view.name === 'detail') return go({ name: view.from === 'square' ? 'square' : 'library' }, 'pop');
+    if (view.name === 'cookmode') return go({ name: 'detail', id: view.id, from: view.from || 'library' }, 'pop');
+    if (view.name === 'profile-edit') return go({ name: 'profile' }, 'pop');
+    if (view.name === 'settings') return go(view.from || { name: 'profile' }, 'pop');
+    if (view.name === 'scan') return go(view.from || { name: 'library' }, 'pop');
     return go({ name: 'library' }, 'pop');
   };
 
@@ -167,7 +173,6 @@ export default function App() {
 
   const swipeBack = () => {
     if (!mayLeave()) return;
-    if (view.name === 'cookmode') { go({ name: 'detail', id: view.id }, 'pop'); return; }
     if (view.name === 'editor') {
       setNavDir('pop');
       setNavSeq((value) => value + 1);
@@ -591,7 +596,7 @@ export default function App() {
         {view.name === 'settings' ? (
           <Settings
             recipes={recipes}
-            onBack={() => go(view.from || { name: 'library' }, 'pop')}
+            onBack={back}
             onImported={reload}
           />
         ) : null}
