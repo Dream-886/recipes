@@ -1,16 +1,9 @@
 import { useEffect, useState } from 'react';
 import Icon from '../components/Icons.jsx';
 import { pushLocalToCloud } from '../lib/cloud.js';
-import { UI_STYLES, setUiStyle, useUiStyle } from '../lib/ui.js';
+import { LAYOUTS, setLayout, useLayout } from '../lib/ui.js';
 import { THEMES, setTheme, useTheme } from '../lib/theme.js';
 import { checkVersion, currentVersion, refreshApp } from '../lib/version.js';
-
-// 三套界面的 id 由 lib/ui.js 定死，这里只把显示的名字换成 iOS 叫法。
-const LOOK_LABELS = {
-  wechat: { label: '跟随系统', hint: '毛玻璃导航、分组卡片，明暗随系统切换' },
-  'wechat-dark': { label: '深色', hint: '纯黑背景，夜间看菜谱不刺眼' },
-  'wechat-grid': { label: '图文', hint: '双列大图封面，像相册' },
-};
 
 function readFileText(file) {
   if (typeof file.text === 'function') return file.text();
@@ -23,7 +16,7 @@ function readFileText(file) {
 }
 
 export default function Settings({ recipes, onBack }) {
-  const uiStyle = useUiStyle();
+  const layout = useLayout();
   const theme = useTheme();
   const [busy, setBusy] = useState(null);
   const [refreshing, setRefreshing] = useState(false);
@@ -87,27 +80,24 @@ export default function Settings({ recipes, onBack }) {
           界面风格
         </h2>
         <div className="set-panel">
-          {UI_STYLES.map((style) => {
-            const look = LOOK_LABELS[style.id] || style;
-            return (
-              <button
-                key={style.id}
-                type="button"
-                className="wx-style-row"
-                onClick={() => setUiStyle(style.id)}
-                aria-pressed={uiStyle === style.id}
-              >
-                <span className={`wx-style-dot wx-dot-${style.id}`} aria-hidden="true" />
-                <span className="wx-style-copy">
-                  <b>{look.label}</b>
-                  <small>{look.hint}</small>
-                </span>
-                <span className="wx-style-check" aria-hidden="true">{uiStyle === style.id ? '✓' : ''}</span>
-              </button>
-            );
-          })}
+          {LAYOUTS.map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              className="wx-style-row"
+              onClick={() => setLayout(item.id)}
+              aria-pressed={layout === item.id}
+            >
+              <span className={`wx-style-dot wx-dot-${item.id}`} aria-hidden="true" />
+              <span className="wx-style-copy">
+                <b>{item.label}</b>
+                <small>{item.hint}</small>
+              </span>
+              <span className="wx-style-check" aria-hidden="true">{layout === item.id ? '✓' : ''}</span>
+            </button>
+          ))}
         </div>
-        <p className="set-note">界面是 iOS 原生风格，随时切换；菜谱和照片不受影响。</p>
+        <p className="set-note">只决定列表怎么排；深浅色跟随手机系统，菜谱和照片不受影响。</p>
       </section>
 
       <section className="set-sec">
