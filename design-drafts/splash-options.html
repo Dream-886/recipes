@@ -1,0 +1,205 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>灼记 · 启动页方案</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: #111214;
+    font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", system-ui, sans-serif;
+    color: #e8e8ea;
+    padding: 40px 24px 80px;
+    -webkit-font-smoothing: antialiased;
+  }
+  .head { max-width: 1240px; margin: 0 auto 36px; }
+  .head h1 { font-size: 26px; font-weight: 700; letter-spacing: -0.02em; margin-bottom: 8px; }
+  .head p { font-size: 14px; line-height: 1.7; color: #8b8b93; max-width: 720px; }
+  .grid {
+    max-width: 1240px; margin: 0 auto;
+    display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 32px;
+  }
+  .item { display: flex; flex-direction: column; gap: 14px; }
+  .frame {
+    position: relative; width: 100%; aspect-ratio: 393 / 852;
+    border-radius: 34px; overflow: hidden;
+    box-shadow: 0 24px 60px -20px rgba(0,0,0,.8), 0 0 0 1px rgba(255,255,255,.07);
+  }
+  .meta { display: flex; flex-direction: column; gap: 6px; }
+  .meta .no { font-size: 12px; letter-spacing: .12em; color: #6e6e76; text-transform: uppercase; }
+  .meta .name { font-size: 17px; font-weight: 650; letter-spacing: -0.01em; }
+  .meta .why { font-size: 13px; line-height: 1.65; color: #8b8b93; }
+
+  /* ── 通用：屏幕内容 ── */
+  .screen {
+    position: absolute; inset: 0;
+    display: flex; flex-direction: column;
+    align-items: center; justify-content: center;
+  }
+
+  /* 01 极简白：大字当主角，其余留白 */
+  .s1 { background: #fff; color: #0a0a0a; }
+  .s1 .glyph {
+    font-size: 96px; font-weight: 700; letter-spacing: -0.06em; line-height: 1;
+  }
+  .s1 .rule { width: 26px; height: 1px; background: #0a0a0a; margin: 26px 0 20px; }
+  .s1 .brand { font-size: 17px; font-weight: 600; letter-spacing: 0.42em; text-indent: 0.42em; }
+  .s1 .sub { margin-top: 42px; font-size: 11px; letter-spacing: .3em; color: #a0a0a6; text-indent: .3em; }
+
+  /* 02 纯黑底金字：质感最贵那一路 */
+  .s2 { background: #0b0b0c; color: #f3efe6; }
+  .s2 .glyph {
+    font-size: 118px; font-weight: 300; letter-spacing: 0.02em; line-height: 1;
+    color: #f3efe6;
+    text-shadow: 0 0 70px rgba(243, 239, 230, .12);
+  }
+  .s2 .brand { margin-top: 30px; font-size: 13px; font-weight: 400; letter-spacing: 0.75em; text-indent: .75em; color: #9d988d; }
+  .s2 .sub { margin-top: 58px; font-size: 10px; letter-spacing: .28em; color: #4a4842; text-indent: .28em; }
+
+  /* 03 印章：中文专属的那点贵气 */
+  .s3 { background: #faf8f4; color: #1c1a17; }
+  .s3 .seal {
+    width: 118px; height: 118px; border: 1.5px solid #1c1a17;
+    display: grid; place-items: center; border-radius: 6px;
+    position: relative;
+  }
+  .s3 .seal::after {
+    content: ''; position: absolute; inset: 6px; border: 1px solid rgba(28,26,23,.22);
+    border-radius: 3px;
+  }
+  .s3 .seal span { font-size: 62px; font-weight: 600; letter-spacing: -0.04em; }
+  .s3 .brand { margin-top: 32px; font-size: 15px; letter-spacing: 0.5em; text-indent: .5em; color: #1c1a17; }
+  .s3 .sub { margin-top: 14px; font-size: 11px; letter-spacing: .2em; color: #97928a; text-indent: .2em; }
+
+  /* 04 竖排：书的版式，最安静 */
+  .s4 { background: #ffffff; color: #0a0a0a; }
+  .s4 .stack { display: flex; flex-direction: row; align-items: flex-start; gap: 16px; }
+  /* 竖排用每一行一个字来做，比拼 writing-mode 稳：本机 WebView 上
+     writing-mode 在 flex 里会算成巨大的方块，图就没法看了。 */
+  .s4 .v { display: flex; flex-direction: column; align-items: center; gap: 10px; }
+  .s4 .v span { display: block; font-size: 44px; font-weight: 600; line-height: 1; }
+  .s4 .line { width: 1px; height: 150px; background: #d8d8dc; align-self: center; }
+  .s4 .sub { display: flex; flex-direction: column; align-items: center; gap: 6px; }
+  .s4 .sub span { display: block; font-size: 11px; line-height: 1; color: #a8a8ae; }
+  .s4 .foot { position: absolute; bottom: 62px; font-size: 10px; letter-spacing: .34em; color: #c4c4ca; text-indent: .34em; }
+
+  /* 05 进度感：现代 App 的克制 */
+  .s5 { background: #0b0b0c; color: #f3efe6; }
+  .s5 .mark {
+    width: 64px; height: 64px; border-radius: 16px; background: #f3efe6; color: #0b0b0c;
+    display: grid; place-items: center; font-size: 34px; font-weight: 700; letter-spacing: -0.04em;
+  }
+  .s5 .brand { margin-top: 22px; font-size: 16px; font-weight: 600; letter-spacing: 0.3em; text-indent: .3em; }
+  .s5 .bar { position: absolute; bottom: 92px; width: 76px; height: 2px; border-radius: 2px; background: rgba(243,239,230,.14); overflow: hidden; }
+  .s5 .bar i { display: block; width: 42%; height: 100%; background: #f3efe6; border-radius: 2px; }
+  .s5 .tip { position: absolute; bottom: 62px; font-size: 10px; letter-spacing: .2em; color: #57544e; }
+
+  /* 06 留白 + 微光：介于 01 和 02 之间 */
+  .s6 { background: #f7f6f3; color: #16150f; }
+  .s6 .glow {
+    position: absolute; width: 300px; height: 300px; border-radius: 50%;
+    background: radial-gradient(circle, rgba(198, 158, 92, .16), transparent 68%);
+  }
+  .s6 .glyph { position: relative; font-size: 88px; font-weight: 500; letter-spacing: 0.04em; }
+  .s6 .brand { position: relative; margin-top: 26px; font-size: 14px; font-weight: 500; letter-spacing: 0.56em; text-indent: .56em; color: #4a463c; }
+  .s6 .sub { position: absolute; bottom: 66px; font-size: 10px; letter-spacing: .3em; color: #a8a49a; text-indent: .3em; }
+</style>
+</head>
+<body>
+
+<div class="head">
+  <h1>灼记 · 启动页 6 个方案</h1>
+  <p>思路一致：启动页只停留一两秒，所以不堆信息，只做「一眼觉得值钱」。六套的差别在气质——
+     01/04 走白底安静路线，02/05 走深色质感路线，03 用中文印章的贵气，06 是两者的中间态。</p>
+</div>
+
+<div class="grid">
+
+  <div class="item">
+    <div class="frame"><div class="screen s1">
+      <div class="glyph">灼</div>
+      <div class="rule"></div>
+      <div class="brand">灼记</div>
+      <div class="sub">ZHUO JI</div>
+    </div></div>
+    <div class="meta">
+      <span class="no">方案 01</span>
+      <span class="name">极简白</span>
+      <span class="why">一个大字撑住整屏，用一道细线压低重心，再用超宽字距写名字。最稳妥，和现在的黑白界面最搭，换成浅色主题也不违和。</span>
+    </div>
+  </div>
+
+  <div class="item">
+    <div class="frame"><div class="screen s2">
+      <div class="glyph">灼</div>
+      <div class="brand">灼记</div>
+      <div class="sub">KEEP THE FIRE</div>
+    </div></div>
+    <div class="meta">
+      <span class="no">方案 02</span>
+      <span class="name">黑底细体</span>
+      <span class="why">纯黑底、细字重、字周围一圈极淡的光晕，像高端餐厅的菜单封面。最贵气的一套，缺点是白天看着比较沉。</span>
+    </div>
+  </div>
+
+  <div class="item">
+    <div class="frame"><div class="screen s3">
+      <div class="seal"><span>灼</span></div>
+      <div class="brand">灼记</div>
+      <div class="sub">手记本味</div>
+    </div></div>
+    <div class="meta">
+      <span class="no">方案 03</span>
+      <span class="name">印章</span>
+      <span class="why">双层描边的方框做成一枚印章，米白底衬托。中文特有的那点贵气，和「记」这个字的气质最合。圆角收得比现在小很多。</span>
+    </div>
+  </div>
+
+  <div class="item">
+    <div class="frame"><div class="screen s4">
+      <div class="stack">
+        <div class="v"><span>灼</span><span>记</span></div>
+        <div class="line"></div>
+        <div class="sub"><span>手</span><span>记</span><span>本</span><span>味</span></div>
+      </div>
+      <div class="foot">ZHUO JI</div>
+    </div></div>
+    <div class="meta">
+      <span class="no">方案 04</span>
+      <span class="name">竖排</span>
+      <span class="why">名字竖着写，像一本书的封面。最安静、最克制的一套，留白最多。缺点是第一眼辨识度不如横排。</span>
+    </div>
+  </div>
+
+  <div class="item">
+    <div class="frame"><div class="screen s5">
+      <div class="mark">灼</div>
+      <div class="brand">灼记</div>
+      <div class="bar"><i></i></div>
+      <div class="tip">正在打开…</div>
+    </div></div>
+    <div class="meta">
+      <span class="no">方案 05</span>
+      <span class="name">深色图标</span>
+      <span class="why">一个小方标加名字，底部一条会走的进度线。最像正经 App 的一套，和主屏幕图标是同一个样子，打开时有连续感。</span>
+    </div>
+  </div>
+
+  <div class="item">
+    <div class="frame"><div class="screen s6">
+      <div class="glow"></div>
+      <div class="glyph">灼</div>
+      <div class="brand">灼记</div>
+      <div class="sub">KEEP THE FIRE</div>
+    </div></div>
+    <div class="meta">
+      <span class="no">方案 06</span>
+      <span class="name">暖白微光</span>
+      <span class="why">浅米白底，字后面一团很淡的暖光，像灶火的余温。把「灼」这个字的意思做了出来，又不喧宾夺主。</span>
+    </div>
+  </div>
+
+</div>
+</body>
+</html>

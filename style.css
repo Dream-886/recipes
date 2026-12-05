@@ -1233,6 +1233,7 @@ mark {
 .toast.inline { bottom: calc(24px + env(safe-area-inset-bottom)); }
 
 .splash {
+  position: relative;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -1242,19 +1243,69 @@ mark {
   color: var(--muted);
   font-size: 13.5px;
 }
-.splash-mark {
-  display: grid;
-  place-items: center;
-  width: 74px;
-  height: 74px;
-  border-radius: 24px;
+
+/* 竖排版式：名字一列、细线一列、小字一列，横着并排。
+   每一列内部都是独立的字，不依赖 writing-mode。 */
+.splash-stack {
+  display: flex;
+  align-items: flex-start;
+  gap: 16px;
+  animation: splash-in 0.7s cubic-bezier(0.22, 0.9, 0.26, 1) both;
+}
+.splash-v,
+.splash-sub-v {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+.splash-v { gap: 10px; }
+.splash-v span {
+  display: block;
   font-family: var(--serif);
-  font-size: 32px;
-  font-weight: 700;
-  color: #fff;
-  background: linear-gradient(150deg, color-mix(in srgb, var(--accent) 62%, #ffc79a), var(--accent));
-  box-shadow: 0 18px 34px -20px color-mix(in srgb, var(--accent) 70%, transparent);
-  animation: breathe 1.8s ease-in-out infinite;
+  font-size: 44px;
+  font-weight: 600;
+  line-height: 1;
+  color: var(--ink);
+  letter-spacing: 0;
+}
+.splash-rule {
+  width: 1px;
+  align-self: stretch;
+  margin: 6px 0;
+  background: color-mix(in srgb, var(--ink) 16%, transparent);
+}
+.splash-sub-v {
+  gap: 7px;
+  align-self: center;
+}
+.splash-sub-v span {
+  display: block;
+  font-size: 11px;
+  line-height: 1;
+  color: color-mix(in srgb, var(--ink) 34%, transparent);
+}
+
+/* 底部那行拉丁字母：离得远，压住画面的重心 */
+.splash-latin {
+  position: absolute;
+  bottom: calc(62px + env(safe-area-inset-bottom));
+  font-size: 10px;
+  letter-spacing: 0.34em;
+  text-indent: 0.34em;
+  color: color-mix(in srgb, var(--ink) 18%, transparent);
+}
+
+.splash-foot {
+  position: absolute;
+  bottom: calc(118px + env(safe-area-inset-bottom));
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+
+@keyframes splash-in {
+  from { opacity: 0; transform: translateY(6px); }
 }
 
 .crash {
