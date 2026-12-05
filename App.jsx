@@ -594,6 +594,7 @@ export default function App() {
             onProfile={() => goTab('me')}
             addedFrom={addedFrom}
             onAdd={addToMine}
+            layout={layout}
           />
           </PullToRefresh>
         ) : null}

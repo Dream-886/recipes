@@ -526,6 +526,63 @@ html[data-layout] .card-meta {
 html[data-layout] .card-hint { font-size: var(--fs-10); color: var(--wx-blue); }
 html[data-layout] mark { background: var(--wx-soft); color: var(--wx-blue); border-radius: 3px; }
 
+/* 卡片里的照片在解码完成前会先给一层占位色块；
+   让它铺满封面，不然会缩成一小条把底色割开。 */
+html[data-layout] .card-cover > .photo-fill { position: absolute; inset: 0; }
+html[data-layout] .card-cover > .photo-fill b { font-family: var(--serif); font-size: var(--fs-34); color: var(--wx-ink); opacity: 0.55; }
+
+/* 广场 · 图文模式：卡片右上角是「收进我的菜谱」，
+   自己做的那道用一枚小标签标出来，不再给加号。 */
+html[data-layout] .card-add {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  color: var(--wx-ink);
+  background: rgba(250, 245, 236, 0.82);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+  box-shadow: inset 0 0 0 1px rgba(34, 29, 24, 0.06);
+  transition: transform 0.16s cubic-bezier(0.22, 0.9, 0.26, 1), opacity 0.16s;
+}
+html[data-layout] .card-add:active { transform: scale(0.9); opacity: 0.85; }
+html[data-layout] .card-add.added {
+  background: rgba(28, 18, 12, 0.34);
+  color: #fff;
+  box-shadow: none;
+}
+html[data-layout] .card-flag {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  font-size: var(--fs-9);
+  letter-spacing: 0.04em;
+  color: #fff;
+  background: rgba(28, 18, 12, 0.38);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+}
+html[data-layout] .card-meta .sq-who {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+html[data-layout] .sq-card { cursor: pointer; }
+html[data-layout] .sq-card .card-title { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+html[data-layout][data-dark] .card-add {
+  color: #f2ece2;
+  background: rgba(40, 35, 30, 0.7);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.1);
+}
+html[data-layout][data-dark] .card-add.added { background: rgba(245, 240, 232, 0.22); color: #f2ece2; }
+
 html[data-layout] .empty { color: var(--wx-muted); }
 html[data-layout] .empty h2 { font-family: var(--serif); font-size: var(--fs-20); color: var(--wx-ink); }
 html[data-layout] .empty-mark {
