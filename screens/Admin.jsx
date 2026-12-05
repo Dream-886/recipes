@@ -6,6 +6,7 @@ import {
   adminClearNotice,
   adminGetNotice,
   adminSendNotice,
+  adminAudit,
   adminDeleteTitle,
   adminDeleteUser,
   adminFlagRecipe,
@@ -34,10 +35,24 @@ const MODES = [
 
 // 管理面板：用户 / 菜谱 / 站点设置。
 // 所有危险操作都走应用内确认层，不用浏览器弹窗。
+// 审计日志里的动作名翻成人话。
+const ACTIONS = {
+  'user.update': '修改用户',
+  'user.delete': '删除用户',
+  'recipe.hide': '隐藏菜谱',
+  'recipe.restore': '恢复菜谱',
+  'notice.send': '发布公告',
+  'notice.clear': '撤回公告',
+  'settings.update': '修改站点设置',
+  'title.add': '新增称号',
+  'title.delete': '删除称号',
+};
+
 export default function Admin({ user, onBack }) {
   const [tab, setTab] = useState('users');
   const [users, setUsers] = useState([]);
   const [recipes, setRecipes] = useState([]);
+  const [logs, setLogs] = useState([]);
   const [stats, setStats] = useState({ users: 0, recipes: 0, photos: 0 });
   const [site, setSite] = useState({ regMode: 'open', regCode: '', titles: [] });
   const [busy, setBusy] = useState(false);
@@ -67,6 +82,9 @@ export default function Admin({ user, onBack }) {
           setRecipes(data.recipes || []);
           if (data.stats) setStats(data.stats);
         }
+      } else if (tab === 'logs') {
+        const data = await adminAudit();
+        if (data) setLogs(data.logs || []);
       } else {
         const data = await adminSetSettings({});
         if (data) setSite({ regMode: data.regMode || 'open', regCode: data.regCode || '', titles: data.titles || [] });
@@ -190,6 +208,7 @@ export default function Admin({ user, onBack }) {
         {[
           ['users', `用户 ${stats.users}`],
           ['recipes', `菜谱 ${stats.recipes}`],
+          ['logs', '日志'],
           ['site', '设置'],
         ].map(([id, label]) => (
           <button key={id} type="button" className={tab === id ? 'on' : ''} onClick={() => setTab(id)}>
@@ -334,6 +353,31 @@ export default function Admin({ user, onBack }) {
               </div>
             ))}
             {!recipes.length && !busy ? <p className="set-note">还没有菜谱。</p> : null}
+          </div>
+        </section>
+      ) : null}
+
+      {tab === 'logs' ? (
+        <section className="set-sec">
+          <div className="set-panel">
+            {logs.map((item) => (
+              <div className="set-row col admin-row" key={item.id}>
+                <div className="admin-row-top">
+                  <span className="admin-name">
+                    <b>{ACTIONS[item.action] || item.action}</b>
+                    {item.target ? <em>{item.target}</em> : null}
+                  </span>
+                  <span className="admin-meta">{when(item.created_at)}</span>
+                </div>
+                <div className="admin-row-bottom">
+                  <span className="admin-meta">
+                    {item.actor_name ? `@${item.actor_name}` : '系统'}
+                    {item.detail ? ` · ${item.detail}` : ''}
+                  </span>
+                </div>
+              </div>
+            ))}
+            {!logs.length && !busy ? <p className="set-note">还没有管理操作记录。</p> : null}
           </div>
         </section>
       ) : null}

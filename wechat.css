@@ -2834,3 +2834,14 @@ html[data-layout] .prof-badge {
   display: grid;
   place-items: center;
 }
+
+/* 登录页底部的小链接：忘了密码 / 返回登录 */
+html[data-layout] .auth-link {
+  align-self: center;
+  margin-top: 14px;
+  padding: 8px 6px;
+  font-size: var(--fs-13);
+  color: var(--wx-blue);
+  background: transparent;
+}
+html[data-layout] .auth-link:active { opacity: 0.6; }

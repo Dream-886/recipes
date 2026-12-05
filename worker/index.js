@@ -23,18 +23,76 @@ const LEVELS = [
 ];
 const POINTS = { register: 20, recipe: 10, rich: 5, daily: 1 };
 
-const CORS = {
-  'access-control-allow-origin': '*',
-  'access-control-allow-methods': 'GET, POST, PUT, DELETE, OPTIONS',
-  'access-control-allow-headers': 'content-type, authorization',
-  'access-control-max-age': '86400',
-};
+// 允许跨域的前端来源：只认自家页面。不在名单里的 Origin 拿不到 CORS 头，
+// 浏览器就不会把响应交给那个站点；curl 这类没有 Origin 的请求照常可用。
+// 注意：这里不加 access-control-allow-credentials，凭证走的是 Authorization 头。
+const ALLOWED_ORIGINS = new Set([
+  'https://dream-886.github.io',
+  // 本地调试时预览页跑在这两个地址上
+  'http://localhost:8210',
+  'http://127.0.0.1:8210',
+]);
 
 const json = (data, status = 200) =>
   new Response(JSON.stringify(data), {
     status,
-    headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', ...CORS },
+    headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' },
   });
+
+// ── 限流与审计 ────────────────────────────────────────
+// 限流用 D1 记格子：key = 桶:时间片，过期行顺手清掉，表不会越攒越大。
+async function throttle(env, bucket, limit, windowMs) {
+  const now = Date.now();
+  const slot = Math.floor(now / windowMs);
+  const key = `${bucket}:${slot}`;
+  await env.DB.batch([
+    env.DB.prepare('DELETE FROM rate_limits WHERE bucket = ?1 AND expires_at < ?2').bind(bucket, now),
+    env.DB.prepare(
+      `INSERT INTO rate_limits (key, bucket, hits, expires_at) VALUES (?1, ?2, 1, ?3)
+       ON CONFLICT(key) DO UPDATE SET hits = hits + 1`,
+    ).bind(key, bucket, (slot + 1) * windowMs),
+  ]);
+  const row = await env.DB.prepare('SELECT hits FROM rate_limits WHERE key = ?1').bind(key).first();
+  return { ok: ((row && row.hits) || 0) <= limit, hits: (row && row.hits) || 0 };
+}
+
+const clientIp = (request) =>
+  request.headers.get('cf-connecting-ip') || (request.headers.get('x-forwarded-for') || '').split(',')[0].trim() || 'unknown';
+
+const tooMany = (seconds = 60) =>
+  new Response(JSON.stringify({ error: '操作太频繁了，歇一会儿再试', code: 'rate' }), {
+    status: 429,
+    headers: {
+      'content-type': 'application/json; charset=utf-8',
+      'cache-control': 'no-store',
+      'retry-after': String(seconds),
+    },
+  });
+
+// 管理动作只写不改：没有修改/删除接口，出事能倒回去看是谁做的。
+// 审计失败不影响动作本身，只记一条警告。
+async function audit(env, request, user, action, target = '', detail = '') {
+  try {
+    await env.DB.prepare(
+      'INSERT INTO audit_log (id, actor_id, actor_name, action, target, detail, ip, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)',
+    )
+      .bind(
+        crypto.randomUUID(),
+        (user && user.id) || '',
+        (user && user.username) || '',
+        action,
+        str(target, 80),
+        str(detail, 200),
+        clientIp(request),
+        Date.now(),
+      )
+      .run();
+  } catch (error) {
+    console.warn('[audit]', error && error.message);
+  }
+}
+
+const recoverCode = () => String(100000 + (crypto.getRandomValues(new Uint32Array(1))[0] % 900000));
 
 const parse = (text, fallback) => {
   if (Array.isArray(text) || (text && typeof text === 'object')) return text;
@@ -208,11 +266,13 @@ async function adminSendNotice(request, env, user) {
       "INSERT INTO notifications (id, kind, title, body, user_id, created_by, created_at, active) VALUES (?1, 'notice', ?2, ?3, '', ?4, ?5, 1)",
     ).bind(newNotifId(), title, text, user.id, Date.now()),
   ]);
+  await audit(env, request, user, 'notice.send', '', text.slice(0, 120));
   return json({ notice: await currentNotice(env) });
 }
 
-async function adminClearNotice(env) {
+async function adminClearNotice(request, env, me) {
   await env.DB.prepare("UPDATE notifications SET active = 0 WHERE kind = 'notice' AND user_id = '' AND active = 1").run();
+  await audit(env, request, me, 'notice.clear');
   return json({ notice: null });
 }
 
@@ -239,8 +299,11 @@ function stripDataUrl(dataUrl) {
   return text.replace(/\s+/g, '');
 }
 
-async function aiScan(request, env) {
+async function aiScan(request, env, user) {
   if (!env.ARK_API_KEY) return json({ error: 'AI 识别到期啦', code: 'expired' }, 402);
+  // 识别一次要花掉几千 token，按人按天设个上限，别让额度被误刷光。
+  const gate = await throttle(env, `ai:${user.id}`, 30, 86400000);
+  if (!gate.ok) return json({ error: '今天的识别次数用完了，明天再来', code: 'quota' }, 429);
 
   const body = (await request.json().catch(() => null)) || {};
   const image = stripDataUrl(body.image);
@@ -360,6 +423,9 @@ const pendingGate = (user) =>
 // ── 账号 ──────────────────────────────────────────────
 
 async function register(request, env) {
+  // 同 IP 一小时最多注册 10 个，防脚本批量刷号。
+  const gate = await throttle(env, `register:${clientIp(request)}`, 10, 3600000);
+  if (!gate.ok) return tooMany(3600);
   const body = await request.json().catch(() => null);
   if (!body) return json({ error: '内容不对' }, 400);
   const username = str(body.username, 24).trim();
@@ -384,7 +450,7 @@ async function register(request, env) {
   const passHash = await hashPassword(password, salt, ITERATIONS);
   const id = crypto.randomUUID();
   const now = Date.now();
-  const recover = String(Math.floor(100000 + Math.random() * 900000));
+  const recover = recoverCode();
 
   await env.DB.prepare(
     `INSERT INTO users (id, username, username_lower, nick, pass_hash, salt, iterations, points, created_at, last_login_at, last_daily, fail_count, last_fail_at, recover, status, approved)
@@ -400,6 +466,9 @@ async function register(request, env) {
 }
 
 async function login(request, env) {
+  // 同 IP 十分钟最多试 30 次；账号本身另有「错 10 次锁 15 分钟」。
+  const gate = await throttle(env, `login:${clientIp(request)}`, 30, 600000);
+  if (!gate.ok) return tooMany(600);
   const body = await request.json().catch(() => null);
   if (!body) return json({ error: '内容不对' }, 400);
   const username = str(body.username, 24).trim().toLowerCase();
@@ -436,6 +505,50 @@ async function login(request, env) {
 
   const token = await newSession(env, row.id, request);
   return json({ token, user: publicUser({ ...row, points }) });
+}
+
+// 用注册时给的 6 位恢复码重设密码。账号丢了密码、又不想麻烦管理员时用。
+// 恢复码已经是 crypto 随机生成的 6 位数，这里再加同 IP 每小时 8 次的限流。
+async function recover(request, env) {
+  const body = await request.json().catch(() => null);
+  if (!body) return json({ error: '内容不对' }, 400);
+  const username = str(body.username, 24).trim().toLowerCase();
+  const code = str(body.code, 8).trim();
+  const password = typeof body.password === 'string' ? body.password : '';
+  if (!username || !code) return json({ error: '用户名和恢复码都要填' }, 400);
+  if (password.length < 6) return json({ error: '新密码至少 6 位' }, 400);
+
+  const gate = await throttle(env, `recover:${clientIp(request)}:${username}`, 8, 3600000);
+  if (!gate.ok) return tooMany(3600);
+
+  const row = await env.DB.prepare('SELECT * FROM users WHERE username_lower = ?1').bind(username).first();
+  // 不区分「没这个账号」和「码不对」，别让人拿它试账号。
+  if (!row || !row.recover || String(row.recover) !== code) {
+    if (row) {
+      await env.DB.prepare('UPDATE users SET fail_count = fail_count + 1, last_fail_at = ?2 WHERE id = ?1')
+        .bind(row.id, Date.now())
+        .run();
+    }
+    return json({ error: '用户名或恢复码不对' }, 401);
+  }
+  if (row.status === 0) return json({ error: '这个账号被停用了，找管理员问问' }, 403);
+
+  const salt = b64url(crypto.getRandomValues(new Uint8Array(16)));
+  const passHash = await hashPassword(password, salt, ITERATIONS);
+  const nextCode = recoverCode();
+  // 恢复码用一次就换新的，旧码立刻作废。
+  await env.DB.prepare(
+    'UPDATE users SET pass_hash = ?2, salt = ?3, iterations = ?4, recover = ?5, fail_count = 0, last_fail_at = 0 WHERE id = ?1',
+  )
+    .bind(row.id, passHash, salt, ITERATIONS, nextCode)
+    .run();
+  // 重设密码就把所有旧登录踢掉，避免密码泄露后旧 token 还能用。
+  await env.DB.prepare('DELETE FROM sessions WHERE user_id = ?1').bind(row.id).run();
+  await notifyUser(env, row.id, 'account', '密码已通过恢复码重设', '如果不是你本人操作，请立刻联系管理员。');
+
+  const token = await newSession(env, row.id, request);
+  const fresh = await env.DB.prepare('SELECT * FROM users WHERE id = ?1').bind(row.id).first();
+  return json({ token, user: publicUser(fresh), recover: nextCode });
 }
 
 async function updateProfile(request, env, user) {
@@ -527,6 +640,8 @@ async function adminPatchUser(request, env, me, id) {
   const self = target.id === me.id;
   // 每个管理动作都给本人留一条回执，用户打开「通知」能看到发生了什么。
   const notes = [];
+  // 审计用的人话摘要，一次请求合并成一条。
+  const changes = [];
 
   // 停用 / 启用：停用顺手把会话掐掉。
   if ((body.status === 0 || body.status === 1) && !self) {
@@ -537,6 +652,7 @@ async function adminPatchUser(request, env, me, id) {
         ? ['账号已被停用', '管理员停用了这个账号。有疑问可以联系管理员恢复。']
         : ['账号已恢复', '账号现在可以正常使用了。'],
     );
+    changes.push(body.status === 0 ? '停用账号' : '恢复账号');
   }
 
   // 升管 / 撤管：不能撤自己，免得整站没人能管。
@@ -547,12 +663,14 @@ async function adminPatchUser(request, env, me, id) {
         ? ['现在你是管理员', '「我的」里多出了管理员设置，可以管理用户和菜谱。']
         : ['权限已调整', '管理员权限已被收回，现在是普通用户。'],
     );
+    changes.push(body.role === 'admin' ? '设为管理员' : '降为普通用户');
   }
 
   // 审核通过
   if (body.approved === 1 || body.approved === 0) {
     await env.DB.prepare('UPDATE users SET approved = ?2 WHERE id = ?1').bind(id, body.approved).run();
     if (body.approved === 1) notes.push(['账号已通过审核', '现在可以添加和查看菜谱了。']);
+    changes.push(body.approved === 1 ? '通过审核' : '取消审核');
   }
 
   // 管理员改资料：昵称、用户名、密码、头像、积分、称号
@@ -560,6 +678,7 @@ async function adminPatchUser(request, env, me, id) {
     const nick = str(body.nick, 16).trim();
     await env.DB.prepare('UPDATE users SET nick = ?2 WHERE id = ?1').bind(id, nick).run();
     await env.DB.prepare('UPDATE recipes SET author_name = ?2 WHERE author_id = ?1').bind(id, nick).run();
+    changes.push(`昵称改为「${nick}」`);
   }
 
   if (typeof body.username === 'string' && body.username.trim()) {
@@ -571,6 +690,7 @@ async function adminPatchUser(request, env, me, id) {
     await env.DB.prepare('UPDATE users SET username = ?2, username_lower = ?3 WHERE id = ?1')
       .bind(id, username, lower)
       .run();
+    changes.push(`用户名改为「${username}」`);
   }
 
   if (typeof body.password === 'string' && body.password) {
@@ -582,6 +702,7 @@ async function adminPatchUser(request, env, me, id) {
       .run();
     await env.DB.prepare('DELETE FROM sessions WHERE user_id = ?1').bind(id).run();
     notes.push(['密码已被重置', '管理员重置了你的密码，原来的登录已经失效，请用新密码重新登录并尽快改掉。']);
+    changes.push('重置密码');
   }
 
   if (typeof body.avatar === 'string') {
@@ -590,11 +711,13 @@ async function adminPatchUser(request, env, me, id) {
       return json({ error: '头像地址不对' }, 400);
     }
     await env.DB.prepare('UPDATE users SET avatar = ?2 WHERE id = ?1').bind(id, avatar).run();
+    changes.push('更换头像');
   }
 
   if (typeof body.points === 'number' && Number.isFinite(body.points)) {
     const points = Math.max(0, Math.min(1000000, Math.floor(body.points)));
     await env.DB.prepare('UPDATE users SET points = ?2 WHERE id = ?1').bind(id, points).run();
+    changes.push(`积分改为 ${points}`);
   }
 
   if (typeof body.title === 'string') {
@@ -604,6 +727,11 @@ async function adminPatchUser(request, env, me, id) {
       if (!found) return json({ error: '没有这个称号' }, 400);
     }
     await env.DB.prepare('UPDATE users SET title = ?2 WHERE id = ?1').bind(id, title).run();
+    changes.push(title ? `称号改为「${title}」` : '清空称号');
+  }
+
+  if (changes.length) {
+    await audit(env, request, me, 'user.update', target.username, changes.join('、'));
   }
 
   for (const [title, body] of notes) {
@@ -613,9 +741,9 @@ async function adminPatchUser(request, env, me, id) {
   return json({ ok: true });
 }
 
-async function adminDeleteUser(env, me, id) {
+async function adminDeleteUser(request, env, me, id) {
   if (id === me.id) return json({ error: '不能删自己' }, 400);
-  const target = await env.DB.prepare('SELECT id FROM users WHERE id = ?1').bind(id).first();
+  const target = await env.DB.prepare('SELECT id, username FROM users WHERE id = ?1').bind(id).first();
   if (!target) return json({ error: '没有这个账号' }, 404);
   // 账号删掉，他加的菜谱一起软删（能捞回来），会话和积分记录清掉。
   await env.DB.batch([
@@ -624,13 +752,16 @@ async function adminDeleteUser(env, me, id) {
     env.DB.prepare('DELETE FROM points_log WHERE user_id = ?1').bind(id),
     env.DB.prepare('DELETE FROM users WHERE id = ?1').bind(id),
   ]);
+  await audit(env, request, me, 'user.delete', target.username, '连同其菜谱一起软删');
   return json({ ok: true });
 }
 
-async function adminFlagRecipe(request, env, id) {
+async function adminFlagRecipe(request, env, me, id) {
   const body = (await request.json().catch(() => null)) || {};
   const deleted = body.deleted ? 1 : 0;
   await env.DB.prepare('UPDATE recipes SET deleted = ?2, updated_at = ?3 WHERE id = ?1').bind(id, deleted, Date.now()).run();
+  const row = await env.DB.prepare('SELECT title FROM recipes WHERE id = ?1').bind(id).first();
+  await audit(env, request, me, deleted ? 'recipe.hide' : 'recipe.restore', (row && row.title) || id);
   return json({ ok: true });
 }
 
@@ -639,7 +770,7 @@ async function adminGetSettings(env) {
   return json({ ...site, titles: await listTitles(env) });
 }
 
-async function adminSetSettings(request, env) {
+async function adminSetSettings(request, env, me) {
   const body = (await request.json().catch(() => null)) || {};
   if (typeof body.regMode === 'string') {
     if (!['open', 'code', 'review'].includes(body.regMode)) return json({ error: '没有这个注册模式' }, 400);
@@ -649,10 +780,11 @@ async function adminSetSettings(request, env) {
     await writeSetting(env, 'reg_code', str(body.regCode, 32).trim().toUpperCase());
   }
   const site = await readSettings(env);
+  await audit(env, request, me, 'settings.update', '', `注册模式 ${site.regMode}${site.regCode ? '，已设邀请码' : ''}`);
   return json({ ...site, titles: await listTitles(env) });
 }
 
-async function adminAddTitle(request, env) {
+async function adminAddTitle(request, env, me) {
   const body = (await request.json().catch(() => null)) || {};
   const name = str(body.name, 24).trim();
   if (!name) return json({ error: '称号要有名字' }, 400);
@@ -661,17 +793,27 @@ async function adminAddTitle(request, env) {
   await env.DB.prepare('INSERT INTO titles (id, name, admin_only, created_at) VALUES (?1, ?2, ?3, ?4)')
     .bind(crypto.randomUUID(), name, body.adminOnly ? 1 : 0, Date.now())
     .run();
+  await audit(env, request, me, 'title.add', name, body.adminOnly ? '仅管理员可戴' : '所有人可戴');
   return json({ titles: await listTitles(env) });
 }
 
-async function adminDeleteTitle(env, id) {
+async function adminDeleteTitle(request, env, me, id) {
   const row = await env.DB.prepare('SELECT name FROM titles WHERE id = ?1').bind(id).first();
   if (!row) return json({ error: '没有这个称号' }, 404);
   await env.DB.batch([
     env.DB.prepare('UPDATE users SET title = ?1 WHERE title = ?2').bind('', row.name),
     env.DB.prepare('DELETE FROM titles WHERE id = ?1').bind(id),
   ]);
+  await audit(env, request, me, 'title.delete', row.name);
   return json({ titles: await listTitles(env) });
+}
+
+// 审计日志：只读，最多最近 200 条。
+async function adminAuditList(env) {
+  const rows = await env.DB.prepare(
+    'SELECT id, actor_name, action, target, detail, ip, created_at FROM audit_log ORDER BY created_at DESC LIMIT 200',
+  ).all();
+  return json({ logs: rows.results || [] });
 }
 
 // ── 菜谱 ──────────────────────────────────────────────
@@ -778,7 +920,10 @@ function newKey() {
   return [...bytes].map((b) => b.toString(16).padStart(2, '0')).join('');
 }
 
-async function uploadPhoto(request, env) {
+async function uploadPhoto(request, env, user) {
+  // 一小时最多传 120 张，够正常用，也挡住脚本刷存储。
+  const gate = await throttle(env, `photo:${user.id}`, 120, 3600000);
+  if (!gate.ok) return json({ error: '传得太频繁了，歇一会儿再试' }, 429);
   const url = new URL(request.url);
   const variant = url.searchParams.get('k') === 'thumb' ? 'thumb' : 'full';
   const length = Number(request.headers.get('content-length') || 0);
@@ -817,7 +962,7 @@ async function servePhoto(key, url, env) {
   const meta = await env.DB.prepare('SELECT type, size FROM photo_meta WHERE key = ?1 AND variant = ?2')
     .bind(key, variant)
     .first();
-  if (!meta) return new Response('not found', { status: 404, headers: CORS });
+  if (!meta) return new Response('not found', { status: 404 });
 
   const rows = await env.DB.prepare('SELECT data FROM photo_chunks WHERE key = ?1 AND variant = ?2 ORDER BY idx ASC')
     .bind(key, variant)
@@ -837,19 +982,17 @@ async function servePhoto(key, url, env) {
       'content-length': String(size),
       'cache-control': 'public, max-age=31536000, immutable',
       etag: `"${key}-${variant}-${size}"`,
-      ...CORS,
     },
   });
 }
 
 // ── 路由 ──────────────────────────────────────────────
 
-export default {
-  async fetch(request, env) {
+async function handle(request, env) {
     const url = new URL(request.url);
     const path = url.pathname.replace(/\/+$/, '') || '/';
 
-    if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS });
+    if (request.method === 'OPTIONS') return new Response(null, { status: 204 });
 
     try {
       if (path === '/api/health') {
@@ -867,6 +1010,7 @@ export default {
       }
       if (path === '/api/auth/register' && request.method === 'POST') return register(request, env);
       if (path === '/api/auth/login' && request.method === 'POST') return login(request, env);
+      if (path === '/api/auth/recover' && request.method === 'POST') return recover(request, env);
 
       const user = await currentUser(request, env);
 
@@ -952,7 +1096,7 @@ export default {
       }
       if (path === '/api/ai/scan' && request.method === 'POST') {
         if (!user) return unauthorized();
-        return aiScan(request, env);
+        return aiScan(request, env, user);
       }
       if (path === '/api/auth/profile' && request.method === 'POST') {
         if (!user) return unauthorized();
@@ -987,26 +1131,27 @@ export default {
         if (path === '/api/admin/users' && request.method === 'GET') return adminListUsers(env);
         if (path === '/api/admin/recipes' && request.method === 'GET') return adminListRecipes(env);
         if (path === '/api/admin/overview' && request.method === 'GET') return json(await adminOverview(env));
+        if (path === '/api/admin/audit' && request.method === 'GET') return adminAuditList(env);
         if (path === '/api/admin/settings' && request.method === 'GET') return adminGetSettings(env);
-        if (path === '/api/admin/settings' && request.method === 'POST') return adminSetSettings(request, env);
-        if (path === '/api/admin/titles' && request.method === 'POST') return adminAddTitle(request, env);
+        if (path === '/api/admin/settings' && request.method === 'POST') return adminSetSettings(request, env, user);
+        if (path === '/api/admin/titles' && request.method === 'POST') return adminAddTitle(request, env, user);
         if (path === '/api/admin/notice' && request.method === 'GET') return json({ notice: await currentNotice(env) });
         if (path === '/api/admin/notice' && request.method === 'POST') return adminSendNotice(request, env, user);
-        if (path === '/api/admin/notice' && request.method === 'DELETE') return adminClearNotice(env);
+        if (path === '/api/admin/notice' && request.method === 'DELETE') return adminClearNotice(request, env, user);
 
         const adminTitle = path.match(/^\/api\/admin\/titles\/([^/]+)$/);
-        if (adminTitle && request.method === 'DELETE') return adminDeleteTitle(env, decodeURIComponent(adminTitle[1]));
+        if (adminTitle && request.method === 'DELETE') return adminDeleteTitle(request, env, user, decodeURIComponent(adminTitle[1]));
 
         const adminUser = path.match(/^\/api\/admin\/users\/([^/]+)$/);
         if (adminUser) {
           const id = decodeURIComponent(adminUser[1]);
           if (request.method === 'POST' || request.method === 'PUT') return adminPatchUser(request, env, user, id);
-          if (request.method === 'DELETE') return adminDeleteUser(env, user, id);
+          if (request.method === 'DELETE') return adminDeleteUser(request, env, user, id);
         }
 
         const adminRecipe = path.match(/^\/api\/admin\/recipes\/([^/]+)$/);
         if (adminRecipe && (request.method === 'POST' || request.method === 'PUT')) {
-          return adminFlagRecipe(request, env, decodeURIComponent(adminRecipe[1]));
+          return adminFlagRecipe(request, env, user, decodeURIComponent(adminRecipe[1]));
         }
         return json({ error: '没有这个管理接口' }, 404);
       }
@@ -1038,12 +1183,27 @@ export default {
         if (!user) return unauthorized();
         const gate = pendingGate(user);
         if (gate) return gate;
-        return uploadPhoto(request, env);
+        return uploadPhoto(request, env, user);
       }
 
       return json({ error: '没有这个接口' }, 404);
     } catch (error) {
-      return json({ error: (error && error.message) || '服务器开小差了' }, 500);
+      // 详细报错只进日志：D1 的异常会带表名和 SQL 片段，不能回给前端。
+      console.error('[api]', request.method, url.pathname, (error && (error.stack || error.message)) || error);
+      return json({ error: '服务器开小差了，稍后再试' }, 500);
     }
+}
+
+export default {
+  async fetch(request, env) {
+    const response = await handle(request, env);
+    const headers = new Headers(response.headers);
+    const origin = request.headers.get('origin') || '';
+    headers.set('vary', 'origin');
+    headers.set('access-control-allow-methods', 'GET, POST, PUT, DELETE, OPTIONS');
+    headers.set('access-control-allow-headers', 'content-type, authorization');
+    headers.set('access-control-max-age', '86400');
+    if (ALLOWED_ORIGINS.has(origin)) headers.set('access-control-allow-origin', origin);
+    return new Response(response.body, { status: response.status, headers });
   },
 };

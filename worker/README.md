@@ -1,10 +1,12 @@
-# 菜谱库后端（Cloudflare Worker + D1）
+# 灼记后端（Cloudflare Worker + D1）
 
-前端还是 GitHub Pages 上的静态站点，数据搬到 Cloudflare：
+前端是 GitHub Pages 上的纯静态站点；数据和账号都在 Cloudflare：
 
-- 文字 → D1 的 `recipes` 表
+- 文字 → D1 的 `recipes` / `users` / `sessions` 等表
 - 照片 → D1 的 `photo_meta` + `photo_chunks`（按 200KB 切片，绕开 D1 单行 1MB 上限）
 - 地址 → `https://api.aiyz.cloud`（Worker 绑在自有域名上）
+
+绑定的 D1：`recipes-db`（id `775d6f1b-ff7c-4942-b886-8ca4f9f9d3fc`），Worker 名 `recipes-api`。
 
 ## 为什么不用默认的 `*.workers.dev`
 
@@ -12,23 +14,131 @@
 手机直接连不上。所以 Worker 挂在自己的域名下面。`api.cloudflare.com` 在国内是通的，
 被墙的只是 workers.dev 这个给免费 Worker 用的默认域名。
 
+## 访问规则（以代码为准）
+
+**不需要登录**
+
+- `GET /api/health`
+- `GET /api/auth/mode`（注册模式）
+- `POST /api/auth/register` · `POST /api/auth/login` · `POST /api/auth/recover`
+- `GET /api/photos/:key`（`<img>` 带不了 Authorization，靠 key 不可猜）
+
+**需要登录（Bearer token）**：其余全部接口。
+`approved = 0`（等审核）的账号能登录、能看公告，但读写菜谱一律 403（`pendingGate`）。
+
+**需要管理员（`role = 'admin'`）**：`/api/admin/*` 全部接口。路由入口统一校验，
+不是靠前端藏按钮。
+
+**只能动自己的东西**：修改/删除菜谱要 `author_id = 当前用户`；没有作者的旧菜谱
+谁改谁认领（`author_id` 为空时允许写入）。
+
+## 认证与会话
+
+- 注册/登录成功发一个 32 字节随机 token（`crypto.getRandomValues`），90 天有效。
+- 库里只存 `sha256(token)`（`sessions.token_hash`），明文 token 不落库。
+- 密码 PBKDF2-SHA256，每人独立盐，60000 次迭代。
+- 退出登录删当前会话；改密码、停用、删号会清掉该用户全部会话。
+- 登录失败「同一账号 15 分钟内错 10 次锁 15 分钟」（`users.fail_count`）。
+- 注册时发 6 位恢复码（crypto 随机）；`/api/auth/recover` 用它重置密码，
+  **用一次就换新码**，并踢掉所有旧会话。
+
 ## 接口
 
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
 | GET | `/api/health` | 存活检查，返回菜谱条数 |
-| GET | `/api/recipes` | 全部菜谱（`?since=时间戳` 可增量） |
+| GET | `/api/auth/mode` | 当前注册模式（open / code / review） |
+| POST | `/api/auth/register` | 注册，返回 token + user + 恢复码 |
+| POST | `/api/auth/login` | 登录 |
+| POST | `/api/auth/recover` | 用户名 + 恢复码 + 新密码，返回新 token 和新恢复码 |
+| GET | `/api/auth/me` | 当前用户和统计 |
+| POST | `/api/auth/profile` | 改昵称 / 头像 / 称号 |
+| GET | `/api/auth/titles` | 可选称号 |
+| GET | `/api/auth/points` | 积分明细 |
+| POST | `/api/auth/logout` | 退出，删当前会话 |
+| GET | `/api/notice` | 最新一条还没看过的全员公告（弹窗用） |
+| POST | `/api/notice/seen` | 标记公告已读 |
+| GET | `/api/notifications` | 通知收件箱（最近 60 条 + 未读数） |
+| GET | `/api/notifications/count` | 只取未读数 |
+| POST | `/api/notifications/read` | 标已读：`{id}` 或 `{all:true}` |
+| GET | `/api/ai/status` | AI 识别是否可用 |
+| POST | `/api/ai/scan` | 图片识别成菜谱（每天每人 30 次） |
+| GET | `/api/recipes` | 全部菜谱（`?since=时间戳` 增量） |
 | GET | `/api/recipes/:id` | 单条 |
-| POST/PUT | `/api/recipes[/:id]` | 新增或覆盖，body 就是前端那份菜谱对象 |
+| POST/PUT | `/api/recipes[/:id]` | 新增或覆盖，body 是前端那份菜谱对象 |
 | DELETE | `/api/recipes/:id` | 软删除（`deleted=1`） |
 | POST | `/api/photos[?key=&k=thumb]` | 上传图片，body 是原始二进制 |
-| GET | `/api/photos/:key[?k=thumb]` | 取图片，带一年不可变缓存 |
+| GET | `/api/photos/:key[?k=thumb]` | 取图片，一年不可变缓存 |
+| GET | `/api/admin/overview` | 用户 / 菜谱 / 照片总数 |
+| GET | `/api/admin/users` | 用户列表（最近 200） |
+| POST/PUT | `/api/admin/users/:id` | 改用户：状态、角色、审核、昵称、用户名、密码、头像、积分、称号 |
+| DELETE | `/api/admin/users/:id` | 删号（菜谱一起软删） |
+| GET | `/api/admin/recipes` | 菜谱列表（最近 300） |
+| POST/PUT | `/api/admin/recipes/:id` | 隐藏 / 恢复菜谱 |
+| GET | `/api/admin/audit` | 审计日志（最近 200，只读） |
+| GET | `/api/admin/settings` | 注册模式、邀请码、称号 |
+| POST | `/api/admin/settings` | 同上，写入 |
+| POST | `/api/admin/titles` | 新增称号 |
+| DELETE | `/api/admin/titles/:id` | 删称号（戴着的自动清空） |
+| GET | `/api/admin/notice` | 当前公告 |
+| POST | `/api/admin/notice` | 发公告（人人可见，打开应用弹一次） |
+| DELETE | `/api/admin/notice` | 撤回公告 |
 
 大图和缩略图共用一个 `key`，靠 `?k=thumb` 区分，所以菜谱里只存一个地址。
+
+## 限流
+
+用 D1 的 `rate_limits` 表按时间片计数，过期行顺手清掉。
+
+| 场景 | 上限 |
+| --- | --- |
+| 注册 | 每 IP 每小时 10 次 |
+| 登录 | 每 IP 每 10 分钟 30 次（另有账号级锁定） |
+| 恢复码 | 每 IP + 账号每小时 8 次 |
+| AI 识别 | 每人每天 30 次 |
+| 照片上传 | 每人每小时 120 张 |
+
+超限返回 429，body 形如 `{error:"操作太频繁了，歇一会儿再试", code:"rate"}`，带 `Retry-After`。
+
+## 审计日志
+
+`audit_log` 只写不改：代码里没有修改和删除它的接口。记录管理员的每个动作
+（改用户、删用户、隐藏菜谱、发公告、改设置、称号增删），含操作者、目标、摘要、IP、时间。
+管理面板的「日志」页读的就是它。
+
+## CORS
+
+只对白名单内的 Origin 回 `Access-Control-Allow-Origin`（当前为
+`https://dream-886.github.io` 和本地调试的 `localhost/127.0.0.1:8210`），
+其余 Origin 拿不到 CORS 头。没有 `allow-credentials`：凭证走 `Authorization` 头，
+不依赖 Cookie，因此没有 CSRF 面。
+
+## 错误格式
+
+统一 `{ error: "人话说明" }`，部分接口带 `code`（`rate` / `expired` / `quota` / `timeout` / `network`）。
+5xx 只回「服务器开小差了，稍后再试」，详细异常只进 Worker 日志。
 
 ## 表结构
 
 ```sql
+CREATE TABLE users (
+  id TEXT PRIMARY KEY, username TEXT NOT NULL, username_lower TEXT NOT NULL UNIQUE,
+  nick TEXT NOT NULL, pass_hash TEXT NOT NULL, salt TEXT NOT NULL,
+  iterations INTEGER NOT NULL DEFAULT 60000, points INTEGER NOT NULL DEFAULT 0,
+  created_at INTEGER NOT NULL, last_login_at INTEGER NOT NULL DEFAULT 0,
+  last_daily TEXT NOT NULL DEFAULT '', fail_count INTEGER NOT NULL DEFAULT 0,
+  last_fail_at INTEGER NOT NULL DEFAULT 0, recover TEXT NOT NULL DEFAULT '',
+  status INTEGER NOT NULL DEFAULT 1, avatar TEXT NOT NULL DEFAULT '',
+  role TEXT NOT NULL DEFAULT 'user', approved INTEGER NOT NULL DEFAULT 1,
+  title TEXT NOT NULL DEFAULT ''
+);
+
+CREATE TABLE sessions (
+  token_hash TEXT PRIMARY KEY, user_id TEXT NOT NULL,
+  created_at INTEGER NOT NULL, expires_at INTEGER NOT NULL,
+  ua TEXT NOT NULL DEFAULT ''
+);
+
 CREATE TABLE recipes (
   id TEXT PRIMARY KEY, title TEXT NOT NULL,
   ingredients TEXT NOT NULL DEFAULT '[]', steps TEXT NOT NULL DEFAULT '[]',
@@ -36,8 +146,12 @@ CREATE TABLE recipes (
   servings TEXT NOT NULL DEFAULT '', time TEXT NOT NULL DEFAULT '',
   image_ids TEXT NOT NULL DEFAULT '[]',
   created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL,
-  contributor TEXT NOT NULL DEFAULT '', deleted INTEGER NOT NULL DEFAULT 0
+  contributor TEXT NOT NULL DEFAULT '', deleted INTEGER NOT NULL DEFAULT 0,
+  author_id TEXT NOT NULL DEFAULT '', author_name TEXT NOT NULL DEFAULT '',
+  from_id TEXT NOT NULL DEFAULT '', from_name TEXT NOT NULL DEFAULT ''
 );
+CREATE INDEX idx_recipes_updated ON recipes (updated_at DESC);
+
 CREATE TABLE photo_meta (
   key TEXT NOT NULL, variant TEXT NOT NULL, type TEXT NOT NULL DEFAULT 'image/jpeg',
   size INTEGER NOT NULL DEFAULT 0, chunks INTEGER NOT NULL DEFAULT 1,
@@ -47,7 +161,17 @@ CREATE TABLE photo_chunks (
   key TEXT NOT NULL, variant TEXT NOT NULL, idx INTEGER NOT NULL,
   data BLOB NOT NULL, PRIMARY KEY (key, variant, idx)
 );
-CREATE INDEX idx_recipes_updated ON recipes (updated_at DESC);
+
+CREATE TABLE points_log (
+  id TEXT PRIMARY KEY, user_id TEXT NOT NULL, delta INTEGER NOT NULL,
+  reason TEXT NOT NULL, ref_id TEXT NOT NULL DEFAULT '', created_at INTEGER NOT NULL
+);
+
+CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL DEFAULT '');
+CREATE TABLE titles (
+  id TEXT PRIMARY KEY, name TEXT NOT NULL,
+  admin_only INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL
+);
 
 -- 通知：公告（user_id 为空）和只发给某个人的账号消息共用一张表
 CREATE TABLE notifications (
@@ -60,11 +184,24 @@ CREATE TABLE notification_read (
   user_id TEXT NOT NULL, notification_id TEXT NOT NULL, read_at INTEGER NOT NULL,
   PRIMARY KEY (user_id, notification_id)
 );
+
+-- 限流计数：key = 桶:时间片，过期行会被顺手清掉
+CREATE TABLE rate_limits (
+  key TEXT PRIMARY KEY, bucket TEXT NOT NULL,
+  hits INTEGER NOT NULL DEFAULT 0, expires_at INTEGER NOT NULL
+);
+
+-- 审计：只写不改
+CREATE TABLE audit_log (
+  id TEXT PRIMARY KEY, actor_id TEXT NOT NULL DEFAULT '',
+  actor_name TEXT NOT NULL DEFAULT '', action TEXT NOT NULL,
+  target TEXT NOT NULL DEFAULT '', detail TEXT NOT NULL DEFAULT '',
+  ip TEXT NOT NULL DEFAULT '', created_at INTEGER NOT NULL
+);
 ```
 
-> 通知中心：`/api/notifications` 是收件箱，`/api/notifications/count` 只取未读数，
-> `/api/notifications/read` 支持单条（`{id}`）和全部（`{all:true}`）。
-> 公告仍走 `/api/notice`：只返回「最新一条还没看过的全员公告」，用来弹窗。
+旧表 `notices` / `notice_seen` 是通知中心上线前的结构，数据已迁到
+`notifications` / `notification_read`，新代码不再读写它们，确认无回滚需求后可以删。
 
 ## 部署
 
@@ -84,7 +221,5 @@ curl -X PUT "https://api.cloudflare.com/client/v4/accounts/$AID/workers/scripts/
  "bindings":[{"type":"d1","name":"DB","id":"<D1 数据库 id>"}]}
 ```
 
-## 写入口径
-
-公开可写：谁打开这个库都能加菜谱，这是需求本身决定的。防滥用的手段是请求体上限
-（图片 4MB）和软删除（删掉的只是标记，能捞回来）。以后要收紧再加编辑码。
+改表结构时用 Cloudflare 控制台的 D1 查询执行 SQL；没有 migration 工具，
+建表语句以本文档为准，改完顺手更新这里。
