@@ -4,8 +4,8 @@
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
-  "background_color": "#f2f2f7",
-  "theme_color": "#f2f2f7",
+  "background_color": "#faf5ec",
+  "theme_color": "#faf5ec",
   "lang": "zh-CN",
   "description": "把配方拍照存起来，随时搜索、查看",
   "icons": [

@@ -47,7 +47,14 @@ function Card({ recipe, hint, tokens, onOpen, onLongPress }) {
           <Highlight text={recipe.title || '未命名菜谱'} tokens={tokens} />
         </span>
         <span className="card-meta">
-          {[recipe.servings, recipe.time].filter(Boolean).join(' · ') || `${count} 种食材`}
+          {recipe.time ? (
+            <span className="meta-strong">
+              <Icon name="clock" size={11} width={1.9} />
+              {recipe.time}
+            </span>
+          ) : null}
+          {!recipe.time && !recipe.servings ? `${count} 种食材` : null}
+          {recipe.servings ? <span>{recipe.servings}</span> : null}
         </span>
         {hint ? (
           <span className="card-hint">
@@ -63,8 +70,6 @@ function WxRow({ recipe, hint, tokens, onOpen, onLongPress }) {
   const tone = toneFor(recipe.title || '');
   const cover = (recipe.imageIds || [])[0];
   const stepCount = (recipe.steps || []).length;
-  const meta = [recipe.servings, recipe.time].filter(Boolean).join(' · ');
-  const sub = [meta, stepCount ? `${stepCount} 步` : `${ingredientCount(recipe)} 种食材`].filter(Boolean).join(' · ');
   const longPress = useLongPress(() => onLongPress && onLongPress(recipe));
   return (
     <button
@@ -80,7 +85,18 @@ function WxRow({ recipe, hint, tokens, onOpen, onLongPress }) {
         <span className="wx-row-title">
           <Highlight text={recipe.title || '未命名菜谱'} tokens={tokens} />
         </span>
-        <span className="wx-row-sub">{sub}</span>
+        <span className="wx-row-sub">
+          {recipe.servings ? <span>{recipe.servings}</span> : null}
+          {/* 做饭时最先想知道「要多久」，所以只给耗时配图标和主色，
+              其余信息保持灰，扫一眼就能抓住重点。 */}
+          {recipe.time ? (
+            <span className="meta-strong">
+              <Icon name="clock" size={11} width={1.9} />
+              {recipe.time}
+            </span>
+          ) : null}
+          <span>{stepCount ? `${stepCount} 步` : `${ingredientCount(recipe)} 种食材`}</span>
+        </span>
         {hint ? (
           <span className="wx-row-hint">
             <Highlight text={hint} tokens={tokens} />
@@ -92,7 +108,7 @@ function WxRow({ recipe, hint, tokens, onOpen, onLongPress }) {
   );
 }
 
-export default function Library({ recipes, query, onQuery, tag, onTag, onOpen, onCreate, onScan, onSettings, offline, uiStyle = 'wechat', onLongPress, user, onProfile, searchOpen = false, onCloseSearch }) {
+export default function Library({ recipes, query, onQuery, tag, onTag, onOpen, onCreate, onScan, onSettings, offline, layout = 'list', onLongPress, user, onProfile, searchOpen = false, onCloseSearch }) {
   const searchRef = useRef(null);
   const nick = (user && user.nick) || '';
   const initial = (nick || (user && user.username) || '我').trim().slice(0, 1);
@@ -204,7 +220,7 @@ export default function Library({ recipes, query, onQuery, tag, onTag, onOpen, o
       ) : null}
 
       {results.length ? (
-        uiStyle === 'wechat-grid' ? (
+        layout === 'grid' ? (
           <div className="grid">
             {results.map(({ recipe, hint }) => (
               <Card key={recipe.id} recipe={recipe} hint={hint} tokens={tokens} onOpen={onOpen} onLongPress={onLongPress} />

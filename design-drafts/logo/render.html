@@ -1,0 +1,39 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><style>
+  body{margin:0;background:#fff;display:flex;gap:24px;padding:24px;flex-wrap:wrap}
+  canvas{display:block;border:1px solid #eee}
+</style></head>
+<body>
+<canvas id="c512" width="512" height="512"></canvas>
+<canvas id="c1024" width="1024" height="1024"></canvas>
+<script>
+function draw(id, size) {
+  const c = document.getElementById(id), g = c.getContext('2d');
+  const s = size / 512;
+  const r = 112 * s;
+  // 圆角矩形
+  g.fillStyle = '#111111';
+  g.beginPath();
+  g.moveTo(r, 0);
+  g.lineTo(size - r, 0);
+  g.quadraticCurveTo(size, 0, size, r);
+  g.lineTo(size, size - r);
+  g.quadraticCurveTo(size, size, size - r, size);
+  g.lineTo(r, size);
+  g.quadraticCurveTo(0, size, 0, size - r);
+  g.lineTo(0, r);
+  g.quadraticCurveTo(0, 0, r, 0);
+  g.closePath();
+  g.fill();
+  // 汉字
+  g.fillStyle = '#ffffff';
+  g.font = `700 ${300 * s}px -apple-system, "PingFang SC", "Helvetica Neue", sans-serif`;
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  g.fillText('灼', size / 2, size / 2 + 6 * s);
+}
+draw('c512', 512);
+draw('c1024', 1024);
+window.__ready = true;
+</script>
+</body></html>

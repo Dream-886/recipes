@@ -98,10 +98,11 @@ input, textarea { -webkit-appearance: none; appearance: none; border-radius: 0; 
   display: flex;
   align-items: center;
   justify-content: center;
+  /* 浅暖纸底 + 暖墨字：一屏菜摆着像一叠纸，不像彩色糖豆 */
   background:
-    radial-gradient(120% 100% at 0% 0%, rgba(255, 255, 255, 0.32), transparent 55%),
-    linear-gradient(150deg, var(--tone-b, #e8a17a), var(--tone-a, #b4441c));
-  color: rgba(255, 255, 255, 0.94);
+    radial-gradient(120% 100% at 0% 0%, rgba(255, 255, 255, 0.5), transparent 58%),
+    linear-gradient(150deg, var(--tone-a, #e9dfcd), var(--tone-b, #dccdb4));
+  color: var(--ink, #221d18);
   overflow: hidden;
 }
 .photo-fill b {
@@ -109,7 +110,8 @@ input, textarea { -webkit-appearance: none; appearance: none; border-radius: 0; 
   font-weight: 600;
   font-size: 1.9em;
   letter-spacing: 0.04em;
-  text-shadow: 0 2px 16px rgba(60, 20, 0, 0.22);
+  opacity: 0.55;
+  text-shadow: none;
 }
 
 /* ── 菜谱库 ───────────────────────────────────────────── */
@@ -278,8 +280,8 @@ input, textarea { -webkit-appearance: none; appearance: none; border-radius: 0; 
   aspect-ratio: 1 / 1;
   overflow: hidden;
   background:
-    radial-gradient(120% 100% at 0% 0%, rgba(255, 255, 255, 0.3), transparent 55%),
-    linear-gradient(150deg, var(--tone-b, #e8a17a), var(--tone-a, #b4441c));
+    radial-gradient(120% 100% at 0% 0%, rgba(255, 255, 255, 0.5), transparent 58%),
+    linear-gradient(150deg, var(--tone-a, #e9dfcd), var(--tone-b, #dccdb4));
 }
 .card-cover > img {
   width: 100%;
@@ -294,8 +296,9 @@ input, textarea { -webkit-appearance: none; appearance: none; border-radius: 0; 
   font-family: var(--serif);
   font-size: 54px;
   font-weight: 600;
-  color: rgba(255, 255, 255, 0.92);
-  text-shadow: 0 3px 18px rgba(60, 20, 0, 0.25);
+  color: var(--ink, #221d18);
+  opacity: 0.55;
+  text-shadow: none;
 }
 .card-steps {
   position: absolute;

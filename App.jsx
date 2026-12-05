@@ -14,7 +14,7 @@ import { asText, copyText } from './lib/format.js';
 import { allRecipes, deleteImages, deleteRecipe, putImage, putRecipe, uid } from './lib/db.js';
 import { cloudReady, fetchRecipes, pushLocalToCloud, pushRecipe, removeRecipe, uploadPhoto } from './lib/cloud.js';
 import { SEED_RECIPES } from './lib/seed.js';
-import { useUiStyle } from './lib/ui.js';
+import { useLayout } from './lib/ui.js';
 import { refreshApp } from './lib/version.js';
 import { toggleFavorite, forgetRecipe, useLibrary } from './lib/library.js';
 import { forgetServings } from './lib/scaling.js';
@@ -80,7 +80,7 @@ export default function App() {
   const [sheet, setSheet] = useState(null);
   const [sheetSure, setSheetSure] = useState(false);
   const [shareFor, setShareFor] = useState(null);
-  const uiStyle = useUiStyle();
+  const layout = useLayout();
   const auth = useAuth();
   const library = useLibrary();
   // 每一页各记一个滚动位置，来回切标签还能回到原处。
@@ -574,7 +574,7 @@ export default function App() {
             onCreate={() => openEditor({ photos: [] })}
             onScan={() => go({ name: 'scan', from: { name: 'library' } }, 'push')}
             offline={offline}
-            uiStyle={uiStyle}
+            layout={layout}
             onLongPress={openSheet}
             user={auth.user}
             onProfile={() => goTab('me')}
