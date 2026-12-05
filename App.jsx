@@ -31,7 +31,7 @@ import Admin from './screens/Admin.jsx';
 import Points from './screens/Points.jsx';
 import Login from './screens/Login.jsx';
 import { haptic } from './lib/haptic.js';
-import { refresh as refreshAuth, signOut, useAuth } from './lib/auth.js';
+import { refresh as refreshAuth, signOut, takePreloaded, useAuth } from './lib/auth.js';
 
 const byUpdated = (a, b) => (b.updatedAt || 0) - (a.updatedAt || 0);
 
@@ -106,7 +106,10 @@ export default function App() {
     if (!silent) setRecipes(null);
     setLoadError('');
     try {
-      const remote = await fetchRecipes();
+      // 启动那一趟已经和登录校验一起发出去了，这里直接取结果；
+      // 没有的话（刷新、切账号）再自己拉一次。
+      const preloaded = silent ? null : takePreloaded();
+      const remote = await (preloaded || fetchRecipes());
       if (!mine.alive) return;
       if (!remote) {
         setOffline(true);
