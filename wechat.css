@@ -208,7 +208,8 @@ html[data-layout] .lib-head h1 {
   color: var(--wx-ink);
 }
 html[data-layout] .lib-sub { margin-top: 6px; font-size: var(--fs-13); color: var(--wx-muted); letter-spacing: -0.01em; }
-html[data-layout] .lib-head .round {
+html[data-layout] .lib-head .round,
+html[data-layout] .lib-bar .round {
   display: grid;
   place-items: center;
   width: 34px;
@@ -1787,30 +1788,50 @@ html[data-layout] .screen-frame.dragging { animation: none; transition: none; }
   to { opacity: 1; transform: translate3d(0, 0, 0); }
 }
 
-/* ── 大标题随滚动收成小标题条 ─────────────────────── */
-html[data-layout] .lib-head {
+/* ── 顶部小标题栏：滚过大标题之后才浮出来 ─────────────
+   原来是大标题原地缩成小标题条，收起的瞬间整块高度变了，
+   右上角的按钮跟着挪位置，看着跳一下。现在拆成两条：
+   · .lib-head 是随内容一起滚走的大标题，右上角按钮就在这一行；
+   · .lib-bar 是贴在顶部的小标题栏，滚过大标题后淡入。
+   它用负的下边距把自己抽离文档流，页面顶部不会多出一条空白。 */
+html[data-layout] .lib-head { position: relative; z-index: 1; }
+html[data-layout] .lib-bar {
   position: sticky;
   top: 0;
-  z-index: 15;
-  transition: padding 0.22s ease, background 0.22s ease;
-}
-html[data-layout] .lib-head h1 { transition: font-size 0.22s ease; }
-html[data-layout] .lib-head .lib-sub { transition: opacity 0.16s ease; }
-html[data-layout] .lib-head.collapsed {
+  z-index: 16;
+  display: flex;
   align-items: center;
-  padding: 8px 16px;
+  justify-content: space-between;
+  gap: 12px;
+  height: 52px;
+  margin-bottom: -52px;
+  padding: 0 16px;
+  background: transparent;
+  border-bottom: 0.5px solid transparent;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity 0.18s ease, background 0.18s ease, border-color 0.18s ease;
+}
+html[data-layout] .lib-bar.on {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
   background: var(--wx-nav);
   -webkit-backdrop-filter: var(--wx-blur);
   backdrop-filter: var(--wx-blur);
-  border-bottom: 0.5px solid var(--wx-line);
+  border-bottom-color: var(--wx-line);
 }
-html[data-layout] .lib-head.collapsed > div { flex: 1; min-width: 0; }
-html[data-layout] .lib-head.collapsed h1 { font-size: var(--fs-17); letter-spacing: 0; }
-html[data-layout] .lib-head.collapsed .lib-sub { opacity: 0; height: 0; margin: 0; overflow: hidden; }
+html[data-layout] .lib-bar-title {
+  font-family: var(--serif);
+  font-size: var(--fs-17);
+  font-weight: 700;
+  letter-spacing: 0;
+  color: var(--wx-ink);
+}
 @media (prefers-reduced-motion: reduce) {
   html[data-layout] .screen-frame,
-  html[data-layout] .lib-head,
-  html[data-layout] .lib-head h1 { animation: none !important; transition: none !important; }
+  html[data-layout] .lib-bar { animation: none !important; transition: none !important; }
 }
 
 /* 头部右侧两个按钮要贴在一起，不能跟着 space-between 各奔东西 */
@@ -1820,16 +1841,9 @@ html[data-layout] .lib-head-actions {
   gap: 0;
   flex: none;
 }
-/* 收起后的小标题：换节点而不是字号过渡，避免样式重算卡住 */
-html[data-layout] .lib-head .lib-title-small {
-  font-size: var(--fs-17);
-  font-weight: 700;
-  letter-spacing: 0;
-  color: var(--wx-ink);
-}
-
 /* 右上角头像：点进去是「我的」 */
-html[data-layout] .lib-head .avatar-btn {
+html[data-layout] .lib-head .avatar-btn,
+html[data-layout] .lib-bar .avatar-btn {
   width: 36px;
   height: 36px;
   border-radius: 50%;
@@ -1843,9 +1857,12 @@ html[data-layout] .lib-head .avatar-btn {
   font-size: var(--fs-14);
   font-weight: 600;
 }
-html[data-layout] .lib-head .avatar-btn img { width: 100%; height: 100%; object-fit: cover; }
-html[data-layout] .lib-head .avatar-btn:active { transform: scale(0.94); }
-html[data-layout] .lib-head .avatar-btn b { font-weight: 600; }
+html[data-layout] .lib-head .avatar-btn img,
+html[data-layout] .lib-bar .avatar-btn img { width: 100%; height: 100%; object-fit: cover; }
+html[data-layout] .lib-head .avatar-btn:active,
+html[data-layout] .lib-bar .avatar-btn:active { transform: scale(0.94); }
+html[data-layout] .lib-head .avatar-btn b,
+html[data-layout] .lib-bar .avatar-btn b { font-weight: 600; }
 
 /* ── 登录 / 注册 ───────────────────────────────────── */
 html[data-layout] .auth {

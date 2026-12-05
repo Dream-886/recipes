@@ -157,47 +157,54 @@ export default function Library({ recipes, query, onQuery, tag, onTag, onOpen, o
     if (onOpen) onOpen(id);
   };
 
-  // 大标题随滚动收成小标题条：只改一个 class，动效交给 CSS。
+  // 大标题滚出去以后，顶部才浮出一条小标题栏。
+  // 大标题本身跟着内容一起滚走，不再原地缩小——这样右上角的相机、新建、头像
+  // 始终待在自己那一行，往下滑不会被换成另一套按钮、看着跳一下。
   const [collapsed, setCollapsed] = useState(false);
   useEffect(() => {
-    const onScroll = () => setCollapsed(window.scrollY > 16);
+    const onScroll = () => setCollapsed(window.scrollY > 56);
     window.addEventListener('scroll', onScroll, { passive: true });
     onScroll();
     return () => window.removeEventListener('scroll', onScroll);
   }, []);
 
+  const actions = (
+    <div className="lib-head-actions">
+      <button className="round plain" onClick={onScan} aria-label="识别配方">
+        <Icon name="camera" size={20} />
+      </button>
+      <button className="round plain" onClick={onCreate} aria-label="新建菜谱">
+        <Icon name="plus" size={20} width={2.1} />
+      </button>
+      {onProfile ? (
+        <button className="round avatar-btn" onClick={onProfile} aria-label="我的">
+          {user && user.avatar ? <img src={user.avatar} alt="" /> : <b>{initial}</b>}
+        </button>
+      ) : onSettings ? (
+        <button className="round plain" onClick={onSettings} aria-label="设置">
+          <Icon name="settings" size={21} />
+        </button>
+      ) : null}
+    </div>
+  );
+
   return (
     <div className="library screen-enter">
-      <header className={`lib-head${collapsed ? ' collapsed' : ''}`}>
+      {/* 滚动后才出现的小标题栏：贴在顶上，靠 margin-bottom 负值不占位，
+          所以页面顶部看起来还是原来那个大标题，一点没变。 */}
+      <div className={`lib-bar${collapsed ? ' on' : ''}`} aria-hidden={!collapsed}>
+        <span className="lib-bar-title">灼记</span>
+        {actions}
+      </div>
+
+      <header className="lib-head">
         <div>
-          {collapsed ? (
-            <span className="lib-title-small">灼记</span>
-          ) : (
-            <>
-              <h1>我的菜谱</h1>
-              <p className="lib-sub">
-                {recipes.length ? `已收好 ${recipes.length} 道配方` : '把配方一张张收进来'}
-              </p>
-            </>
-          )}
+          <h1>我的菜谱</h1>
+          <p className="lib-sub">
+            {recipes.length ? `已收好 ${recipes.length} 道配方` : '把配方一张张收进来'}
+          </p>
         </div>
-        <div className="lib-head-actions">
-          <button className="round plain" onClick={onScan} aria-label="识别配方">
-            <Icon name="camera" size={20} />
-          </button>
-          <button className="round plain" onClick={onCreate} aria-label="新建菜谱">
-            <Icon name="plus" size={20} width={2.1} />
-          </button>
-          {onProfile ? (
-            <button className="round avatar-btn" onClick={onProfile} aria-label="我的">
-              {user && user.avatar ? <img src={user.avatar} alt="" /> : <b>{initial}</b>}
-            </button>
-          ) : onSettings ? (
-            <button className="round plain" onClick={onSettings} aria-label="设置">
-              <Icon name="settings" size={21} />
-            </button>
-          ) : null}
-        </div>
+        {actions}
       </header>
 
       {recipes.length ? (
