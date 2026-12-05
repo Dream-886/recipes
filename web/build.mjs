@@ -75,7 +75,13 @@ await writeFile(
   path.join(dist, 'index.html'),
   indexHtml
     .replace('./app.css', `./app.css?v=${fingerprint}`)
-    .replace('./app.js', `./app.js?v=${fingerprint}`),
+    // 先把 script 的地址补上指纹，再插 modulepreload，顺序反了会把两处都吃掉。
+    .replace('./app.js', `./app.js?v=${fingerprint}`)
+    // 让浏览器在解析到 script 标签之前就开始下载主包，弱网下能早一两百毫秒。
+    .replace(
+      '<script type="module"',
+      `<link rel="modulepreload" href="./app.js?v=${fingerprint}" />\n    <script type="module"`,
+    ),
 );
 await cp(path.join(here, 'manifest.webmanifest'), path.join(dist, 'manifest.webmanifest'));
 await cp(path.join(here, 'icon.svg'), path.join(dist, 'icon.svg'));
