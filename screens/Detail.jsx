@@ -70,8 +70,8 @@ export default function Detail({ recipe, onBack, onEdit, onDelete, onCopy, onSta
             <button
               className={`round plain${added ? ' solid' : ''}`}
               onClick={onAddToMine}
-              aria-label="添加到我的菜谱库"
-              title="添加到我的菜谱库"
+              aria-label="添加到我的菜谱"
+              title="添加到我的菜谱"
             >
               <Icon name={added ? 'check' : 'download'} size={19} width={2} />
             </button>

@@ -322,7 +322,7 @@ export default function Admin({ user, onBack }) {
                       onClick={() =>
                         ask(
                           item.deleted ? '恢复这道菜？' : '隐藏这道菜？',
-                          item.deleted ? `「${item.title}」会重新出现在菜谱库。` : `「${item.title}」会从菜谱库和广场消失（可恢复）。`,
+                          item.deleted ? `「${item.title}」会重新出现在首页。` : `「${item.title}」会从首页和广场消失（可恢复）。`,
                           () => act(() => adminFlagRecipe(item.id, !item.deleted), item.deleted ? '已恢复' : '已隐藏'),
                         )
                       }

@@ -368,7 +368,7 @@ export default function App() {
     haptic('light');
     refreshAuth();
     setRecipes((list) => [stored, ...(list || []).filter((item) => item.id !== stored.id)]);
-    notify('已加到我的菜谱库');
+    notify('已加到我的菜谱');
   };
 
   const save = async (draft) => {
@@ -442,7 +442,7 @@ export default function App() {
     refreshAuth();
     setRecipes((list) => [recipe, ...(list || []).filter((item) => item.id !== recipe.id)]);
     setView({ name: 'detail', id: recipe.id });
-    notify(wasEdit ? '已保存修改' : '已存进菜谱库');
+    notify(wasEdit ? '已保存修改' : '已存进灼记');
   };
 
   const remove = async (recipe) => {
@@ -498,7 +498,7 @@ export default function App() {
     const url = 'https://dream-886.github.io/recipes/';
     if (navigator.share) {
       try {
-        await navigator.share({ title: '菜谱库', text: '咱家的菜谱都在这儿', url });
+        await navigator.share({ title: '灼记', text: '咱家的菜谱都在这儿', url });
         return;
       } catch {}
     }
@@ -520,9 +520,9 @@ export default function App() {
     return (
       <div className="auth">
         <div className="auth-brand">
-          <span className="auth-mark">菜</span>
+          <span className="auth-mark">灼</span>
           <h1>等管理员通过</h1>
-          <p>账号建好了，管理员点了通过就能进菜谱库</p>
+          <p>账号建好了，管理员点了通过就能进灼记</p>
         </div>
         <button type="button" className="btn primary auth-submit" onClick={() => refreshAuth()}>
           看看通过了没
@@ -619,7 +619,7 @@ export default function App() {
             <Icon name="info" size={28} />
             <p>{recipes ? '这道菜可能已经被删掉了' : '正在打开…'}</p>
             {recipes ? (
-              <button className="btn ghost" onClick={() => go({ name: 'library' }, 'pop')}>回到菜谱库</button>
+              <button className="btn ghost" onClick={() => go({ name: 'library' }, 'pop')}>回到首页</button>
             ) : null}
           </div>
         ) : null}
@@ -702,7 +702,7 @@ export default function App() {
         {view.name === 'detail' && !current ? (
           <div className="empty">
             <h2>这条菜谱不见了</h2>
-            <button className="btn primary" onClick={back}>回到菜谱库</button>
+            <button className="btn primary" onClick={back}>回到首页</button>
           </div>
         ) : null}
 

@@ -66,7 +66,7 @@ export default function Login({ onDone, notice }) {
         {notice ? <p className="auth-notice">{notice}</p> : null}
 
       <div className="auth-brand">
-          <span className="auth-mark">菜</span>
+          <span className="auth-mark">灼</span>
           <h1>账号建好了</h1>
           <p>把下面这串记在备忘录里，忘了密码就靠它</p>
         </div>
@@ -75,7 +75,7 @@ export default function Login({ onDone, notice }) {
           <b>{created.recover || '——'}</b>
         </div>
         {created.user && created.user.approved === false ? (
-          <p className="auth-notice">账号要等管理员点了通过，才能进菜谱库。</p>
+          <p className="auth-notice">账号要等管理员点了通过，才能进灼记。</p>
         ) : null}
         <button
           type="button"
@@ -85,7 +85,7 @@ export default function Login({ onDone, notice }) {
             if (onDone) onDone();
           }}
         >
-          进菜谱库
+          进灼记
         </button>
       </div>
     );
@@ -96,8 +96,8 @@ export default function Login({ onDone, notice }) {
       {notice ? <p className="auth-notice">{notice}</p> : null}
 
       <div className="auth-brand">
-        <span className="auth-mark">菜</span>
-        <h1>菜谱库</h1>
+        <span className="auth-mark">灼</span>
+        <h1>灼记</h1>
         <p>一家人加的菜，谁打开都看得见</p>
       </div>
 

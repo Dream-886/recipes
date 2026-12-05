@@ -14,7 +14,7 @@ export default function Splash({ failed = false, message = '', onRetry }) {
 
   return (
     <div className="splash">
-      <span className="splash-mark">菜</span>
+      <span className="splash-mark">灼</span>
       {failed ? (
         <>
           <p>{message || '连不上服务器'}</p>
@@ -25,7 +25,7 @@ export default function Splash({ failed = false, message = '', onRetry }) {
         </>
       ) : (
         <>
-          <p>正在打开菜谱库…</p>
+          <p>正在打开灼记…</p>
           {slow ? <small className="splash-hint">网络有点慢，再等一下</small> : null}
         </>
       )}
