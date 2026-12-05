@@ -48,7 +48,23 @@ CREATE TABLE photo_chunks (
   data BLOB NOT NULL, PRIMARY KEY (key, variant, idx)
 );
 CREATE INDEX idx_recipes_updated ON recipes (updated_at DESC);
+
+-- 通知：公告（user_id 为空）和只发给某个人的账号消息共用一张表
+CREATE TABLE notifications (
+  id TEXT PRIMARY KEY, kind TEXT NOT NULL DEFAULT 'notice',
+  title TEXT NOT NULL DEFAULT '', body TEXT NOT NULL DEFAULT '',
+  user_id TEXT NOT NULL DEFAULT '', created_by TEXT NOT NULL DEFAULT '',
+  created_at INTEGER NOT NULL, active INTEGER NOT NULL DEFAULT 1
+);
+CREATE TABLE notification_read (
+  user_id TEXT NOT NULL, notification_id TEXT NOT NULL, read_at INTEGER NOT NULL,
+  PRIMARY KEY (user_id, notification_id)
+);
 ```
+
+> 通知中心：`/api/notifications` 是收件箱，`/api/notifications/count` 只取未读数，
+> `/api/notifications/read` 支持单条（`{id}`）和全部（`{all:true}`）。
+> 公告仍走 `/api/notice`：只返回「最新一条还没看过的全员公告」，用来弹窗。
 
 ## 部署
 

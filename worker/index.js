@@ -162,11 +162,39 @@ async function readSettings(env) {
 
 // 公告：管理员发一条，所有人下次打开时弹一次，点「知道了」就记下，不再弹。
 // 发了新的（id 变了）才会再弹。停用表示撤回，等于没发。
+// 通知：一条记录，靠 user_id 区分「全员」和「只给某个人」。
+//   * kind = notice：公告，user_id 为空，打开应用弹一次；
+//   * kind = account：账号状态（审核通过、被停用、密码被重置），只给本人；
+//   * kind = system：系统消息，暂时也走全员。
+// 已读记在 notification_read 里，换设备不会重复提醒。
+const newNotifId = () => `n_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
+
 async function currentNotice(env) {
   const row = await env.DB.prepare(
-    'SELECT id, title, body, created_at FROM notices WHERE active = 1 ORDER BY created_at DESC LIMIT 1',
+    "SELECT id, kind, title, body, created_at FROM notifications WHERE kind = 'notice' AND user_id = '' AND active = 1 ORDER BY created_at DESC LIMIT 1",
   ).first();
   return row || null;
+}
+
+// 给某个人发一条通知（账号类回执，不进公告弹窗）。
+async function notifyUser(env, userId, kind, title, body) {
+  if (!userId) return;
+  await env.DB.prepare(
+    'INSERT INTO notifications (id, kind, title, body, user_id, created_by, created_at, active) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, 1)',
+  )
+    .bind(newNotifId(), kind, title, body, userId, 'system', Date.now())
+    .run();
+}
+
+async function unreadCount(env, user) {
+  const row = await env.DB.prepare(
+    `SELECT COUNT(*) AS n FROM notifications n
+     WHERE (n.user_id = '' OR n.user_id = ?1) AND n.active = 1
+       AND NOT EXISTS (SELECT 1 FROM notification_read r WHERE r.user_id = ?1 AND r.notification_id = n.id)`,
+  )
+    .bind(user.id)
+    .first();
+  return (row && row.n) || 0;
 }
 
 async function adminSendNotice(request, env, user) {
@@ -174,17 +202,17 @@ async function adminSendNotice(request, env, user) {
   const title = str(body.title, 60).trim();
   const text = str(body.body, 600).trim();
   if (!text) return json({ error: '公告内容不能空着' }, 400);
-  const id = `n_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
   await env.DB.batch([
-    env.DB.prepare('UPDATE notices SET active = 0 WHERE active = 1'),
-    env.DB.prepare('INSERT INTO notices (id, title, body, created_by, created_at, active) VALUES (?1, ?2, ?3, ?4, ?5, 1)')
-      .bind(id, title, text, user.id, Date.now()),
+    env.DB.prepare("UPDATE notifications SET active = 0 WHERE kind = 'notice' AND user_id = '' AND active = 1"),
+    env.DB.prepare(
+      "INSERT INTO notifications (id, kind, title, body, user_id, created_by, created_at, active) VALUES (?1, 'notice', ?2, ?3, '', ?4, ?5, 1)",
+    ).bind(newNotifId(), title, text, user.id, Date.now()),
   ]);
   return json({ notice: await currentNotice(env) });
 }
 
 async function adminClearNotice(env) {
-  await env.DB.prepare('UPDATE notices SET active = 0 WHERE active = 1').run();
+  await env.DB.prepare("UPDATE notifications SET active = 0 WHERE kind = 'notice' AND user_id = '' AND active = 1").run();
   return json({ notice: null });
 }
 
@@ -497,21 +525,34 @@ async function adminPatchUser(request, env, me, id) {
   if (!target) return json({ error: '没有这个账号' }, 404);
 
   const self = target.id === me.id;
+  // 每个管理动作都给本人留一条回执，用户打开「通知」能看到发生了什么。
+  const notes = [];
 
   // 停用 / 启用：停用顺手把会话掐掉。
   if ((body.status === 0 || body.status === 1) && !self) {
     await env.DB.prepare('UPDATE users SET status = ?2 WHERE id = ?1').bind(id, body.status).run();
     if (body.status === 0) await env.DB.prepare('DELETE FROM sessions WHERE user_id = ?1').bind(id).run();
+    notes.push(
+      body.status === 0
+        ? ['账号已被停用', '管理员停用了这个账号。有疑问可以联系管理员恢复。']
+        : ['账号已恢复', '账号现在可以正常使用了。'],
+    );
   }
 
   // 升管 / 撤管：不能撤自己，免得整站没人能管。
   if ((body.role === 'admin' || body.role === 'user') && !self) {
     await env.DB.prepare('UPDATE users SET role = ?2 WHERE id = ?1').bind(id, body.role).run();
+    notes.push(
+      body.role === 'admin'
+        ? ['现在你是管理员', '「我的」里多出了管理员设置，可以管理用户和菜谱。']
+        : ['权限已调整', '管理员权限已被收回，现在是普通用户。'],
+    );
   }
 
   // 审核通过
   if (body.approved === 1 || body.approved === 0) {
     await env.DB.prepare('UPDATE users SET approved = ?2 WHERE id = ?1').bind(id, body.approved).run();
+    if (body.approved === 1) notes.push(['账号已通过审核', '现在可以添加和查看菜谱了。']);
   }
 
   // 管理员改资料：昵称、用户名、密码、头像、积分、称号
@@ -540,6 +581,7 @@ async function adminPatchUser(request, env, me, id) {
       .bind(id, passHash, salt, ITERATIONS)
       .run();
     await env.DB.prepare('DELETE FROM sessions WHERE user_id = ?1').bind(id).run();
+    notes.push(['密码已被重置', '管理员重置了你的密码，原来的登录已经失效，请用新密码重新登录并尽快改掉。']);
   }
 
   if (typeof body.avatar === 'string') {
@@ -562,6 +604,10 @@ async function adminPatchUser(request, env, me, id) {
       if (!found) return json({ error: '没有这个称号' }, 400);
     }
     await env.DB.prepare('UPDATE users SET title = ?2 WHERE id = ?1').bind(id, title).run();
+  }
+
+  for (const [title, body] of notes) {
+    await notifyUser(env, id, 'account', title, body);
   }
 
   return json({ ok: true });
@@ -832,7 +878,7 @@ export default {
         if (!user) return unauthorized();
         const notice = await currentNotice(env);
         if (!notice) return json({ notice: null });
-        const seen = await env.DB.prepare('SELECT 1 AS ok FROM notice_seen WHERE user_id = ?1 AND notice_id = ?2')
+        const seen = await env.DB.prepare('SELECT 1 AS ok FROM notification_read WHERE user_id = ?1 AND notification_id = ?2')
           .bind(user.id, notice.id)
           .first();
         return json({ notice: seen ? null : notice });
@@ -843,11 +889,61 @@ export default {
         const id = str(body.id, 60).trim();
         if (!id) return json({ ok: false }, 400);
         await env.DB.prepare(
-          'INSERT INTO notice_seen (user_id, notice_id, seen_at) VALUES (?1, ?2, ?3) ON CONFLICT(user_id, notice_id) DO NOTHING',
+          'INSERT INTO notification_read (user_id, notification_id, read_at) VALUES (?1, ?2, ?3) ON CONFLICT(user_id, notification_id) DO NOTHING',
         )
           .bind(user.id, id, Date.now())
           .run();
-        return json({ ok: true });
+        return json({ ok: true, unread: await unreadCount(env, user) });
+      }
+
+      // 通知收件箱：公告 + 只发给自己的账号消息，按时间倒序。
+      if (path === '/api/notifications' && request.method === 'GET') {
+        if (!user) return unauthorized();
+        const rows = await env.DB.prepare(
+          `SELECT n.id, n.kind, n.title, n.body, n.created_at,
+                  CASE WHEN r.notification_id IS NULL THEN 0 ELSE 1 END AS seen
+           FROM notifications n
+           LEFT JOIN notification_read r ON r.notification_id = n.id AND r.user_id = ?1
+           WHERE (n.user_id = '' OR n.user_id = ?1) AND n.active = 1
+           ORDER BY n.created_at DESC LIMIT 60`,
+        )
+          .bind(user.id)
+          .all();
+        return json({ list: rows.results || [], unread: await unreadCount(env, user) });
+      }
+      if (path === '/api/notifications/count' && request.method === 'GET') {
+        if (!user) return unauthorized();
+        return json({ unread: await unreadCount(env, user) });
+      }
+      if (path === '/api/notifications/read' && request.method === 'POST') {
+        if (!user) return unauthorized();
+        const body = (await request.json().catch(() => null)) || {};
+        const now = Date.now();
+        if (body.all) {
+          await env.DB.prepare(
+            `INSERT OR IGNORE INTO notification_read (user_id, notification_id, read_at)
+             SELECT ?1, n.id, ?2 FROM notifications n
+             WHERE (n.user_id = '' OR n.user_id = ?1) AND n.active = 1
+               AND NOT EXISTS (SELECT 1 FROM notification_read r WHERE r.user_id = ?1 AND r.notification_id = n.id)`,
+          )
+            .bind(user.id, now)
+            .run();
+          return json({ ok: true, unread: 0 });
+        }
+        const id = str(body.id, 60).trim();
+        if (!id) return json({ error: '要说明是哪一条' }, 400);
+        const exists = await env.DB.prepare(
+          "SELECT 1 AS ok FROM notifications WHERE id = ?1 AND (user_id = '' OR user_id = ?2)",
+        )
+          .bind(id, user.id)
+          .first();
+        if (!exists) return json({ error: '没有这条通知' }, 404);
+        await env.DB.prepare(
+          'INSERT OR IGNORE INTO notification_read (user_id, notification_id, read_at) VALUES (?1, ?2, ?3)',
+        )
+          .bind(user.id, id, now)
+          .run();
+        return json({ ok: true, unread: await unreadCount(env, user) });
       }
 
       if (path === '/api/ai/status' && request.method === 'GET') {

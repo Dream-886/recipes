@@ -2735,3 +2735,102 @@ html[data-theme][data-layout][data-dark] .splash-v span { color: var(--wx-ink); 
 html[data-layout][data-dark] .splash-rule { background: rgba(255, 255, 255, 0.16); }
 html[data-layout][data-dark] .splash-sub-v span { color: rgba(235, 235, 245, 0.34); }
 html[data-layout][data-dark] .splash-latin { color: rgba(235, 235, 245, 0.2); }
+
+/* ── 通知收件箱 ───────────────────────────────────────
+   三类消息（公告 / 账号 / 系统）放在同一个列表里，
+   靠一个描边图标区分类型，不做彩色标签。 */
+html[data-layout] .notif-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 10px 16px calc(28px + env(safe-area-inset-bottom));
+}
+html[data-layout] .notif-card {
+  display: block;
+  width: 100%;
+  text-align: left;
+  padding: 13px 15px;
+  border-radius: var(--wx-r-card);
+  background: var(--wx-surface);
+  box-shadow: inset 0 0 0 1px var(--wx-line);
+  color: var(--wx-ink);
+  transition: transform 0.16s cubic-bezier(0.22, 0.9, 0.26, 1);
+}
+html[data-layout] .notif-card:active { transform: scale(0.988); }
+html[data-layout] .notif-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+html[data-layout] .notif-mark {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: var(--wx-tag);
+  color: var(--wx-blue);
+}
+html[data-layout] .notif-card.unread .notif-mark { background: var(--wx-blue); color: #fff; }
+html[data-layout] .notif-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--fs-15);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+html[data-layout] .notif-card:not(.unread) .notif-title { font-weight: 500; color: var(--wx-muted); }
+html[data-layout] .notif-dot {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--wx-red);
+}
+html[data-layout] .notif-time {
+  flex: none;
+  font-size: var(--fs-11);
+  color: var(--wx-faint);
+}
+/* 收起时两行，点开看全文——列表里不被长公告撑爆。 */
+html[data-layout] .notif-body {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  margin-top: 7px;
+  font-size: var(--fs-13);
+  line-height: 1.56;
+  color: var(--wx-muted);
+  white-space: pre-wrap;
+}
+html[data-layout] .notif-card.open .notif-body {
+  display: block;
+  overflow: visible;
+  -webkit-line-clamp: none;
+}
+
+/* 「我的」里那一行：未读数做成小圆角标签 */
+html[data-layout] .prof-row-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+html[data-layout] .prof-badge {
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 10px;
+  background: var(--wx-red);
+  color: #fff;
+  font-size: var(--fs-11);
+  font-style: normal;
+  font-weight: 600;
+  line-height: 1;
+  display: grid;
+  place-items: center;
+}

@@ -12,7 +12,7 @@ import Splash from './components/Splash.jsx';
 import { TimerIndicator, TimerSheet } from './components/TimerButton.jsx';
 import { asText, copyText } from './lib/format.js';
 import { allRecipes, deleteImages, deleteRecipe, putImage, putRecipe, uid } from './lib/db.js';
-import { cloudReady, fetchRecipes, pushLocalToCloud, pushRecipe, removeRecipe, uploadPhoto } from './lib/cloud.js';
+import { cloudReady, fetchRecipes, pushLocalToCloud, pushRecipe, removeRecipe, unreadNotifications, uploadPhoto } from './lib/cloud.js';
 import { SEED_RECIPES } from './lib/seed.js';
 import { useLayout } from './lib/ui.js';
 import { refreshApp } from './lib/version.js';
@@ -29,6 +29,7 @@ import Square from './screens/Square.jsx';
 import ProfileEdit from './screens/ProfileEdit.jsx';
 import Admin from './screens/Admin.jsx';
 import Points from './screens/Points.jsx';
+import Notifications from './screens/Notifications.jsx';
 import Login from './screens/Login.jsx';
 import { haptic } from './lib/haptic.js';
 import { refresh as refreshAuth, signOut, takePreloaded, useAuth } from './lib/auth.js';
@@ -80,6 +81,8 @@ export default function App() {
   const [sheet, setSheet] = useState(null);
   const [sheetSure, setSheetSure] = useState(false);
   const [shareFor, setShareFor] = useState(null);
+  // 未读通知数：挂在「我的 → 通知」那一行，读完由通知页回写。
+  const [unread, setUnread] = useState(0);
   const layout = useLayout();
   const auth = useAuth();
   const library = useLibrary();
@@ -96,6 +99,21 @@ export default function App() {
   }, []);
 
   useEffect(() => () => { if (toastTimer.current) clearTimeout(toastTimer.current); }, []);
+
+  // 通知未读数：进应用拿一次；公告弹窗点了「知道了」也重新算一遍。
+  const refreshUnread = useCallback(() => {
+    if (!auth.user) {
+      setUnread(0);
+      return;
+    }
+    unreadNotifications()
+      .then((data) => setUnread((data && data.unread) || 0))
+      .catch(() => {});
+  }, [auth.user]);
+
+  useEffect(() => {
+    refreshUnread();
+  }, [refreshUnread]);
 
   // 拉一次云端菜谱，返回 Promise；下拉刷新和首次加载共用这一份逻辑。
   // silent 为真时不把列表清成 null（那样整页会闪成开屏），只在后台换数据。
@@ -225,13 +243,14 @@ export default function App() {
     if (view.name === 'profile-edit') return go({ name: 'profile' }, 'pop');
     if (view.name === 'admin') return go({ name: 'profile' }, 'pop');
     if (view.name === 'points') return go({ name: 'profile' }, 'pop');
+    if (view.name === 'notifications') return go({ name: 'profile' }, 'pop');
     if (view.name === 'settings') return go(view.from || { name: 'profile' }, 'pop');
     if (view.name === 'scan') return go(view.from || { name: 'library' }, 'pop');
     return go({ name: 'library' }, 'pop');
   };
 
   // 边缘右滑返回：起点在左侧 44px 内、位移以横向为主才认，不抢纵向滚动。
-  const canSwipeBack = () => ['detail', 'settings', 'scan', 'editor', 'profile-edit', 'admin', 'points'].includes(view.name);
+  const canSwipeBack = () => ['detail', 'settings', 'scan', 'editor', 'profile-edit', 'admin', 'points', 'notifications'].includes(view.name);
 
   const swipeBack = () => {
     if (!mayLeave()) return;
@@ -284,7 +303,7 @@ export default function App() {
     if (view.name === 'detail' && view.from === 'square') return 'square';
     if (view.name === 'library' || view.name === 'detail') return 'library';
     if (view.name === 'scan') return 'scan';
-    if (view.name === 'profile' || view.name === 'settings' || view.name === 'profile-edit' || view.name === 'admin' || view.name === 'points') return 'me';
+    if (view.name === 'profile' || view.name === 'settings' || view.name === 'profile-edit' || view.name === 'admin' || view.name === 'points' || view.name === 'notifications') return 'me';
     if (view.name === 'square') return 'square';
     if (view.name === 'editor') {
       const from = (view.from && view.from.name) || 'library';
@@ -685,6 +704,13 @@ export default function App() {
           />
         ) : null}
 
+        {view.name === 'notifications' ? (
+          <Notifications
+            onBack={() => go({ name: 'profile' }, 'pop')}
+            onUnread={setUnread}
+          />
+        ) : null}
+
         {view.name === 'profile' ? (
           <Profile
             user={auth.user}
@@ -696,6 +722,8 @@ export default function App() {
             onEditProfile={() => go({ name: 'profile-edit' }, 'push')}
             onAdmin={() => go({ name: 'admin' }, 'push')}
             onPoints={() => go({ name: 'points' }, 'push')}
+            onNotifications={() => go({ name: 'notifications' }, 'push')}
+            unread={unread}
             onSettings={() => go({ name: 'settings', from: { name: 'profile' } }, 'push')}
             onShare={shareApp}
             onSignOut={signOut}
@@ -714,7 +742,7 @@ export default function App() {
 
         <TabBar active={activeTab} onSelect={goTab} onSearch={openSearch} />
 
-        <NoticeSheet enabled={Boolean(auth.user)} />
+        <NoticeSheet enabled={Boolean(auth.user)} onSeen={refreshUnread} />
 
         <TimerIndicator hidden={timerOpen} onOpen={() => setTimerOpen(true)} />
         <TimerSheet

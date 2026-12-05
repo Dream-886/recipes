@@ -73,6 +73,8 @@ const PATHS = {
   dice:
     'M4 4h16v16H4ZM8.5 8.5h.01M15.5 8.5h.01M8.5 15.5h.01M15.5 15.5h.01M12 12h.01',
   more: 'M5 12h.01M12 12h.01M19 12h.01',
+  bell:
+    'M10.268 21a2 2 0 0 0 3.464 0M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.957-2.738 7.326',
 };
 
 export default function Icon({ name, size = 22, width = 1.9, className = '', filled = false }) {
