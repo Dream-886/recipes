@@ -5,7 +5,7 @@ import { fetchNotice, markNoticeSeen } from '../lib/cloud.js';
 
 // 全站公告：管理员发一条，所有人下次打开时弹一次。
 // 点「知道了」记在服务端，换设备也不会再弹；只有发了新公告才会再弹。
-export default function NoticeSheet({ enabled }) {
+export default function NoticeSheet({ enabled, onSeen }) {
   const [notice, setNotice] = useState(null);
 
   useEffect(() => {
@@ -29,7 +29,12 @@ export default function NoticeSheet({ enabled }) {
   const dismiss = () => {
     const id = notice.id;
     setNotice(null);
-    markNoticeSeen(id).catch(() => {});
+    // 看过就等于读过了，顺手让「我的」那边的未读红点跟着减一。
+    markNoticeSeen(id)
+      .catch(() => {})
+      .finally(() => {
+        if (onSeen) onSeen();
+      });
   };
 
   return (
