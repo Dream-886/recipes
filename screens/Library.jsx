@@ -155,7 +155,7 @@ export default function Library({ recipes, query, onQuery, tag, onTag, onOpen, o
       <header className={`lib-head${collapsed ? ' collapsed' : ''}`}>
         <div>
           {collapsed ? (
-            <span className="lib-title-small">菜谱库</span>
+            <span className="lib-title-small">灼记</span>
           ) : (
             <>
               <h1>我的菜谱</h1>

@@ -78,5 +78,6 @@ await writeFile(
     .replace('./app.js', `./app.js?v=${fingerprint}`),
 );
 await cp(path.join(here, 'manifest.webmanifest'), path.join(dist, 'manifest.webmanifest'));
+await cp(path.join(here, 'icon.svg'), path.join(dist, 'icon.svg'));
 
 console.log('[build] 好了：', path.relative(app, dist));

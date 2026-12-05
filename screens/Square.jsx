@@ -29,7 +29,7 @@ function Row({ recipe, mine, added, onOpen, onAdd }) {
           className={`wx-add${added ? ' added' : ''}`}
           role="button"
           tabIndex={0}
-          aria-label={added ? '已在库里' : '收进我的菜谱库'}
+          aria-label={added ? '已在库里' : '收进我的菜谱'}
           onClick={(event) => {
             event.stopPropagation();
             if (!added && onAdd) onAdd(recipe);
