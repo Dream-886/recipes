@@ -233,16 +233,31 @@ async function aiScan(request, env) {
     ],
     temperature: 0.2,
     max_tokens: 1600,
+    // 这是个深度思考模型，不关掉它要先把整张图想一遍才开口，
+    // 经常几十秒，前端等不了那么久就会报「连不上」。识别菜谱不需要想，
+    // 直接给答案又快又准。
+    thinking: { type: 'disabled' },
   };
 
   let resp;
   try {
-    resp = await fetch(ARK_URL, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json', authorization: `Bearer ${env.ARK_API_KEY}` },
-      body: JSON.stringify(payload),
-    });
+    // 45 秒还没回就别等了：前端 55 秒超时，这里提前收手能给出更准的提示，
+    // 而不是让前端报一句笼统的「连不上」。
+    const controller = typeof AbortController === 'function' ? new AbortController() : null;
+    const timer = controller ? setTimeout(() => controller.abort(), 45000) : null;
+    try {
+      resp = await fetch(ARK_URL, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', authorization: `Bearer ${env.ARK_API_KEY}` },
+        body: JSON.stringify(payload),
+        signal: controller ? controller.signal : undefined,
+      });
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
   } catch (error) {
+    const aborted = error && (error.name === 'AbortError' || /abort/i.test(String(error.message || '')));
+    if (aborted) return json({ error: 'AI 想太久了，换一张试试', code: 'timeout' }, 504);
     return json({ error: '连不上识别服务', code: 'network' }, 502);
   }
 

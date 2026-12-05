@@ -157,7 +157,11 @@ export default function Scan({ onParsed, onBack, leaveGuard }) {
       let message;
       if (code === 'expired' || status === 402) {
         message = 'AI 识别到期啦，续上之后就能继续用';
-      } else if (code === 'network' || code === 'offline' || !status) {
+      } else if (code === 'timeout' || status === 504) {
+        message = 'AI 想太久了，换一张试试';
+      } else if (status === 401) {
+        message = '登录过期了，重新登录再试';
+      } else if (status === 0 || code === 'network' || code === 'offline') {
         message = '连不上 AI 识别服务，检查一下网络再试';
       } else if (status === 413) {
         message = '照片太大了，换一张再试';
