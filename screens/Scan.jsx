@@ -279,11 +279,7 @@ export default function Scan({ onParsed, onBack, leaveGuard, onBusy }) {
       {busy ? (
         <div className="live" aria-live="polite">
           <div className="live-top">
-            <h2>
-              正在誊到
-              <br />
-              菜谱卡上
-            </h2>
+            <h2>正在识别菜谱</h2>
             <p className="live-sub">
               <i className="live-dot" />
               {multi ? `共 ${queue.total} 张 · 会拼成同一道菜` : 'AI 读图 · 一般在几秒内'}
