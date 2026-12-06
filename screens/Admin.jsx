@@ -36,6 +36,20 @@ const tokens = (value) => {
   if (n >= 10000) return `${(n / 10000).toFixed(1)} 万 token`;
   return `${n} token`;
 };
+// 同一行里并排放两个数时用这个，省掉重复的「token」，免得挤成两行。
+const wan = (value) => {
+  const n = Number(value || 0);
+  if (n >= 100000000) return `${(n / 100000000).toFixed(2)} 亿`;
+  if (n >= 10000) return `${(n / 10000).toFixed(1)} 万`;
+  return String(n);
+};
+
+// 「设置」里东西太多，一页铺下来又长又难找，拆成三个子页：先选一类，再进去改。
+const SITE_PAGES = [
+  { id: 'account', label: '账号', note: '注册方式、邀请码、称号', icon: 'user' },
+  { id: 'ai', label: 'AI 与额度', note: '豆包额度、频率限制', icon: 'sparkle' },
+  { id: 'content', label: '内容', note: '公告通知', icon: 'info' },
+];
 
 const MODES = [
   { id: 'open', label: '关闭', note: '谁拿链接都能注册，注册完直接能看菜谱。' },
@@ -85,6 +99,8 @@ const ADMIN_ACTIONS = new Set([
 
 export default function Admin({ user, onBack }) {
   const [tab, setTab] = useState('users');
+  // 设置页里的子页：null 是先选一类的目录，其余是对应那一类。
+  const [sitePage, setSitePage] = useState(null);
   const [users, setUsers] = useState([]);
   const [recipes, setRecipes] = useState([]);
   const [logs, setLogs] = useState([]);
@@ -268,27 +284,59 @@ export default function Admin({ user, onBack }) {
       }, '邀请码已删除'),
     );
 
+  // 进了子页，左上角返回是回目录，不是回上一屏。
+  const inSitePage = tab === 'site' && sitePage;
+  const sitePageLabel = inSitePage ? SITE_PAGES.find((item) => item.id === sitePage)?.label : '';
+
+  const openSitePage = (id) => {
+    haptic('light');
+    setSitePage(id);
+    window.scrollTo({ top: 0 });
+  };
+
+  const backToSiteMenu = () => {
+    setSitePage(null);
+    window.scrollTo({ top: 0 });
+  };
+
   return (
     <div className="settings screen-enter">
       <header className="bar">
-        <button className="round plain" onClick={onBack} aria-label="返回">
+        <button
+          className="round plain"
+          onClick={() => {
+            if (inSitePage) backToSiteMenu();
+            else onBack();
+          }}
+          aria-label="返回"
+        >
           <Icon name="back" size={20} />
         </button>
-        <strong>管理员设置</strong>
+        <strong>{inSitePage ? sitePageLabel : '管理员设置'}</strong>
       </header>
 
-      <div className="set-seg admin-seg">
-        {[
-          ['users', `用户 ${stats.users}`],
-          ['recipes', `菜谱 ${stats.recipes}`],
-          ['logs', '日志'],
-          ['site', '设置'],
-        ].map(([id, label]) => (
-          <button key={id} type="button" className={tab === id ? 'on' : ''} onClick={() => setTab(id)}>
-            {label}
-          </button>
-        ))}
-      </div>
+      {inSitePage ? null : (
+        <div className="set-seg admin-seg">
+          {[
+            ['users', `用户 ${stats.users}`],
+            ['recipes', `菜谱 ${stats.recipes}`],
+            ['logs', '日志'],
+            ['site', '设置'],
+          ].map(([id, label]) => (
+            <button
+              key={id}
+              type="button"
+              className={tab === id ? 'on' : ''}
+              onClick={() => {
+                setTab(id);
+                setSitePage(null);
+              }}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      )}
 
       {error ? <p className="auth-error admin-error">{error}</p> : null}
       {note ? <p className="admin-toast">{note}</p> : null}
@@ -471,10 +519,27 @@ export default function Admin({ user, onBack }) {
         </section>
       ) : null}
 
-      {tab === 'site' ? (
-        <>
-          <p className="admin-group">账号</p>
+      {tab === 'site' && !sitePage ? (
+        <section className="set-sec">
+          <div className="set-panel admin-menu">
+            {SITE_PAGES.map((item) => (
+              <button key={item.id} type="button" className="admin-nav" onClick={() => openSitePage(item.id)}>
+                <span className="admin-nav-icon">
+                  <Icon name={item.icon} size={16} />
+                </span>
+                <span className="admin-nav-text">
+                  <b>{item.label}</b>
+                  <em>{item.note}</em>
+                </span>
+                <Icon name="chevron" size={15} className="admin-nav-arrow" />
+              </button>
+            ))}
+          </div>
+        </section>
+      ) : null}
 
+      {tab === 'site' && sitePage === 'account' ? (
+        <>
           <section className="set-sec">
             <h2>
               <Icon name="user" size={15} />
@@ -590,9 +655,11 @@ export default function Admin({ user, onBack }) {
               </div>
             </div>
           </section>
+        </>
+      ) : null}
 
-          <p className="admin-group">AI 与额度</p>
-
+      {tab === 'site' && sitePage === 'ai' ? (
+        <>
           <section className="set-sec">
             <h2>
               <Icon name="sparkle" size={15} />
@@ -648,15 +715,19 @@ export default function Admin({ user, onBack }) {
                   {quota ? `${quota.usage.month.calls + (quota.baseline?.calls || 0)} 次` : '—'}
                 </span>
               </div>
-              <div className="set-row">
-                <span className="set-label">本月 token</span>
-                <span className="set-value">
-                  {quota
-                    ? `${tokens(quota.usage.month.total + (quota.baseline?.total || 0))}（入 ${tokens(
-                        quota.usage.month.prompt + (quota.baseline?.prompt || 0),
-                      )} / 出 ${tokens(quota.usage.month.completion + (quota.baseline?.completion || 0))}）`
-                    : '—'}
-                </span>
+              <div className="set-row col">
+                <div className="ai-free-top">
+                  <span className="set-label nowrap">本月 token</span>
+                  <span className="set-value">
+                    {quota ? `${wan(quota.usage.month.total + (quota.baseline?.total || 0))} token` : '—'}
+                  </span>
+                </div>
+                {quota ? (
+                  <p className="set-note">
+                    输入 {wan(quota.usage.month.prompt + (quota.baseline?.prompt || 0))} · 输出{' '}
+                    {wan(quota.usage.month.completion + (quota.baseline?.completion || 0))}
+                  </p>
+                ) : null}
               </div>
               <div className="set-row">
                 <span className="set-label">今天</span>
@@ -668,7 +739,7 @@ export default function Admin({ user, onBack }) {
                 <div className="ai-free-top">
                   <span className="set-label">免费额度</span>
                   <span className="set-value">
-                    {quota && quota.free ? `剩 ${tokens(quota.free.remaining)} / 共 ${tokens(quota.free.total)}` : '—'}
+                    {quota && quota.free ? `剩 ${wan(quota.free.remaining)} / 共 ${wan(quota.free.total)} token` : '—'}
                   </span>
                 </div>
                 {quota && quota.free && quota.free.total ? (
@@ -750,10 +821,11 @@ export default function Admin({ user, onBack }) {
               </div>
             </div>
           </section>
+        </>
+      ) : null}
 
-
-          <p className="admin-group">内容</p>
-
+      {tab === 'site' && sitePage === 'content' ? (
+        <>
           <section className="set-sec">
             <h2>
               <Icon name="info" size={15} />
