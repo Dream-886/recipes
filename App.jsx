@@ -70,6 +70,8 @@ export default function App() {
   const swipeState = useRef(null);
   const [query, setQuery] = useState('');
   const [searchOpen, setSearchOpen] = useState(false);
+  // 从哪里打开搜索，就先搜哪一份：在广场点搜索默认搜广场。
+  const [searchScope, setSearchScope] = useState('mine');
   const [tag, setTag] = useState('');
   const [toast, setToast] = useState('');
   const [offline, setOffline] = useState(false);
@@ -345,6 +347,7 @@ export default function App() {
 
   // 底部搜索圆钮：直接开全屏搜索面板（搜索栏已经不在菜谱页上）
   const openSearch = () => {
+    setSearchScope(view.name === 'square' ? 'square' : 'mine');
     if (view.name !== 'library' && view.name !== 'detail') {
       if (!mayLeave()) return;
       go({ name: 'library' }, 'tab');
@@ -599,6 +602,9 @@ export default function App() {
             onProfile={() => goTab('me')}
             searchOpen={searchOpen}
             onCloseSearch={() => setSearchOpen(false)}
+            square={squareRecipes}
+            onOpenSquare={(id) => openDetail(id, 'square')}
+            initialScope={searchScope}
           />
           </PullToRefresh>
         ) : null}

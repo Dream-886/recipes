@@ -66,7 +66,7 @@ function Card({ recipe, hint, tokens, onOpen, onLongPress }) {
   );
 }
 
-function WxRow({ recipe, hint, tokens, onOpen, onLongPress }) {
+function WxRow({ recipe, hint, tokens, onOpen, onLongPress, who }) {
   const tone = toneFor(recipe.title || '');
   const cover = (recipe.imageIds || [])[0];
   const stepCount = (recipe.steps || []).length;
@@ -86,6 +86,7 @@ function WxRow({ recipe, hint, tokens, onOpen, onLongPress }) {
           <Highlight text={recipe.title || '未命名菜谱'} tokens={tokens} />
         </span>
         <span className="wx-row-sub">
+          {who ? <span>{who}</span> : null}
           {recipe.servings ? <span>{recipe.servings}</span> : null}
           {/* 做饭时最先想知道「要多久」，所以只给耗时配图标和主色，
               其余信息保持灰，扫一眼就能抓住重点。 */}
@@ -108,11 +109,19 @@ function WxRow({ recipe, hint, tokens, onOpen, onLongPress }) {
   );
 }
 
-export default function Library({ recipes, query, onQuery, tag, onTag, onOpen, onCreate, onScan, onSettings, offline, layout = 'list', onLongPress, user, onProfile, searchOpen = false, onCloseSearch }) {
+export default function Library({ recipes, query, onQuery, tag, onTag, onOpen, onCreate, onScan, onSettings, offline, layout = 'list', onLongPress, user, onProfile, searchOpen = false, onCloseSearch, square = [], onOpenSquare, initialScope = 'mine' }) {
   const searchRef = useRef(null);
   const nick = (user && user.nick) || '';
   const initial = (nick || (user && user.username) || '我').trim().slice(0, 1);
   const tokens = useMemo(() => tokensOf(query), [query]);
+  // 搜索范围：只搜自己的，还是连广场一起搜。默认自己的，搜不到时可以切过去。
+  const [scope, setScope] = useState(initialScope);
+  const pool = scope === 'square' ? square : recipes;
+
+  // 每次打开搜索，按入口决定先搜哪一份（广场进来就搜广场）。
+  useEffect(() => {
+    if (searchOpen) setScope(initialScope === 'square' ? 'square' : 'mine');
+  }, [searchOpen, initialScope]);
 
   const tags = useMemo(() => {
     const counts = new Map();
@@ -128,10 +137,33 @@ export default function Library({ recipes, query, onQuery, tag, onTag, onOpen, o
       .map(([name]) => name);
   }, [recipes]);
 
-  const results = useMemo(() => {
-    const pool = tag ? recipes.filter((recipe) => (recipe.tags || []).includes(tag)) : recipes;
-    return searchRecipes(pool, query);
+  // 底下那份列表永远只显示「我的菜谱」，搜索范围只影响搜索面板里的结果。
+  const mineResults = useMemo(() => {
+    const base = tag ? recipes.filter((recipe) => (recipe.tags || []).includes(tag)) : recipes;
+    return searchRecipes(base, query);
   }, [recipes, query, tag]);
+
+  const results = useMemo(() => {
+    const base = scope === 'square' ? square : tag ? recipes.filter((recipe) => (recipe.tags || []).includes(tag)) : recipes;
+    return searchRecipes(base, query);
+  }, [recipes, square, scope, query, tag]);
+  // 自己的库里没搜到、广场里却有——给一个「去广场搜」的出口。
+  const squareHits = useMemo(() => (scope === 'mine' && query.trim() ? searchRecipes(square, query).length : 0), [scope, square, query]);
+
+  // 搜索面板里推荐的词，跟着当前范围走。
+  const searchTags = useMemo(() => {
+    const counts = new Map();
+    for (const recipe of pool) {
+      for (const name of recipe.tags || []) {
+        if (!name) continue;
+        counts.set(name, (counts.get(name) || 0) + 1);
+      }
+    }
+    return [...counts.entries()]
+      .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'zh-Hans-CN'))
+      .slice(0, 8)
+      .map(([name]) => name);
+  }, [pool]);
 
   const searching = tokens.length > 0;
 
@@ -154,7 +186,8 @@ export default function Library({ recipes, query, onQuery, tag, onTag, onOpen, o
   const pick = (id) => {
     onQuery('');
     if (onCloseSearch) onCloseSearch();
-    if (onOpen) onOpen(id);
+    if (scope === 'square' && onOpenSquare) onOpenSquare(id);
+    else if (onOpen) onOpen(id);
   };
 
   // 大标题滚出去以后，顶部才浮出一条小标题栏。
@@ -226,16 +259,16 @@ export default function Library({ recipes, query, onQuery, tag, onTag, onOpen, o
         </div>
       ) : null}
 
-      {results.length ? (
+      {mineResults.length ? (
         layout === 'grid' ? (
           <div className="grid">
-            {results.map(({ recipe, hint }) => (
+            {mineResults.map(({ recipe, hint }) => (
               <Card key={recipe.id} recipe={recipe} hint={hint} tokens={tokens} onOpen={onOpen} onLongPress={onLongPress} />
             ))}
           </div>
         ) : (
           <div className="wx-list">
-            {results.map(({ recipe, hint }) => (
+            {mineResults.map(({ recipe, hint }) => (
               <WxRow key={recipe.id} recipe={recipe} hint={hint} tokens={tokens} onOpen={onOpen} onLongPress={onLongPress} />
             ))}
           </div>
@@ -295,9 +328,33 @@ export default function Library({ recipes, query, onQuery, tag, onTag, onOpen, o
           </div>
 
           <div className="search-body">
+            {/* 搜索范围：自己的库 / 广场。切换后同一个词会在另一份数据里再搜一次。 */}
+            <div className="set-seg search-scope" role="tablist" aria-label="搜索范围">
+              <button
+                type="button"
+                className={scope === 'mine' ? 'on' : ''}
+                onClick={() => setScope('mine')}
+                role="tab"
+                aria-selected={scope === 'mine'}
+              >
+                我的菜谱 {recipes.length}
+              </button>
+              <button
+                type="button"
+                className={scope === 'square' ? 'on' : ''}
+                onClick={() => setScope('square')}
+                role="tab"
+                aria-selected={scope === 'square'}
+              >
+                广场 {square.length}
+              </button>
+            </div>
+
             {searching ? (
               <>
-                <p className="result-count">找到 <b>{results.length}</b> 道菜谱</p>
+                <p className="result-count">
+                  {scope === 'square' ? '广场里' : ''}找到 <b>{results.length}</b> 道菜谱
+                </p>
                 {results.length ? (
                   <div className="wx-list search-list">
                     {results.map(({ recipe, hint }) => (
@@ -308,6 +365,7 @@ export default function Library({ recipes, query, onQuery, tag, onTag, onOpen, o
                         tokens={tokens}
                         onOpen={pick}
                         onLongPress={onLongPress}
+                        who={scope === 'square' ? (recipe.authorName ? `@${recipe.authorName}` : '未署名') : undefined}
                       />
                     ))}
                   </div>
@@ -315,17 +373,24 @@ export default function Library({ recipes, query, onQuery, tag, onTag, onOpen, o
                   <div className="empty small">
                     <h2>没有搜到「{query}」</h2>
                     <p>换个词试试，菜名、食材、做法都能搜。</p>
+                    {squareHits ? (
+                      <div className="empty-actions">
+                        <button className="btn ghost" onClick={() => setScope('square')}>
+                          广场里有 {squareHits} 道，去那边搜
+                        </button>
+                      </div>
+                    ) : null}
                   </div>
                 )}
               </>
             ) : (
               <>
                 <p className="search-hint">菜名、食材、做法都能搜</p>
-                {tags.length ? (
+                {searchTags.length ? (
                   <>
                     <p className="search-sub">试试搜这些</p>
                     <div className="chips search-chips">
-                      {tags.slice(0, 8).map((name) => (
+                      {searchTags.map((name) => (
                         <button key={name} className="chip" onClick={() => onQuery(name)}>
                           {name}
                         </button>
@@ -334,7 +399,13 @@ export default function Library({ recipes, query, onQuery, tag, onTag, onOpen, o
                   </>
                 ) : null}
                 <p className="search-count">
-                  {recipes.length ? `库里现在有 ${recipes.length} 道菜谱` : '库还是空的，先去加一道'}
+                  {scope === 'square'
+                    ? square.length
+                      ? `广场里现在有 ${square.length} 道菜谱`
+                      : '广场还空着，等别人加菜'
+                    : recipes.length
+                      ? `库里现在有 ${recipes.length} 道菜谱`
+                      : '库还是空的，先去加一道'}
                 </p>
               </>
             )}

@@ -2862,3 +2862,18 @@ html[data-layout] .admin-limit {
   font-variant-numeric: tabular-nums;
   font-size: var(--fs-15);
 }
+
+/* 搜索面板 · 范围切换：我的菜谱 / 广场 */
+html[data-layout] .search-scope {
+  width: 100%;
+  margin: 14px 0 2px;
+}
+html[data-layout] .search-scope button {
+  font-size: var(--fs-13);
+  color: var(--wx-muted);
+}
+html[data-layout] .search-scope button.on {
+  background: var(--wx-surface);
+  color: var(--wx-ink);
+  font-weight: 600;
+}
