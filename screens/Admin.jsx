@@ -589,6 +589,14 @@ export default function Admin({ user, onBack }) {
                 </div>
               ) : null}
 
+              {quota && quota.balance && quota.balance.available === 0 ? (
+                <div className="set-row col">
+                  <p className="set-note">
+                    可用余额是 0。方舟的免费额度和资源包不体现在这里；只要识别还能用，就不用管它。
+                  </p>
+                </div>
+              ) : null}
+
               {quota && quota.error ? (
                 <div className="set-row col">
                   <p className="set-note warn">查余额失败：{quota.error}</p>
