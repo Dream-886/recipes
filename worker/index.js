@@ -412,6 +412,8 @@ async function aiScan(request, env, user) {
   }
 
   await recordAiUsage(env, user, data && data.usage);
+  const used = (data && data.usage) || {};
+  await audit(env, request, user, 'ai.scan', '', `输入 ${used.prompt_tokens || 0} / 输出 ${used.completion_tokens || 0} token`);
 
   return json({
     ok: true,
@@ -466,10 +468,11 @@ async function hmacRaw(key, text) {
 }
 
 // 只给账单接口用：参数就 Action 和 Version 两个，排好序拼成查询串。
-async function volcSigned(action, ak, sk, payload = '') {
+async function volcSigned(action, ak, sk, payload = '', extra = {}, svc = VOLC_SERVICE, region = VOLC_REGION) {
   const iso = new Date().toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
   const date = iso.slice(0, 8);
-  const query = `Action=${encodeURIComponent(action)}&Version=${encodeURIComponent(VOLC_VERSION)}`;
+  const params = { Action: action, Version: VOLC_VERSION, ...extra };
+  const query = Object.keys(params).sort().map((k) => `${encodeURIComponent(k)}=${encodeURIComponent(params[k])}`).join('&');
   const bodyHash = await sha256Hex(payload);
   const signedHeaders = 'content-type;host;x-content-sha256;x-date';
   const canonicalHeaders =
@@ -479,11 +482,11 @@ async function volcSigned(action, ak, sk, payload = '') {
     `x-date:${iso}\n`;
   // 头和签名之间那一行是空的，火山和 AWS 的规范一样，别省。
   const canonicalRequest = `POST\n/\n${query}\n${canonicalHeaders}\n${signedHeaders}\n${bodyHash}`;
-  const scope = `${date}/${VOLC_REGION}/${VOLC_SERVICE}/request`;
+  const scope = `${date}/${region}/${svc}/request`;
   const stringToSign = `HMAC-SHA256\n${iso}\n${scope}\n${await sha256Hex(canonicalRequest)}`;
   let key = await hmacRaw(sk, date);
-  key = await hmacRaw(key, VOLC_REGION);
-  key = await hmacRaw(key, VOLC_SERVICE);
+  key = await hmacRaw(key, region);
+  key = await hmacRaw(key, svc);
   key = await hmacRaw(key, 'request');
   const signature = toHex(await hmacRaw(key, stringToSign));
   return {
@@ -558,6 +561,18 @@ async function usageSince(env, since) {
   return { calls: n(row && row.calls), prompt: n(row && row.prompt), completion: n(row && row.completion), total: n(row && row.total) };
 }
 
+// 方舟每个模型给 50 万 token 免费额度，控制台「开通管理」能看剩多少。
+// 接口层拿不到这个数，所以由管理员在设置里写一条基线；之后每次识别从里面扣。
+async function readAiBaseline(env) {
+  try {
+    const row = await env.DB.prepare("SELECT value FROM settings WHERE key = 'ai_baseline'").first();
+    const parsed = row ? JSON.parse(row.value) : null;
+    return parsed && typeof parsed === 'object' ? parsed : {};
+  } catch (error) {
+    return {};
+  }
+}
+
 async function aiQuota(env) {
   const now = Date.now();
   const local = new Date(now + BEIJING_OFFSET);
@@ -565,8 +580,29 @@ async function aiQuota(env) {
   const dayStart = Date.UTC(local.getUTCFullYear(), local.getUTCMonth(), local.getUTCDate()) - BEIJING_OFFSET;
   const monthStart = Date.UTC(local.getUTCFullYear(), local.getUTCMonth(), 1) - BEIJING_OFFSET;
 
-  const [today, month] = await Promise.all([usageSince(env, dayStart), usageSince(env, monthStart)]);
+  const [today, month, recentRows] = await Promise.all([
+    usageSince(env, dayStart),
+    usageSince(env, monthStart),
+    env.DB.prepare(
+      'SELECT prompt_tokens, completion_tokens, total_tokens, created_at FROM ai_usage ORDER BY created_at DESC LIMIT 10',
+    ).all(),
+  ]);
+  const recent = (recentRows.results || []).map((row) => ({
+    at: Number(row.created_at || 0),
+    prompt: Number(row.prompt_tokens || 0),
+    completion: Number(row.completion_tokens || 0),
+    total: Number(row.total_tokens || 0),
+  }));
   const limits = await limitsOf(env);
+
+  const baseline = await readAiBaseline(env);
+  const allRow = await usageSince(env, 0);
+  const freeTotal = Number(baseline.freeTotal || 0);
+  const freeUsedAt = Number(baseline.freeUsed || 0);
+  const freeUsed = freeUsedAt + allRow.total;
+  const free = freeTotal
+    ? { total: freeTotal, used: freeUsed, remaining: Math.max(0, freeTotal - freeUsed), at: Number(baseline.at || 0) }
+    : null;
 
   const configured = Boolean(env.VOLC_AK && env.VOLC_SK);
   let balance = null;
@@ -587,6 +623,9 @@ async function aiQuota(env) {
     akHint: configured ? `${String(env.VOLC_AK).slice(0, 4)}****${String(env.VOLC_AK).slice(-4)}` : '',
     balance,
     usage: { today, month },
+    baseline,
+    free,
+    recent,
     dailyLimit: limits.ai,
     error,
   });
@@ -652,6 +691,7 @@ async function register(request, env) {
     .run();
 
   await award(env, id, POINTS.register, 'register', id);
+  await audit(env, request, { id, username }, 'auth.register', username);
   const token = await newSession(env, id, request);
   const row = await env.DB.prepare('SELECT * FROM users WHERE id = ?1').bind(id).first();
   return json({ token, user: publicUser(row), recover });
@@ -697,6 +737,7 @@ async function login(request, env) {
     .run();
 
   const token = await newSession(env, row.id, request);
+  await audit(env, request, row, 'auth.login', '');
   return json({ token, user: publicUser({ ...row, points }) });
 }
 
@@ -741,6 +782,7 @@ async function recover(request, env) {
   await notifyUser(env, row.id, 'account', '密码已通过恢复码重设', '如果不是你本人操作，请立刻联系管理员。');
 
   const token = await newSession(env, row.id, request);
+  await audit(env, request, row, 'auth.recover', '');
   const fresh = await env.DB.prepare('SELECT * FROM users WHERE id = ?1').bind(row.id).first();
   return json({ token, user: publicUser(fresh), recover: nextCode });
 }
@@ -1118,15 +1160,18 @@ async function saveRecipe(request, env, user, pathId) {
     await award(env, user.id, gain, 'recipe', id);
   }
 
+  await audit(env, request, user, existing ? 'recipe.edit' : (isCopy ? 'recipe.copy' : 'recipe.add'), title);
   const row = await env.DB.prepare('SELECT * FROM recipes WHERE id = ?1').bind(id).first();
   return json({ recipe: toRecipe(row) });
 }
 
-async function deleteRecipe(env, user, id) {
+async function deleteRecipe(request, env, user, id) {
   const row = await env.DB.prepare('SELECT author_id FROM recipes WHERE id = ?1').bind(id).first();
   if (!row) return json({ error: '没有这道菜' }, 404);
   if (row.author_id && row.author_id !== user.id) return json({ error: '只有作者能删' }, 403);
+  const title = await env.DB.prepare('SELECT title FROM recipes WHERE id = ?1').bind(id).first();
   await env.DB.prepare('UPDATE recipes SET deleted = 1, updated_at = ?2 WHERE id = ?1').bind(id, Date.now()).run();
+  await audit(env, request, user, 'recipe.delete', (title && title.title) || id);
   return json({ ok: true });
 }
 
@@ -1395,7 +1440,7 @@ async function handle(request, env) {
           return json({ recipe: toRecipe(row) });
         }
         if (request.method === 'POST' || request.method === 'PUT') return saveRecipe(request, env, user, id);
-        if (request.method === 'DELETE') return deleteRecipe(env, user, id);
+        if (request.method === 'DELETE') return deleteRecipe(request, env, user, id);
       }
 
       if (path === '/api/photos' && request.method === 'POST') {

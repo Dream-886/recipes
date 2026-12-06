@@ -56,6 +56,7 @@ const LIMIT_FIELDS = [
 
 // 审计日志里的动作名翻成人话。
 const ACTIONS = {
+  // 管理员动作
   'user.update': '修改用户',
   'user.delete': '删除用户',
   'recipe.hide': '隐藏菜谱',
@@ -65,13 +66,29 @@ const ACTIONS = {
   'settings.update': '修改站点设置',
   'title.add': '新增称号',
   'title.delete': '删除称号',
+  // 用户自己的动作
+  'auth.register': '注册账号',
+  'auth.login': '登录',
+  'auth.recover': '恢复码重设密码',
+  'ai.scan': '拍照识别',
+  'recipe.add': '新加菜谱',
+  'recipe.edit': '编辑菜谱',
+  'recipe.copy': '收藏菜谱',
+  'recipe.delete': '删除菜谱',
 };
+
+// 日志筛选：管理员动作用 ADM，用户自己的动作用 USER。
+const ADMIN_ACTIONS = new Set([
+  'user.update', 'user.delete', 'recipe.hide', 'recipe.restore', 'notice.send',
+  'notice.clear', 'settings.update', 'title.add', 'title.delete',
+]);
 
 export default function Admin({ user, onBack }) {
   const [tab, setTab] = useState('users');
   const [users, setUsers] = useState([]);
   const [recipes, setRecipes] = useState([]);
   const [logs, setLogs] = useState([]);
+  const [logFilter, setLogFilter] = useState('all');
   const [stats, setStats] = useState({ users: 0, recipes: 0, photos: 0 });
   const [site, setSite] = useState({ regMode: 'open', regCode: '', titles: [] });
   // 0 表示不限；单位固定，管理员只改数字。
@@ -217,6 +234,12 @@ export default function Admin({ user, onBack }) {
   };
 
   const ask = (title, text, job) => setConfirm({ title, text, job });
+
+  // 日志按「谁做的」分：管理员动作和用户自己的动作混在一起看不清。
+  const visibleLogs = logs.filter((item) => {
+    if (logFilter === 'all') return true;
+    return logFilter === 'admin' ? ADMIN_ACTIONS.has(item.action) : !ADMIN_ACTIONS.has(item.action);
+  });
 
   const saveMode = (mode) =>
     act(async () => {
@@ -409,8 +432,19 @@ export default function Admin({ user, onBack }) {
 
       {tab === 'logs' ? (
         <section className="set-sec">
+          <div className="set-seg admin-seg log-seg">
+            {[
+              ['all', '全部'],
+              ['admin', '管理员'],
+              ['user', '用户'],
+            ].map(([id, label]) => (
+              <button key={id} type="button" className={logFilter === id ? 'on' : ''} onClick={() => setLogFilter(id)}>
+                {label}
+              </button>
+            ))}
+          </div>
           <div className="set-panel">
-            {logs.map((item) => (
+            {visibleLogs.map((item) => (
               <div className="set-row col admin-row" key={item.id}>
                 <div className="admin-row-top">
                   <span className="admin-name">
@@ -421,13 +455,18 @@ export default function Admin({ user, onBack }) {
                 </div>
                 <div className="admin-row-bottom">
                   <span className="admin-meta">
-                    {item.actor_name ? `@${item.actor_name}` : '系统'}
+                    <span className={`log-kind${ADMIN_ACTIONS.has(item.action) ? ' admin' : ''}`}>
+                      {ADMIN_ACTIONS.has(item.action) ? '管理' : '用户'}
+                    </span>
+                    {item.actor_name ? ` @${item.actor_name}` : ' 系统'}
                     {item.detail ? ` · ${item.detail}` : ''}
                   </span>
                 </div>
               </div>
             ))}
-            {!logs.length && !busy ? <p className="set-note">还没有管理操作记录。</p> : null}
+            {!visibleLogs.length && !busy ? (
+              <p className="set-note">{logs.length ? '这一类还没有记录。' : '还没有操作记录。'}</p>
+            ) : null}
           </div>
         </section>
       ) : null}
@@ -605,7 +644,19 @@ export default function Admin({ user, onBack }) {
 
               <div className="set-row">
                 <span className="set-label">本月识别</span>
-                <span className="set-value">{quota ? `${quota.usage.month.calls} 次 · ${tokens(quota.usage.month.total)}` : '—'}</span>
+                <span className="set-value">
+                  {quota ? `${quota.usage.month.calls + (quota.baseline?.calls || 0)} 次` : '—'}
+                </span>
+              </div>
+              <div className="set-row">
+                <span className="set-label">本月 token</span>
+                <span className="set-value">
+                  {quota
+                    ? `${tokens(quota.usage.month.total + (quota.baseline?.total || 0))}（入 ${tokens(
+                        quota.usage.month.prompt + (quota.baseline?.prompt || 0),
+                      )} / 出 ${tokens(quota.usage.month.completion + (quota.baseline?.completion || 0))}）`
+                    : '—'}
+                </span>
               </div>
               <div className="set-row">
                 <span className="set-label">今天</span>
@@ -613,12 +664,47 @@ export default function Admin({ user, onBack }) {
                   {quota ? `${quota.usage.today.calls} 次${quota.dailyLimit ? ` / 上限 ${quota.dailyLimit} 次` : ''}` : '—'}
                 </span>
               </div>
+              <div className="set-row col">
+                <div className="ai-free-top">
+                  <span className="set-label">免费额度</span>
+                  <span className="set-value">
+                    {quota && quota.free ? `剩 ${tokens(quota.free.remaining)} / 共 ${tokens(quota.free.total)}` : '—'}
+                  </span>
+                </div>
+                {quota && quota.free && quota.free.total ? (
+                  <div className="ai-free-bar">
+                    <i style={{ width: `${Math.min(100, Math.round((quota.free.remaining / quota.free.total) * 100))}%` }} />
+                  </div>
+                ) : null}
+              </div>
               <div className="set-row">
                 <span className="set-label">模型</span>
                 <span className="set-value">{quota && quota.model ? quota.model : '—'}</span>
               </div>
+
+              {quota && quota.recent && quota.recent.length ? (
+                <div className="set-row col">
+                  <p className="ai-sub">最近识别 · 每次消耗</p>
+                  <div className="ai-scans">
+                    {quota.recent.map((item) => (
+                      <div className="ai-scan" key={item.at}>
+                        <span className="ai-scan-time">{when(item.at)}</span>
+                        <span className="ai-scan-num">
+                          {item.total} token
+                          <i>入 {item.prompt} · 出 {item.completion}</i>
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              ) : null}
+
               <div className="set-row col">
-                <p className="set-note">余额取自火山引擎账单接口，就是费用中心里那个数；用量是我们自己记的，方舟每次识别都会回报 token 数。</p>
+                <p className="set-note">
+                  余额取自火山引擎账单接口，就是费用中心里那个数。免费额度是方舟给每个模型的（这一个是 50 万 token），
+                  接口查不到，所以按控制台「开通管理」里的余量起了一条基线，之后每次识别从里面扣。本月次数和 token 里含了
+                  这条基线（也就是从控制台补进来的历史），从这一版往后才是逐条记的。
+                </p>
               </div>
             </div>
           </section>
