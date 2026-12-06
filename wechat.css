@@ -2195,6 +2195,10 @@ html[data-layout] .prof-row .icon { color: var(--wx-muted); }
 html[data-layout] .prof-row .set-label { flex: 1; }
 html[data-layout] .prof-row.danger .set-label,
 html[data-layout] .prof-row.danger .icon { color: var(--wx-red); }
+/* 行首图标用主色，别跟着 chevron 那套灰走 */
+html[data-layout] .prof-row .row-ic .icon { color: var(--wx-blue); }
+html[data-layout] .prof-row .row-ic.danger .icon { color: var(--wx-red); }
+html[data-layout] .prof-row.danger .set-label { color: var(--wx-red); }
 html[data-layout] .prof-log .set-row {
   display: flex;
   align-items: center;

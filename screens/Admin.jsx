@@ -61,11 +61,11 @@ const MODES = [
 // 所有危险操作都走应用内确认层，不用浏览器弹窗。
 // 频率限制可改的几项：key 对上 worker 里的 limit_* 设置。
 const LIMIT_FIELDS = [
-  { key: 'register', label: '注册', unit: '次 / 小时 · 每个 IP' },
-  { key: 'login', label: '登录', unit: '次 / 10 分钟 · 每个 IP' },
-  { key: 'recover', label: '恢复码', unit: '次 / 小时 · 每个账号' },
-  { key: 'ai', label: 'AI 识别', unit: '次 / 天 · 每人' },
-  { key: 'photo', label: '照片上传', unit: '张 / 小时 · 每人' },
+  { key: 'register', label: '注册', icon: 'plus', unit: '次 / 小时 · 每个 IP' },
+  { key: 'login', label: '登录', icon: 'lock', unit: '次 / 10 分钟 · 每个 IP' },
+  { key: 'recover', label: '恢复码', icon: 'file', unit: '次 / 小时 · 每个账号' },
+  { key: 'ai', label: 'AI 识别', icon: 'camera', unit: '次 / 天 · 每人' },
+  { key: 'photo', label: '照片上传', icon: 'upload', unit: '张 / 小时 · 每人' },
 ];
 
 // 审计日志里的动作名翻成人话。
@@ -776,6 +776,9 @@ export default function Admin({ user, onBack }) {
               </div>
               {LIMIT_FIELDS.map((field) => (
                 <div className="set-row" key={field.key}>
+                  <span className="row-ic">
+                    <Icon name={field.icon} size={16} />
+                  </span>
                   <span className="set-label">
                     {field.label}
                     <span className="admin-meta">{field.unit}</span>

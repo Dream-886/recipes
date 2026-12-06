@@ -71,12 +71,14 @@ export default function Profile({ user, stats, recipes, onOpen, onEditProfile, o
       <section className="prof-sec">
         <div className="set-panel">
           <button type="button" className="set-row prof-row" onClick={onPoints}>
+            <span className="row-ic"><Icon name="star" size={16} /></span>
             <span className="set-label">积分明细</span>
             <span className="prof-row-note">
               {user.nextAt ? `还差 ${Math.max(0, user.nextAt - user.points)} 分到${user.nextName}` : '已经到顶了'}
             </span>
           </button>
           <button type="button" className="set-row prof-row" onClick={onNotifications}>
+            <span className="row-ic"><Icon name="bell" size={16} /></span>
             <span className="set-label">通知</span>
             <span className="prof-row-right">
               {unread > 0 ? <em className="prof-badge">{unread > 99 ? '99+' : unread}</em> : null}
@@ -91,6 +93,7 @@ export default function Profile({ user, stats, recipes, onOpen, onEditProfile, o
       <section className="prof-sec">
         <div className="set-panel">
           <button type="button" className="set-row prof-row" onClick={onEditProfile}>
+            <span className="row-ic"><Icon name="user" size={16} /></span>
             <span className="set-label">个人资料</span>
             <span className="prof-row-chev">
               <Icon name="chevron" size={15} />
@@ -98,19 +101,22 @@ export default function Profile({ user, stats, recipes, onOpen, onEditProfile, o
           </button>
           {user.admin ? (
             <button type="button" className="set-row prof-row" onClick={onAdmin}>
-              <span className="set-label">管理员设置</span>
+              <span className="row-ic"><Icon name="lock" size={16} /></span>
+            <span className="set-label">管理员设置</span>
               <span className="prof-row-chev">
                 <Icon name="chevron" size={15} />
               </span>
             </button>
           ) : null}
           <button type="button" className="set-row prof-row" onClick={onSettings}>
+            <span className="row-ic"><Icon name="settings" size={16} /></span>
             <span className="set-label">设置</span>
             <span className="prof-row-chev">
               <Icon name="chevron" size={15} />
             </span>
           </button>
           <button type="button" className="set-row prof-row" onClick={onShare}>
+            <span className="row-ic"><Icon name="share" size={16} /></span>
             <span className="set-label">分享给朋友</span>
             <span className="prof-row-chev">
               <Icon name="chevron" size={15} />
@@ -127,9 +133,10 @@ export default function Profile({ user, stats, recipes, onOpen, onEditProfile, o
             onClick={onRefresh}
             disabled={refreshing}
           >
+            <span className="row-ic"><Icon name="reset" size={16} /></span>
             <span className="set-label">{refreshing ? '正在刷新…' : '刷新数据'}</span>
             <span className="prof-row-chev">
-              <Icon name="reset" size={15} />
+              <Icon name="chevron" size={15} />
             </span>
           </button>
         </div>
@@ -139,12 +146,13 @@ export default function Profile({ user, stats, recipes, onOpen, onEditProfile, o
         <div className="set-panel">
           <button
             type="button"
-            className="set-row prof-row"
+            className="set-row prof-row danger"
             onClick={() => {
               haptic('warning');
               onSignOut();
             }}
           >
+            <span className="row-ic danger"><Icon name="logout" size={16} /></span>
             <span className="set-label">退出登录</span>
           </button>
         </div>
