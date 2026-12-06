@@ -76,6 +76,7 @@
 | GET | `/api/admin/recipes` | 菜谱列表（最近 300） |
 | POST/PUT | `/api/admin/recipes/:id` | 隐藏 / 恢复菜谱 |
 | GET | `/api/admin/audit` | 审计日志（最近 200，只读） |
+| GET | `/api/admin/ai/quota` | 豆包额度：真实余额（要 AK/SK）+ 本站本月/今日用量 |
 | GET | `/api/admin/settings` | 注册模式、邀请码、称号 |
 | POST | `/api/admin/settings` | 同上，写入 |
 | POST | `/api/admin/titles` | 新增称号 |
@@ -85,6 +86,21 @@
 | DELETE | `/api/admin/notice` | 撤回公告 |
 
 大图和缩略图共用一个 `key`，靠 `?k=thumb` 区分，所以菜谱里只存一个地址。
+
+## 豆包额度
+
+管理面板「AI 与额度 → 豆包额度」显示两样东西：
+
+- **真实余额**：火山引擎账单接口 `QueryBalanceAcct`（`billing.volcengineapi.com`，
+  服务 `billing`，区域 `cn-north-1`，版本 `2022-01-01`）。方舟的 API Key 查不了余额，
+  必须另外配一对账号级 **AK/SK**，只给账单只读权限就够。签名是火山自家的 HMAC-SHA256，
+  Worker 里用 WebCrypto 现算。密钥作为 Worker secret 存在 `VOLC_AK` / `VOLC_SK`，
+  不落库、不回传前端（只回 `AKLT****mMTE` 这种掩码）。
+- **本站用量**：每次识别成功后，把方舟返回的 `usage.prompt_tokens` /
+  `completion_tokens` / `total_tokens` 写进 `ai_usage` 表，按北京时间算「今天」「本月」。
+  记账失败不会让识别失败。
+
+没配 AK/SK 时接口照常返回，只是 `configured=false`、`balance=null`，前端显示一行说明。
 
 ## 限流
 
@@ -136,6 +152,13 @@ CREATE TABLE users (
   status INTEGER NOT NULL DEFAULT 1, avatar TEXT NOT NULL DEFAULT '',
   role TEXT NOT NULL DEFAULT 'user', approved INTEGER NOT NULL DEFAULT 1,
   title TEXT NOT NULL DEFAULT ''
+);
+
+CREATE TABLE ai_usage (
+  id TEXT PRIMARY KEY, user_id TEXT NOT NULL DEFAULT '',
+  model TEXT NOT NULL DEFAULT '', prompt_tokens INTEGER NOT NULL DEFAULT 0,
+  completion_tokens INTEGER NOT NULL DEFAULT 0, total_tokens INTEGER NOT NULL DEFAULT 0,
+  created_at INTEGER NOT NULL
 );
 
 CREATE TABLE sessions (

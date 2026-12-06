@@ -1415,6 +1415,33 @@ button:focus-visible, input:focus-visible, textarea:focus-visible {
   padding: 4px 18px calc(130px + env(safe-area-inset-bottom));
 }
 
+/* 管理页的分组标题：把「账号 / AI 与额度 / 内容」分开，比一列平铺好找 */
+.admin-group {
+  margin: 26px 4px -6px;
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.16em;
+  color: var(--muted);
+  opacity: 0.85;
+}
+.admin-group:first-of-type { margin-top: 14px; }
+
+/* 豆包额度：余额是主角，一个大数字，别塞进表格里 */
+.ai-quota-top { align-items: flex-start; }
+.ai-quota-cap { margin: 0; font-size: 11.5px; letter-spacing: 0.12em; color: var(--muted); }
+.ai-quota-num {
+  margin: 4px 0 0;
+  font-family: var(--serif);
+  font-size: 32px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 1.1;
+}
+.ai-quota-num.low { color: var(--danger, #b4442f); }
+.set-sub { font-size: 12.5px; color: var(--muted); }
+.set-sub.warn { color: var(--danger, #b4442f); }
+.set-note.warn { color: var(--danger, #b4442f); }
+
 .set-sec { margin-top: 22px; }
 .set-sec h2 {
   display: flex;

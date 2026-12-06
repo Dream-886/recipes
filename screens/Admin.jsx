@@ -3,6 +3,7 @@ import Icon from '../components/Icons.jsx';
 import Portal from '../components/Portal.jsx';
 import {
   adminAddTitle,
+  adminAiQuota,
   adminClearNotice,
   adminGetNotice,
   adminSendNotice,
@@ -25,6 +26,15 @@ const when = (at) => {
   if (diff < day) return `${Math.floor(diff / 3600000)} 小时前`;
   if (diff < day * 30) return `${Math.floor(diff / day)} 天前`;
   return new Date(at).toLocaleDateString('zh-CN');
+};
+
+// 额度卡片用的小工具：金额两位小数，token 上万就换算，别让人数零。
+const money = (value) => (Number.isFinite(Number(value)) ? Number(value).toFixed(2) : '—');
+const tokens = (value) => {
+  const n = Number(value || 0);
+  if (n >= 100000000) return `${(n / 100000000).toFixed(2)} 亿 token`;
+  if (n >= 10000) return `${(n / 10000).toFixed(1)} 万 token`;
+  return `${n} token`;
 };
 
 const MODES = [
@@ -73,6 +83,9 @@ export default function Admin({ user, onBack }) {
   const [editing, setEditing] = useState(null);
   const [newTitle, setNewTitle] = useState('');
   const [newTitleAdmin, setNewTitleAdmin] = useState(false);
+  // 豆包额度：余额要 AK/SK，用量是我们自己记的
+  const [quota, setQuota] = useState(null);
+  const [quotaBusy, setQuotaBusy] = useState(false);
   const [notice, setNotice] = useState(null);
   const [noticeTitle, setNoticeTitle] = useState('');
   const [noticeBody, setNoticeBody] = useState('');
@@ -113,6 +126,23 @@ export default function Admin({ user, onBack }) {
   useEffect(() => {
     load();
   }, [load]);
+
+  // 进「设置」页才查额度，别在用户/菜谱页白花一次请求。
+  const loadQuota = useCallback(async () => {
+    setQuotaBusy(true);
+    try {
+      const data = await adminAiQuota();
+      if (data) setQuota(data);
+    } catch (err) {
+      setQuota((prev) => ({ ...(prev || {}), error: (err && err.message) || '查不到额度' }));
+    } finally {
+      setQuotaBusy(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (tab === 'site') loadQuota();
+  }, [tab, loadQuota]);
 
   // 称号列表跟当前 tab 无关，用户页打开编辑弹层也要用得上，所以单独拉一次。
   useEffect(() => {
@@ -404,6 +434,8 @@ export default function Admin({ user, onBack }) {
 
       {tab === 'site' ? (
         <>
+          <p className="admin-group">账号</p>
+
           <section className="set-sec">
             <h2>
               <Icon name="user" size={15} />
@@ -452,101 +484,6 @@ export default function Admin({ user, onBack }) {
             </div>
           </section>
 
-          <section className="set-sec">
-            <h2>
-              <Icon name="clock" size={15} />
-              频率限制
-            </h2>
-            <div className="set-panel">
-              <div className="set-row col">
-                <p className="set-note">
-                  防刷用的上限，改完一分钟内生效。填 0 表示这一项不限制。
-                </p>
-              </div>
-              {LIMIT_FIELDS.map((field) => (
-                <div className="set-row" key={field.key}>
-                  <span className="set-label">
-                    {field.label}
-                    <span className="admin-meta">{field.unit}</span>
-                  </span>
-                  <input
-                    className="admin-input admin-limit"
-                    type="number"
-                    inputMode="numeric"
-                    min="0"
-                    max="5000"
-                    value={limits[field.key]}
-                    onChange={(event) => {
-                      const raw = event.target.value.replace(/\D/g, '').slice(0, 4);
-                      setLimits((current) => ({ ...current, [field.key]: raw === '' ? '' : Number(raw) }));
-                    }}
-                    disabled={busy}
-                  />
-                </div>
-              ))}
-              <div className="set-row col">
-                <div className="set-actions">
-                  <button className="btn primary" onClick={saveLimits} disabled={busy}>
-                    保存频率限制
-                  </button>
-                </div>
-              </div>
-            </div>
-          </section>
-
-          <section className="set-sec">
-            <h2>
-              <Icon name="info" size={15} />
-              公告通知
-            </h2>
-            <div className="set-panel">
-              <div className="set-row col">
-                <p className="set-note">
-                  发出后所有人下次打开软件会弹一次公告，点「知道了」就不再提示；只有发新公告才会再弹。
-                </p>
-              </div>
-              {notice ? (
-                <div className="set-row col notice-live">
-                  <span className="set-label">正在生效</span>
-                  <p className="notice-live-title">{notice.title || '（无标题）'}</p>
-                  <p className="notice-live-body">{notice.body}</p>
-                  <div className="set-actions">
-                    <button className="btn danger" onClick={withdrawNotice} disabled={busy}>
-                      撤回这条公告
-                    </button>
-                  </div>
-                </div>
-              ) : null}
-              <div className="set-row col">
-                <span className="set-label">标题（可不填）</span>
-                <input
-                  className="admin-input"
-                  value={noticeTitle}
-                  onChange={(event) => setNoticeTitle(event.target.value)}
-                  placeholder="比如：本周暂停加菜"
-                  maxLength={60}
-                />
-              </div>
-              <div className="set-row col">
-                <span className="set-label">内容</span>
-                <textarea
-                  className="admin-input admin-textarea"
-                  value={noticeBody}
-                  onChange={(event) => setNoticeBody(event.target.value)}
-                  placeholder="写清楚要告诉大家什么"
-                  rows={4}
-                  maxLength={600}
-                />
-              </div>
-              <div className="set-row col">
-                <div className="set-actions">
-                  <button className="btn primary" onClick={sendNotice} disabled={busy}>
-                    发送公告
-                  </button>
-                </div>
-              </div>
-            </div>
-          </section>
 
           <section className="set-sec">
             <h2>
@@ -614,6 +551,169 @@ export default function Admin({ user, onBack }) {
               </div>
             </div>
           </section>
+
+          <p className="admin-group">AI 与额度</p>
+
+          <section className="set-sec">
+            <h2>
+              <Icon name="sparkle" size={15} />
+              豆包额度
+            </h2>
+            <div className="set-panel">
+              <div className="set-row ai-quota-top">
+                <div>
+                  <p className="ai-quota-cap">账户可用余额</p>
+                  <p className="ai-quota-num">
+                    {quota && quota.balance && quota.balance.available != null ? `¥${money(quota.balance.available)}` : '—'}
+                  </p>
+                </div>
+                <button className="btn" onClick={loadQuota} disabled={quotaBusy}>
+                  {quotaBusy ? '刷新中' : '刷新'}
+                </button>
+              </div>
+
+              {quota && quota.balance ? (
+                <div className="set-row">
+                  <span className="set-sub">现金 ¥{money(quota.balance.cash)}</span>
+                  <span className="set-sub">冻结 ¥{money(quota.balance.freeze)}</span>
+                  <span className={`set-sub${quota.balance.arrears > 0 ? ' warn' : ''}`}>欠费 ¥{money(quota.balance.arrears)}</span>
+                </div>
+              ) : null}
+
+              {quota && !quota.configured ? (
+                <div className="set-row col">
+                  <p className="set-note">
+                    还没配火山引擎的 AK/SK，看不到真实余额。在控制台建一对访问密钥、只给「账单只读」权限，再把 AK 和 SK 写进 Worker 的
+                    VOLC_AK / VOLC_SK 就行。
+                  </p>
+                </div>
+              ) : null}
+
+              {quota && quota.error ? (
+                <div className="set-row col">
+                  <p className="set-note warn">查余额失败：{quota.error}</p>
+                </div>
+              ) : null}
+
+              <div className="set-row">
+                <span className="set-label">本月识别</span>
+                <span className="set-value">{quota ? `${quota.usage.month.calls} 次 · ${tokens(quota.usage.month.total)}` : '—'}</span>
+              </div>
+              <div className="set-row">
+                <span className="set-label">今天</span>
+                <span className="set-value">
+                  {quota ? `${quota.usage.today.calls} 次${quota.dailyLimit ? ` / 上限 ${quota.dailyLimit} 次` : ''}` : '—'}
+                </span>
+              </div>
+              <div className="set-row">
+                <span className="set-label">模型</span>
+                <span className="set-value">{quota && quota.model ? quota.model : '—'}</span>
+              </div>
+              <div className="set-row col">
+                <p className="set-note">余额取自火山引擎账单接口，就是费用中心里那个数；用量是我们自己记的，方舟每次识别都会回报 token 数。</p>
+              </div>
+            </div>
+          </section>
+
+          <section className="set-sec">
+            <h2>
+              <Icon name="clock" size={15} />
+              频率限制
+            </h2>
+            <div className="set-panel">
+              <div className="set-row col">
+                <p className="set-note">
+                  防刷用的上限，改完一分钟内生效。填 0 表示这一项不限制。
+                </p>
+              </div>
+              {LIMIT_FIELDS.map((field) => (
+                <div className="set-row" key={field.key}>
+                  <span className="set-label">
+                    {field.label}
+                    <span className="admin-meta">{field.unit}</span>
+                  </span>
+                  <input
+                    className="admin-input admin-limit"
+                    type="number"
+                    inputMode="numeric"
+                    min="0"
+                    max="5000"
+                    value={limits[field.key]}
+                    onChange={(event) => {
+                      const raw = event.target.value.replace(/\D/g, '').slice(0, 4);
+                      setLimits((current) => ({ ...current, [field.key]: raw === '' ? '' : Number(raw) }));
+                    }}
+                    disabled={busy}
+                  />
+                </div>
+              ))}
+              <div className="set-row col">
+                <div className="set-actions">
+                  <button className="btn primary" onClick={saveLimits} disabled={busy}>
+                    保存频率限制
+                  </button>
+                </div>
+              </div>
+            </div>
+          </section>
+
+
+          <p className="admin-group">内容</p>
+
+          <section className="set-sec">
+            <h2>
+              <Icon name="info" size={15} />
+              公告通知
+            </h2>
+            <div className="set-panel">
+              <div className="set-row col">
+                <p className="set-note">
+                  发出后所有人下次打开软件会弹一次公告，点「知道了」就不再提示；只有发新公告才会再弹。
+                </p>
+              </div>
+              {notice ? (
+                <div className="set-row col notice-live">
+                  <span className="set-label">正在生效</span>
+                  <p className="notice-live-title">{notice.title || '（无标题）'}</p>
+                  <p className="notice-live-body">{notice.body}</p>
+                  <div className="set-actions">
+                    <button className="btn danger" onClick={withdrawNotice} disabled={busy}>
+                      撤回这条公告
+                    </button>
+                  </div>
+                </div>
+              ) : null}
+              <div className="set-row col">
+                <span className="set-label">标题（可不填）</span>
+                <input
+                  className="admin-input"
+                  value={noticeTitle}
+                  onChange={(event) => setNoticeTitle(event.target.value)}
+                  placeholder="比如：本周暂停加菜"
+                  maxLength={60}
+                />
+              </div>
+              <div className="set-row col">
+                <span className="set-label">内容</span>
+                <textarea
+                  className="admin-input admin-textarea"
+                  value={noticeBody}
+                  onChange={(event) => setNoticeBody(event.target.value)}
+                  placeholder="写清楚要告诉大家什么"
+                  rows={4}
+                  maxLength={600}
+                />
+              </div>
+              <div className="set-row col">
+                <div className="set-actions">
+                  <button className="btn primary" onClick={sendNotice} disabled={busy}>
+                    发送公告
+                  </button>
+                </div>
+              </div>
+            </div>
+          </section>
+
         </>
       ) : null}
 

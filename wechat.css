@@ -1119,6 +1119,17 @@ html[data-layout] .set-row.col { display: block; }
 html[data-layout] .set-label { font-size: var(--fs-15); color: var(--wx-ink); }
 html[data-layout] .set-value { font-size: var(--fs-15); color: var(--wx-muted); }
 html[data-layout] .set-note { padding: 6px 0 10px; color: var(--wx-muted); font-size: var(--fs-12); line-height: 1.55; }
+html[data-layout] .admin-group {
+  margin: 20px 0 2px;
+  padding: 0 32px;
+  font-size: var(--fs-13);
+  letter-spacing: 0.02em;
+  color: var(--wx-muted);
+}
+html[data-layout] .admin-group:first-of-type { margin-top: 6px; }
+html[data-layout] .ai-quota-cap { color: var(--wx-muted); }
+html[data-layout] .ai-quota-num { font-family: var(--sans); font-size: 30px; color: var(--wx-ink); }
+html[data-layout] .set-sub { font-size: var(--fs-13); color: var(--wx-muted); }
 html[data-layout] .set-seg {
   background: var(--wx-tag);
   border-radius: 9px;

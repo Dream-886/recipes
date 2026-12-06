@@ -1,0 +1,200 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>灼记 · 管理设置分组设计稿</title>
+<style>
+  :root{
+    --paper:#f7f2e8;
+    --paper-2:#efe7d8;
+    --ink:#241f1a;
+    --ink-2:#6d6154;
+    --line:#ddd2c0;
+    --clay:#c4623c;
+    --clay-soft:#f0d9cd;
+  }
+  *{box-sizing:border-box;-webkit-font-smoothing:antialiased}
+  body{
+    margin:0;padding:48px 32px 72px;
+    background:linear-gradient(160deg,#efe7d8,#e3d9c6);
+    font-family:-apple-system,"PingFang SC","Noto Sans SC",sans-serif;
+    color:var(--ink);
+  }
+  h1.page{font-family:Georgia,"Songti SC",serif;font-size:26px;letter-spacing:.01em;margin:0 0 6px}
+  p.page{color:var(--ink-2);font-size:13px;line-height:1.7;margin:0 0 34px;max-width:760px}
+  .stage{display:flex;gap:40px;flex-wrap:wrap;align-items:flex-start}
+  .col{display:flex;flex-direction:column;gap:14px}
+  .col h2{font-size:14px;letter-spacing:.08em;color:var(--ink-2);margin:0;text-transform:uppercase}
+  .col em{font-style:normal;font-size:12px;color:var(--ink-2);line-height:1.6;max-width:390px}
+  .phone{
+    width:390px;height:844px;background:var(--paper);border-radius:44px;
+    border:1px solid #cfc3ae;overflow:hidden;position:relative;
+    box-shadow:0 30px 60px -30px rgba(60,40,20,.45);
+    display:flex;flex-direction:column;
+  }
+  .statusbar{height:44px;display:flex;align-items:center;justify-content:space-between;padding:0 24px;font-size:12px;color:var(--ink-2)}
+  .navbar{display:flex;align-items:center;justify-content:space-between;padding:6px 18px 12px}
+  .navbar .back{width:32px;height:32px;border-radius:50%;border:1px solid var(--line);display:flex;align-items:center;justify-content:center;color:var(--ink-2);font-size:15px}
+  .navbar .t{font-family:Georgia,"Songti SC",serif;font-size:19px}
+  .navbar .sp{width:32px}
+  .scroll{flex:1;overflow:hidden;padding:0 16px 104px}
+  .lead{font-family:Georgia,"Songti SC",serif;font-size:27px;line-height:1.25;margin:8px 0 4px}
+  .sub{font-size:12px;color:var(--ink-2);margin:0 0 18px}
+
+  /* A 版：分组卡片 */
+  .card{background:#fffdf8;border:1px solid var(--line);border-radius:18px;padding:4px 16px 8px;margin-bottom:14px}
+  .card > header{display:flex;align-items:baseline;justify-content:space-between;padding:14px 2px 8px}
+  .card > header b{font-size:13.5px;letter-spacing:.02em}
+  .card > header span{font-size:11px;color:var(--ink-2)}
+  .row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:11px 2px;border-top:1px solid #f0e8d8;font-size:13.5px}
+  .row:first-of-type{border-top:none}
+  .row .lbl{display:flex;flex-direction:column;gap:2px}
+  .row .lbl i{font-style:normal;font-size:11px;color:var(--ink-2)}
+  .row .val{font-variant-numeric:tabular-nums;color:var(--ink-2);font-size:12.5px}
+  .row .val b{color:var(--ink);font-size:13.5px}
+
+  .quota{padding:14px 2px 16px}
+  .quota .num{font-family:Georgia,"Songti SC",serif;font-size:40px;line-height:1;letter-spacing:-.01em}
+  .quota .num small{font-family:inherit;font-size:14px;color:var(--ink-2);margin-left:4px}
+  .quota .cap{font-size:11.5px;color:var(--ink-2);margin:8px 0 12px}
+  .bar{height:6px;border-radius:99px;background:var(--paper-2);overflow:hidden}
+  .bar i{display:block;height:100%;width:69%;background:var(--clay);border-radius:99px}
+  .legend{display:flex;justify-content:space-between;font-size:11px;color:var(--ink-2);margin-top:7px}
+  .tagrow{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
+  .tag{font-size:11px;padding:5px 10px;border-radius:99px;background:var(--paper-2);color:var(--ink-2)}
+  .tag.hot{background:var(--clay-soft);color:#8a3f22}
+
+  .seg{display:inline-flex;background:var(--paper-2);border-radius:11px;padding:3px}
+  .seg b{font-size:11.5px;font-weight:500;color:var(--ink-2);padding:6px 12px;border-radius:9px}
+  .seg b.on{background:#fffdf8;color:var(--ink);box-shadow:0 1px 3px rgba(70,50,30,.12)}
+
+  .input{min-width:56px;text-align:right;border-bottom:1px solid var(--line);padding:2px 2px;font-variant-numeric:tabular-nums;font-size:13.5px}
+  .foot{position:absolute;bottom:0;left:0;right:0;padding:14px 16px 26px;background:linear-gradient(to top,var(--paper) 70%,rgba(247,242,232,0))}
+  .foot button{width:100%;padding:14px;border:none;border-radius:14px;background:var(--ink);color:#f7f2e8;font-size:14px;letter-spacing:.04em}
+
+  /* B 版：长列表 + 锚点 */
+  .anchors{display:flex;gap:7px;overflow:hidden;padding:2px 0 14px}
+  .anchors b{font-size:11.5px;font-weight:500;padding:6px 11px;border-radius:99px;border:1px solid var(--line);color:var(--ink-2);white-space:nowrap}
+  .anchors b.on{background:var(--ink);border-color:var(--ink);color:var(--paper)}
+  .plain-h{font-size:11px;letter-spacing:.14em;color:var(--ink-2);margin:20px 2px 2px;text-transform:uppercase}
+  .plain-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 2px;border-bottom:1px solid var(--line);font-size:13.5px}
+  .plain-row:last-child{border-bottom:none}
+  .arrow{color:#b6a895;font-size:13px}
+</style>
+</head>
+<body>
+  <h1 class="page">灼记 · 管理员设置改版</h1>
+  <p class="page">左：A 版「分组卡片」——每类一张卡，手机上一屏能看完大半。
+     右：B 版「锚点 + 长列表」——顶部横滑切类别，滚动到底，信息密度更高。
+     两版都把「AI 与额度」放第一组，额度用暖纸底上的陶土橙进度条，标「估算」。</p>
+
+  <div class="stage">
+    <div class="col">
+      <h2>A · 分组卡片</h2>
+      <em>分类清晰，适合设置项会继续增加的场景。</em>
+      <div class="phone">
+        <div class="statusbar"><span>9:41</span><span>●●●</span></div>
+        <div class="navbar"><span class="back">‹</span><span class="t">设置</span><span class="sp"></span></div>
+        <div class="scroll">
+          <div class="lead">管理</div>
+          <p class="sub">站的规则、额度和内容都在这</p>
+
+          <div class="card">
+            <header><b>AI 与额度</b><span>豆包 · 视觉</span></header>
+            <div class="quota">
+              <div class="num">15.4<small>万 token</small></div>
+              <div class="cap">免费包 50 万 · 已用 34.6 万（估算，非官方余额）</div>
+              <div class="bar"><i></i></div>
+              <div class="legend"><span>已用 69%</span><span>约可再识别 15–20 张</span></div>
+              <div class="tagrow"><span class="tag hot">本月 62 次识别</span><span class="tag">Doubao-Seed-2.1-pro</span></div>
+            </div>
+            <div class="row">
+              <span class="lbl">AI 识别<span><i>关掉后拍照识别入口隐藏</i></span></span>
+              <span class="seg"><b>开</b><b>关</b></span>
+            </div>
+            <div class="row">
+              <span class="lbl">每人每天上限<i>次 / 天 · 0 不限</i></span>
+              <span class="input">30</span>
+            </div>
+          </div>
+
+          <div class="card">
+            <header><b>账号与准入</b><span>注册方式</span></header>
+            <div class="row">
+              <span class="lbl">注册模式</span>
+              <span class="seg"><b class="on">开放</b><b>邀请码</b><b>审核</b></span>
+            </div>
+            <div class="row"><span class="lbl">邀请码</span><span class="val">还没生成</span></div>
+          </div>
+
+          <div class="card">
+            <header><b>安全与限流</b><span>改完 1 分钟生效</span></header>
+            <div class="row"><span class="lbl">登录</span><span class="val">30 次 / 10 分钟 · IP</span></div>
+            <div class="row"><span class="lbl">注册</span><span class="val">10 次 / 小时 · IP</span></div>
+            <div class="row"><span class="lbl">恢复码</span><span class="val">5 次 / 小时 · 账号</span></div>
+            <div class="row"><span class="lbl">照片上传</span><span class="val">60 张 / 小时 · 人</span></div>
+          </div>
+
+          <div class="card">
+            <header><b>公告</b><span>全站弹窗</span></header>
+            <div class="row"><span class="lbl">正在生效</span><span class="val">（无）</span></div>
+            <div class="row"><span class="lbl">发布新公告</span><span class="arrow">›</span></div>
+          </div>
+
+          <div class="card">
+            <header><b>系统</b><span>只有管理员看得到</span></header>
+            <div class="row"><span class="lbl">构建</span><span class="val">cdrg2wvb</span></div>
+            <div class="row"><span class="lbl">审计日志</span><span class="arrow">›</span></div>
+          </div>
+        </div>
+        <div class="foot"><button>保存</button></div>
+      </div>
+    </div>
+
+    <div class="col">
+      <h2>B · 锚点 + 长列表</h2>
+      <em>滚动手感更接近系统设置，分类靠横滑锚点切换。</em>
+      <div class="phone">
+        <div class="statusbar"><span>9:41</span><span>●●●</span></div>
+        <div class="navbar"><span class="back">‹</span><span class="t">设置</span><span class="sp"></span></div>
+        <div class="scroll">
+          <div class="lead">管理</div>
+          <p class="sub">站的规则、额度和内容都在这</p>
+
+          <div class="anchors">
+            <b class="on">AI 与额度</b><b>账号与准入</b><b>安全与限流</b><b>公告</b><b>系统</b>
+          </div>
+
+          <div class="plain-h">豆包用量</div>
+          <div class="card">
+            <div class="quota">
+              <div class="num">15.4<small>万 token</small></div>
+              <div class="cap">免费包 50 万 · 已用 34.6 万</div>
+              <div class="bar"><i></i></div>
+              <div class="legend"><span>约可再识别 15–20 张</span><span>估算</span></div>
+            </div>
+          </div>
+
+          <div class="plain-h">识别</div>
+          <div class="plain-row"><span>AI 识别</span><span class="seg"><b>开</b><b class="on">关</b></span></div>
+          <div class="plain-row"><span>每人每天上限</span><span class="val"><b>30</b> 次</span></div>
+          <div class="plain-row"><span>模型</span><span class="val">Doubao-Seed-2.1-pro</span></div>
+          <div class="plain-row"><span>本月识别</span><span class="val">62 次</span></div>
+
+          <div class="plain-h">账号</div>
+          <div class="plain-row"><span>注册模式</span><span class="val">开放</span></div>
+          <div class="plain-row"><span>邀请码</span><span class="val">未生成</span></div>
+
+          <div class="plain-h">限流</div>
+          <div class="plain-row"><span>登录</span><span class="val">30 / 10 分钟</span></div>
+          <div class="plain-row"><span>注册</span><span class="val">10 / 小时</span></div>
+          <div class="plain-row"><span>恢复码</span><span class="val">5 / 小时</span></div>
+          <div class="plain-row"><span>照片上传</span><span class="val">60 / 小时</span></div>
+        </div>
+        <div class="foot"><button>保存</button></div>
+      </div>
+    </div>
+  </div>
+</body>
+</html>

@@ -411,9 +411,12 @@ async function aiScan(request, env, user) {
     return json({ error: '识别结果格式不对', code: 'parse' }, 502);
   }
 
+  await recordAiUsage(env, user, data && data.usage);
+
   return json({
     ok: true,
     model: ARK_MODEL,
+    usage: (data && data.usage) || null,
     recipe: {
       name: String(recipe.name || '').trim().slice(0, 60),
       desc: String(recipe.desc || '').trim().slice(0, 200),
@@ -430,6 +433,162 @@ async function aiScan(request, env, user) {
         ? recipe.steps.slice(0, 30).map((s) => String(s || '').trim()).filter(Boolean)
         : [],
     },
+  });
+}
+
+// ── 豆包（火山方舟）额度 ───────────────────────────────
+// 方舟的 API Key 只能调模型、查不了余额；真实余额要走火山引擎账单接口，
+// 需要账号级的一对 AK/SK（给 BillingReadOnlyAccess 就够）。签名是火山自家的
+// HMAC-SHA256，Worker 里用 WebCrypto 现算，不引 SDK、不落库。
+//
+// 另一半是我们自己的用量：方舟每次识别都会回 usage（输入/输出 token），
+// 记进 ai_usage 表，就能算出「这个月识别了几次、用了多少 token」。
+const VOLC_HOST = 'billing.volcengineapi.com';
+const VOLC_SERVICE = 'billing';
+const VOLC_REGION = 'cn-north-1';
+const VOLC_VERSION = '2022-01-01';
+const BEIJING_OFFSET = 8 * 3600000;
+
+const utf8 = new TextEncoder();
+
+function toHex(buffer) {
+  return [...new Uint8Array(buffer)].map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+async function sha256Hex(text) {
+  return toHex(await crypto.subtle.digest('SHA-256', utf8.encode(text)));
+}
+
+async function hmacRaw(key, text) {
+  const raw = typeof key === 'string' ? utf8.encode(key) : key;
+  const imported = await crypto.subtle.importKey('raw', raw, { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  return new Uint8Array(await crypto.subtle.sign('HMAC', imported, utf8.encode(text)));
+}
+
+// 只给账单接口用：参数就 Action 和 Version 两个，排好序拼成查询串。
+async function volcSigned(action, ak, sk, payload = '') {
+  const iso = new Date().toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
+  const date = iso.slice(0, 8);
+  const query = `Action=${encodeURIComponent(action)}&Version=${encodeURIComponent(VOLC_VERSION)}`;
+  const bodyHash = await sha256Hex(payload);
+  const signedHeaders = 'content-type;host;x-content-sha256;x-date';
+  const canonicalHeaders =
+    'content-type:application/x-www-form-urlencoded\n' +
+    `host:${VOLC_HOST}\n` +
+    `x-content-sha256:${bodyHash}\n` +
+    `x-date:${iso}\n`;
+  // 头和签名之间那一行是空的，火山和 AWS 的规范一样，别省。
+  const canonicalRequest = `POST\n/\n${query}\n${canonicalHeaders}\n${signedHeaders}\n${bodyHash}`;
+  const scope = `${date}/${VOLC_REGION}/${VOLC_SERVICE}/request`;
+  const stringToSign = `HMAC-SHA256\n${iso}\n${scope}\n${await sha256Hex(canonicalRequest)}`;
+  let key = await hmacRaw(sk, date);
+  key = await hmacRaw(key, VOLC_REGION);
+  key = await hmacRaw(key, VOLC_SERVICE);
+  key = await hmacRaw(key, 'request');
+  const signature = toHex(await hmacRaw(key, stringToSign));
+  return {
+    url: `https://${VOLC_HOST}/?${query}`,
+    headers: {
+      'content-type': 'application/x-www-form-urlencoded',
+      'x-content-sha256': bodyHash,
+      'x-date': iso,
+      authorization: `HMAC-SHA256 Credential=${ak}/${scope}, SignedHeaders=${signedHeaders}, Signature=${signature}`,
+    },
+  };
+}
+
+async function queryBalance(env) {
+  const signed = await volcSigned('QueryBalanceAcct', env.VOLC_AK, env.VOLC_SK);
+  const controller = typeof AbortController === 'function' ? new AbortController() : null;
+  const timer = controller ? setTimeout(() => controller.abort(), 10000) : null;
+  let resp;
+  try {
+    resp = await fetch(signed.url, { method: 'POST', headers: signed.headers, signal: controller ? controller.signal : undefined });
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+  const data = await resp.json().catch(() => null);
+  if (!resp.ok || !data || !data.Result) {
+    const detail = (data && data.ResponseMetadata && data.ResponseMetadata.Error) || data || {};
+    throw new Error(detail.Message || detail.message || `账单接口返回 ${resp.status}`);
+  }
+  const r = data.Result;
+  const pick = (value) => {
+    const num = Number(value);
+    return Number.isFinite(num) ? num : null;
+  };
+  return {
+    available: pick(r.AvailableBalance),
+    cash: pick(r.CashBalance),
+    arrears: pick(r.ArrearsBalance),
+    freeze: pick(r.FreezeAmount),
+    account: String(r.AccountID || ''),
+    at: Date.now(),
+  };
+}
+
+async function recordAiUsage(env, user, usage) {
+  if (!usage) return;
+  const prompt = Number(usage.prompt_tokens || 0);
+  const completion = Number(usage.completion_tokens || 0);
+  const total = Number(usage.total_tokens || prompt + completion);
+  if (!prompt && !completion && !total) return;
+  try {
+    await env.DB.prepare(
+      'INSERT INTO ai_usage (id, user_id, model, prompt_tokens, completion_tokens, total_tokens, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)',
+    )
+      .bind(crypto.randomUUID(), user.id, ARK_MODEL, prompt, completion, total, Date.now())
+      .run();
+  } catch (error) {
+    // 记账失败不能连带识别失败，吞掉就是了。
+  }
+}
+
+async function usageSince(env, since) {
+  const row = await env.DB.prepare(
+    `SELECT COUNT(*) AS calls,
+            COALESCE(SUM(prompt_tokens), 0) AS prompt,
+            COALESCE(SUM(completion_tokens), 0) AS completion,
+            COALESCE(SUM(total_tokens), 0) AS total
+     FROM ai_usage WHERE created_at >= ?1`,
+  )
+    .bind(since)
+    .first();
+  const n = (value) => Number(value || 0);
+  return { calls: n(row && row.calls), prompt: n(row && row.prompt), completion: n(row && row.completion), total: n(row && row.total) };
+}
+
+async function aiQuota(env) {
+  const now = Date.now();
+  const local = new Date(now + BEIJING_OFFSET);
+  // 「本月」「今天」都按北京时间算，不然月初那八小时会算错。
+  const dayStart = Date.UTC(local.getUTCFullYear(), local.getUTCMonth(), local.getUTCDate()) - BEIJING_OFFSET;
+  const monthStart = Date.UTC(local.getUTCFullYear(), local.getUTCMonth(), 1) - BEIJING_OFFSET;
+
+  const [today, month] = await Promise.all([usageSince(env, dayStart), usageSince(env, monthStart)]);
+  const limits = await limitsOf(env);
+
+  const configured = Boolean(env.VOLC_AK && env.VOLC_SK);
+  let balance = null;
+  let error = '';
+  if (configured) {
+    try {
+      balance = await queryBalance(env);
+    } catch (failure) {
+      error = (failure && failure.message) || '查不到余额';
+    }
+  }
+
+  return json({
+    enabled: Boolean(env.ARK_API_KEY),
+    model: ARK_MODEL,
+    endpoint: ARK_ENDPOINT,
+    configured,
+    akHint: configured ? `${String(env.VOLC_AK).slice(0, 4)}****${String(env.VOLC_AK).slice(-4)}` : '',
+    balance,
+    usage: { today, month },
+    dailyLimit: limits.ai,
+    error,
   });
 }
 
@@ -1191,6 +1350,7 @@ async function handle(request, env) {
         if (path === '/api/admin/recipes' && request.method === 'GET') return adminListRecipes(env);
         if (path === '/api/admin/overview' && request.method === 'GET') return json(await adminOverview(env));
         if (path === '/api/admin/audit' && request.method === 'GET') return adminAuditList(env);
+        if (path === '/api/admin/ai/quota' && request.method === 'GET') return aiQuota(env);
         if (path === '/api/admin/settings' && request.method === 'GET') return adminGetSettings(env);
         if (path === '/api/admin/settings' && request.method === 'POST') return adminSetSettings(request, env, user);
         if (path === '/api/admin/titles' && request.method === 'POST') return adminAddTitle(request, env, user);
