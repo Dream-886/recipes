@@ -753,23 +753,6 @@ export default function Admin({ user, onBack }) {
                 <span className="set-value">{quota && quota.model ? quota.model : '—'}</span>
               </div>
 
-              {quota && quota.recent && quota.recent.length ? (
-                <div className="set-row col">
-                  <p className="ai-sub">最近识别 · 每次消耗</p>
-                  <div className="ai-scans">
-                    {quota.recent.map((item) => (
-                      <div className="ai-scan" key={item.at}>
-                        <span className="ai-scan-time">{when(item.at)}</span>
-                        <span className="ai-scan-num">
-                          {item.total} token
-                          <i>入 {item.prompt} · 出 {item.completion}</i>
-                        </span>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              ) : null}
-
               <div className="set-row col">
                 <p className="set-note">
                   余额取自火山引擎账单接口，就是费用中心里那个数。免费额度是方舟给每个模型的（这一个是 50 万 token），
