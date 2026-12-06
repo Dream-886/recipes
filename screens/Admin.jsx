@@ -35,6 +35,15 @@ const MODES = [
 
 // 管理面板：用户 / 菜谱 / 站点设置。
 // 所有危险操作都走应用内确认层，不用浏览器弹窗。
+// 频率限制可改的几项：key 对上 worker 里的 limit_* 设置。
+const LIMIT_FIELDS = [
+  { key: 'register', label: '注册', unit: '次 / 小时 · 每个 IP' },
+  { key: 'login', label: '登录', unit: '次 / 10 分钟 · 每个 IP' },
+  { key: 'recover', label: '恢复码', unit: '次 / 小时 · 每个账号' },
+  { key: 'ai', label: 'AI 识别', unit: '次 / 天 · 每人' },
+  { key: 'photo', label: '照片上传', unit: '张 / 小时 · 每人' },
+];
+
 // 审计日志里的动作名翻成人话。
 const ACTIONS = {
   'user.update': '修改用户',
@@ -55,6 +64,8 @@ export default function Admin({ user, onBack }) {
   const [logs, setLogs] = useState([]);
   const [stats, setStats] = useState({ users: 0, recipes: 0, photos: 0 });
   const [site, setSite] = useState({ regMode: 'open', regCode: '', titles: [] });
+  // 0 表示不限；单位固定，管理员只改数字。
+  const [limits, setLimits] = useState({ register: 10, login: 30, recover: 8, ai: 30, photo: 120 });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [note, setNote] = useState('');
@@ -87,7 +98,10 @@ export default function Admin({ user, onBack }) {
         if (data) setLogs(data.logs || []);
       } else {
         const data = await adminSetSettings({});
-        if (data) setSite({ regMode: data.regMode || 'open', regCode: data.regCode || '', titles: data.titles || [] });
+        if (data) {
+          setSite({ regMode: data.regMode || 'open', regCode: data.regCode || '', titles: data.titles || [] });
+          if (data.limits) setLimits((current) => ({ ...current, ...data.limits }));
+        }
       }
     } catch (err) {
       setError((err && err.message) || '读不到数据');
@@ -179,6 +193,12 @@ export default function Admin({ user, onBack }) {
       const data = await adminSetSettings({ regMode: mode });
       if (data) setSite({ regMode: data.regMode, regCode: data.regCode || '', titles: data.titles || [] });
     }, '注册方式已更新');
+
+  const saveLimits = () =>
+    act(async () => {
+      const data = await adminSetSettings({ limits });
+      if (data && data.limits) setLimits(data.limits);
+    }, '频率限制已保存');
 
   const makeCode = () =>
     act(async () => {
@@ -429,6 +449,48 @@ export default function Admin({ user, onBack }) {
                   </div>
                 </>
               ) : null}
+            </div>
+          </section>
+
+          <section className="set-sec">
+            <h2>
+              <Icon name="clock" size={15} />
+              频率限制
+            </h2>
+            <div className="set-panel">
+              <div className="set-row col">
+                <p className="set-note">
+                  防刷用的上限，改完一分钟内生效。填 0 表示这一项不限制。
+                </p>
+              </div>
+              {LIMIT_FIELDS.map((field) => (
+                <div className="set-row" key={field.key}>
+                  <span className="set-label">
+                    {field.label}
+                    <span className="admin-meta">{field.unit}</span>
+                  </span>
+                  <input
+                    className="admin-input admin-limit"
+                    type="number"
+                    inputMode="numeric"
+                    min="0"
+                    max="5000"
+                    value={limits[field.key]}
+                    onChange={(event) => {
+                      const raw = event.target.value.replace(/\D/g, '').slice(0, 4);
+                      setLimits((current) => ({ ...current, [field.key]: raw === '' ? '' : Number(raw) }));
+                    }}
+                    disabled={busy}
+                  />
+                </div>
+              ))}
+              <div className="set-row col">
+                <div className="set-actions">
+                  <button className="btn primary" onClick={saveLimits} disabled={busy}>
+                    保存频率限制
+                  </button>
+                </div>
+              </div>
             </div>
           </section>
 
