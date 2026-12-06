@@ -2845,3 +2845,20 @@ html[data-layout] .auth-link {
   background: transparent;
 }
 html[data-layout] .auth-link:active { opacity: 0.6; }
+
+/* 管理后台 · 频率限制：标签下一行写单位，右边一个窄数字框 */
+html[data-layout] .set-label .admin-meta {
+  display: block;
+  margin-top: 2px;
+  font-size: var(--fs-11);
+  color: var(--wx-faint);
+  font-weight: 400;
+}
+html[data-layout] .admin-limit {
+  width: 84px;
+  flex: none;
+  margin-top: 0;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  font-size: var(--fs-15);
+}

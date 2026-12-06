@@ -42,6 +42,8 @@ const json = (data, status = 200) =>
 // ── 限流与审计 ────────────────────────────────────────
 // 限流用 D1 记格子：key = 桶:时间片，过期行顺手清掉，表不会越攒越大。
 async function throttle(env, bucket, limit, windowMs) {
+  // 0 表示关掉这个限制（管理员在设置里改）。
+  if (!limit || limit <= 0) return { ok: true, hits: 0 };
   const now = Date.now();
   const slot = Math.floor(now / windowMs);
   const key = `${bucket}:${slot}`;
@@ -54,6 +56,35 @@ async function throttle(env, bucket, limit, windowMs) {
   ]);
   const row = await env.DB.prepare('SELECT hits FROM rate_limits WHERE key = ?1').bind(key).first();
   return { ok: ((row && row.hits) || 0) <= limit, hits: (row && row.hits) || 0 };
+}
+
+// ── 频率限制配置 ──────────────────────────────────────
+// 存 settings 表的 limit_* 键；0 表示不限。窗口是固定的，不开放给管理员改，
+// 免得配出「每小时 1 次登录」这种自己把自己锁住的值。
+const LIMIT_DEFAULTS = { register: 10, login: 30, recover: 8, ai: 30, photo: 120 };
+const LIMIT_CAPS = { register: 1000, login: 1000, recover: 1000, ai: 500, photo: 5000 };
+const LIMIT_WINDOWS = { register: 3600000, login: 600000, recover: 3600000, ai: 86400000, photo: 3600000 };
+
+// 每个请求都查一次表太浪费，缓存一分钟；管理员保存后会主动清掉本进程的缓存。
+let limitCache = { at: 0, values: null };
+
+async function limitsOf(env) {
+  const now = Date.now();
+  if (limitCache.values && now - limitCache.at < 60000) return limitCache.values;
+  const out = { ...LIMIT_DEFAULTS };
+  try {
+    const rows = await env.DB.prepare("SELECT key, value FROM settings WHERE key LIKE 'limit_%'").all();
+    for (const row of rows.results || []) {
+      const key = String(row.key || '').replace('limit_', '');
+      if (!(key in out)) continue;
+      const num = Number(row.value);
+      if (Number.isFinite(num) && num >= 0) out[key] = Math.min(Math.floor(num), LIMIT_CAPS[key]);
+    }
+  } catch (error) {
+    console.warn('[limits]', error && error.message);
+  }
+  limitCache = { at: now, values: out };
+  return out;
 }
 
 const clientIp = (request) =>
@@ -302,7 +333,8 @@ function stripDataUrl(dataUrl) {
 async function aiScan(request, env, user) {
   if (!env.ARK_API_KEY) return json({ error: 'AI 识别到期啦', code: 'expired' }, 402);
   // 识别一次要花掉几千 token，按人按天设个上限，别让额度被误刷光。
-  const gate = await throttle(env, `ai:${user.id}`, 30, 86400000);
+  const limits = await limitsOf(env);
+  const gate = await throttle(env, `ai:${user.id}`, limits.ai, LIMIT_WINDOWS.ai);
   if (!gate.ok) return json({ error: '今天的识别次数用完了，明天再来', code: 'quota' }, 429);
 
   const body = (await request.json().catch(() => null)) || {};
@@ -423,9 +455,10 @@ const pendingGate = (user) =>
 // ── 账号 ──────────────────────────────────────────────
 
 async function register(request, env) {
-  // 同 IP 一小时最多注册 10 个，防脚本批量刷号。
-  const gate = await throttle(env, `register:${clientIp(request)}`, 10, 3600000);
-  if (!gate.ok) return tooMany(3600);
+  // 防脚本批量刷号，次数由管理员在设置里定（0 = 不限）。
+  const limits = await limitsOf(env);
+  const gate = await throttle(env, `register:${clientIp(request)}`, limits.register, LIMIT_WINDOWS.register);
+  if (!gate.ok) return tooMany(Math.round(LIMIT_WINDOWS.register / 1000));
   const body = await request.json().catch(() => null);
   if (!body) return json({ error: '内容不对' }, 400);
   const username = str(body.username, 24).trim();
@@ -466,9 +499,10 @@ async function register(request, env) {
 }
 
 async function login(request, env) {
-  // 同 IP 十分钟最多试 30 次；账号本身另有「错 10 次锁 15 分钟」。
-  const gate = await throttle(env, `login:${clientIp(request)}`, 30, 600000);
-  if (!gate.ok) return tooMany(600);
+  // 同 IP 的频率由管理员定；账号本身另有「错 10 次锁 15 分钟」。
+  const limits = await limitsOf(env);
+  const gate = await throttle(env, `login:${clientIp(request)}`, limits.login, LIMIT_WINDOWS.login);
+  if (!gate.ok) return tooMany(Math.round(LIMIT_WINDOWS.login / 1000));
   const body = await request.json().catch(() => null);
   if (!body) return json({ error: '内容不对' }, 400);
   const username = str(body.username, 24).trim().toLowerCase();
@@ -518,8 +552,9 @@ async function recover(request, env) {
   if (!username || !code) return json({ error: '用户名和恢复码都要填' }, 400);
   if (password.length < 6) return json({ error: '新密码至少 6 位' }, 400);
 
-  const gate = await throttle(env, `recover:${clientIp(request)}:${username}`, 8, 3600000);
-  if (!gate.ok) return tooMany(3600);
+  const limits = await limitsOf(env);
+  const gate = await throttle(env, `recover:${clientIp(request)}:${username}`, limits.recover, LIMIT_WINDOWS.recover);
+  if (!gate.ok) return tooMany(Math.round(LIMIT_WINDOWS.recover / 1000));
 
   const row = await env.DB.prepare('SELECT * FROM users WHERE username_lower = ?1').bind(username).first();
   // 不区分「没这个账号」和「码不对」，别让人拿它试账号。
@@ -767,21 +802,44 @@ async function adminFlagRecipe(request, env, me, id) {
 
 async function adminGetSettings(env) {
   const site = await readSettings(env);
-  return json({ ...site, titles: await listTitles(env) });
+  return json({ ...site, titles: await listTitles(env), limits: await limitsOf(env) });
 }
 
 async function adminSetSettings(request, env, me) {
   const body = (await request.json().catch(() => null)) || {};
+  const changes = [];
+  let changed = false;
+
   if (typeof body.regMode === 'string') {
     if (!['open', 'code', 'review'].includes(body.regMode)) return json({ error: '没有这个注册模式' }, 400);
     await writeSetting(env, 'reg_mode', body.regMode);
+    changes.push(`注册模式 ${body.regMode}`);
+    changed = true;
   }
   if (typeof body.regCode === 'string') {
     await writeSetting(env, 'reg_code', str(body.regCode, 32).trim().toUpperCase());
+    changes.push('更新邀请码');
+    changed = true;
   }
+  if (body.limits && typeof body.limits === 'object') {
+    for (const key of Object.keys(LIMIT_DEFAULTS)) {
+      const raw = body.limits[key];
+      if (raw === undefined || raw === null || raw === '') continue;
+      const num = Number(raw);
+      if (!Number.isFinite(num) || num < 0) continue;
+      const value = Math.min(Math.floor(num), LIMIT_CAPS[key]);
+      await writeSetting(env, `limit_${key}`, String(value));
+      changes.push(`${key} 上限 ${value || '不限'}`);
+      changed = true;
+    }
+    // 本进程的缓存立刻失效；别的实例最多晚一分钟。
+    limitCache = { at: 0, values: null };
+  }
+
   const site = await readSettings(env);
-  await audit(env, request, me, 'settings.update', '', `注册模式 ${site.regMode}${site.regCode ? '，已设邀请码' : ''}`);
-  return json({ ...site, titles: await listTitles(env) });
+  // 只有真的改了东西才记审计：管理页打开时会空 POST 一次拿数据，不该刷日志。
+  if (changed) await audit(env, request, me, 'settings.update', '', changes.join('，'));
+  return json({ ...site, titles: await listTitles(env), limits: await limitsOf(env) });
 }
 
 async function adminAddTitle(request, env, me) {
@@ -921,8 +979,9 @@ function newKey() {
 }
 
 async function uploadPhoto(request, env, user) {
-  // 一小时最多传 120 张，够正常用，也挡住脚本刷存储。
-  const gate = await throttle(env, `photo:${user.id}`, 120, 3600000);
+  // 每小时能传多少张由管理员定，挡住脚本刷存储。
+  const limits = await limitsOf(env);
+  const gate = await throttle(env, `photo:${user.id}`, limits.photo, LIMIT_WINDOWS.photo);
   if (!gate.ok) return json({ error: '传得太频繁了，歇一会儿再试' }, 429);
   const url = new URL(request.url);
   const variant = url.searchParams.get('k') === 'thumb' ? 'thumb' : 'full';
