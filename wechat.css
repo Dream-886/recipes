@@ -252,6 +252,8 @@ html[data-layout] .search-panel {
   from { opacity: 0; transform: translateY(10px); }
   to { opacity: 1; transform: none; }
 }
+/* 从详情返回搜索时面板是「接着上一屏」，不再播一遍入场动画，否则会闪一下。 */
+html[data-layout] .search-panel.no-anim { animation: none; }
 html[data-layout] .search-top {
   display: flex;
   align-items: center;

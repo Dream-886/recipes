@@ -74,7 +74,8 @@ function WxRow({ recipe, hint, tokens, onOpen, onLongPress, who }) {
   return (
     <button
       className="wx-row"
-      onClick={() => onOpen(recipe.id)}
+      data-rid={recipe.id}
+      onClick={() => onOpen(recipe.id, recipe)}
       style={{ '--tone-a': tone[0], '--tone-b': tone[1] }}
       {...longPress}
     >
@@ -109,19 +110,21 @@ function WxRow({ recipe, hint, tokens, onOpen, onLongPress, who }) {
   );
 }
 
-export default function Library({ recipes, query, onQuery, tag, onTag, onOpen, onCreate, onScan, onSettings, offline, layout = 'list', onLongPress, user, onProfile, searchOpen = false, onCloseSearch, square = [], onOpenSquare, initialScope = 'mine' }) {
+export default function Library({ recipes, query, onQuery, tag, onTag, onOpen, onCreate, onScan, onSettings, offline, layout = 'list', onLongPress, user, onProfile, searchOpen = false, onCloseSearch, square = [], onOpenSquare, scope = 'mine', onScope, onSearchPick, onSearchSession, restore = null, restoreSeq = 0, onRestored }) {
   const searchRef = useRef(null);
+  const searchBodyRef = useRef(null);
   const nick = (user && user.nick) || '';
   const initial = (nick || (user && user.username) || '我').trim().slice(0, 1);
   const tokens = useMemo(() => tokensOf(query), [query]);
-  // 搜索范围：只搜自己的，还是连广场一起搜。默认自己的，搜不到时可以切过去。
-  const [scope, setScope] = useState(initialScope);
+  // 搜索范围：只搜自己的，还是连广场一起搜。由外面存着，返回搜索时才能原样还原。
+  const setScope = (next) => {
+    if (onScope) onScope(next === 'square' ? 'square' : 'mine');
+  };
   const pool = scope === 'square' ? square : recipes;
-
-  // 每次打开搜索，按入口决定先搜哪一份（广场进来就搜广场）。
-  useEffect(() => {
-    if (searchOpen) setScope(initialScope === 'square' ? 'square' : 'mine');
-  }, [searchOpen, initialScope]);
+  const [restoring, setRestoring] = useState(false);
+  // 还原只认「新的一次返回」：记下已经还原过的序号，之后正常打开搜索不再跳位置。
+  const appliedRestore = useRef(-1);
+  const skipFocus = useRef(false);
 
   const tags = useMemo(() => {
     const counts = new Map();
@@ -167,9 +170,44 @@ export default function Library({ recipes, query, onQuery, tag, onTag, onOpen, o
 
   const searching = tokens.length > 0;
 
+  // 从详情回到搜索：把列表滚回上次点的那一条，并且不弹键盘、不播入场动画。
+  // 必须写在下面那个「自动聚焦」的 effect 前面，才能先把这次聚焦拦下来。
+  useEffect(() => {
+    if (!searchOpen || !restore || !restoreSeq) return undefined;
+    if (appliedRestore.current === restoreSeq) return undefined;
+    appliedRestore.current = restoreSeq;
+    skipFocus.current = true;
+    setRestoring(true);
+    const apply = () => {
+      const body = searchBodyRef.current;
+      if (!body) return;
+      const max = Math.max(0, body.scrollHeight - body.clientHeight);
+      let target = Math.min(restore.scrollTop || 0, max);
+      const row = restore.anchorId ? body.querySelector(`[data-rid="${restore.anchorId}"]`) : null;
+      if (row) {
+        // 对准那条菜当时在可视区里的高度：图片加载晚、行高变了也能重新对上。
+        const contentTop = row.getBoundingClientRect().top - body.getBoundingClientRect().top + body.scrollTop;
+        const wanted = contentTop - (restore.anchorTop || 0);
+        // 列表顺序变了（比如刚编辑过、这条挪到最前面）就对不上了，退回原来的滚动距离。
+        if (wanted >= 0 && wanted <= max) target = wanted;
+      }
+      body.scrollTop = target;
+    };
+    apply();
+    // 这次还原用完就清掉，否则以后每次打开搜索都会拿旧记录再套一次，
+    // 还会把自动聚焦吃掉。
+    if (onRestored) onRestored();
+    const timers = [setTimeout(apply, 60), setTimeout(apply, 180), setTimeout(() => setRestoring(false), 320)];
+    return () => timers.forEach((handle) => clearTimeout(handle));
+  }, [searchOpen, restore, restoreSeq, onRestored]);
+
   // 搜索面板打开就把光标放进输入框；关掉时把词清干净，下次是空的。
   useEffect(() => {
     if (!searchOpen) return undefined;
+    if (skipFocus.current) {
+      skipFocus.current = false;
+      return undefined;
+    }
     const timer = setTimeout(() => {
       const el = searchRef.current;
       if (el) el.focus({ preventScroll: true });
@@ -182,11 +220,23 @@ export default function Library({ recipes, query, onQuery, tag, onTag, onOpen, o
     if (onCloseSearch) onCloseSearch();
   };
 
-  // 从搜索结果点进去：先收面板，再开详情。
+  // 从搜索结果点进去：记下点的是哪条、它当时在可视区的哪个高度，然后只收面板。
+  // 搜索词和范围一样都不动，回来时还是这一屏。
   const pick = (id) => {
-    onQuery('');
+    const body = searchBodyRef.current;
+    let info = { scrollTop: 0, anchorId: '', anchorTop: 0 };
+    if (body) {
+      const row = body.querySelector(`[data-rid="${id}"]`);
+      info = {
+        scrollTop: body.scrollTop,
+        anchorId: row ? id : '',
+        anchorTop: row ? row.getBoundingClientRect().top - body.getBoundingClientRect().top : 0,
+      };
+    }
+    if (onSearchSession) onSearchSession(info);
     if (onCloseSearch) onCloseSearch();
-    if (scope === 'square' && onOpenSquare) onOpenSquare(id);
+    if (onSearchPick) onSearchPick(id, scope === 'square');
+    else if (scope === 'square' && onOpenSquare) onOpenSquare(id);
     else if (onOpen) onOpen(id);
   };
 
@@ -305,7 +355,7 @@ export default function Library({ recipes, query, onQuery, tag, onTag, onOpen, o
 
       {searchOpen ? (
         <Portal>
-        <div className="search-panel" role="dialog" aria-label="搜索菜谱">
+        <div className={`search-panel${restoring ? ' no-anim' : ''}`} role="dialog" aria-label="搜索菜谱">
           <div className="search-top">
             <div className="search-field">
               <Icon name="search" size={18} width={2} />
@@ -327,7 +377,7 @@ export default function Library({ recipes, query, onQuery, tag, onTag, onOpen, o
             <button className="search-cancel" onClick={closeSearch}>取消</button>
           </div>
 
-          <div className="search-body">
+          <div className="search-body" ref={searchBodyRef}>
             {/* 搜索范围：自己的库 / 广场。切换后同一个词会在另一份数据里再搜一次。 */}
             <div className="set-seg search-scope" role="tablist" aria-label="搜索范围">
               <button

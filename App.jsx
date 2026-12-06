@@ -72,6 +72,10 @@ export default function App() {
   const [searchOpen, setSearchOpen] = useState(false);
   // 从哪里打开搜索，就先搜哪一份：在广场点搜索默认搜广场。
   const [searchScope, setSearchScope] = useState('mine');
+  // 搜索会话：从结果点进详情前，记下当时列表滚到哪、点的是哪条。
+  // 返回时按这份记录把搜索面板原样摆回去。restoreSeq 每次返回 +1，只认最新那次。
+  const searchSession = useRef(null);
+  const [searchRestoreSeq, setSearchRestoreSeq] = useState(0);
   const [tag, setTag] = useState('');
   const [toast, setToast] = useState('');
   const [offline, setOffline] = useState(false);
@@ -233,15 +237,26 @@ export default function App() {
     setView(next);
   };
 
-  const openDetail = (id, from) => {
+  const openDetail = (id, from, opts) => {
     scrolls.current.detail = 0;
-    go({ name: 'detail', id, from: from || 'library' }, 'push');
+    const next = { name: 'detail', id, from: from || 'library' };
+    // 从广场搜索点进来的菜，详情页要保留「别人家的菜」那套（加入我的菜谱）。
+    if (opts && opts.square) next.square = true;
+    go(next, 'push');
   };
 
   // 返回就是回「上一页」，不是一律回菜谱库。
   // 每一页在进入时都记了 from（从哪来），这里照着回去。
   const back = () => {
-    if (view.name === 'detail') return go({ name: view.from === 'square' ? 'square' : 'library' }, 'pop');
+    if (view.name === 'detail') {
+      // 从搜索结果点进来：回到搜索面板，搜索词、范围、滚动位置都还在。
+      if (view.from === 'search') {
+        setSearchOpen(true);
+        setSearchRestoreSeq((value) => value + 1);
+        return go({ name: 'library' }, 'pop');
+      }
+      return go({ name: view.from === 'square' ? 'square' : 'library' }, 'pop');
+    }
     if (view.name === 'profile-edit') return go({ name: 'profile' }, 'pop');
     if (view.name === 'admin') return go({ name: 'profile' }, 'pop');
     if (view.name === 'points') return go({ name: 'profile' }, 'pop');
@@ -347,7 +362,9 @@ export default function App() {
 
   // 底部搜索圆钮：直接开全屏搜索面板（搜索栏已经不在菜谱页上）
   const openSearch = () => {
-    setSearchScope(view.name === 'square' ? 'square' : 'mine');
+    // 从「搜索打开的详情」再点搜索钮，等于退回那一屏搜索，范围不能重置。
+    const backToSearch = view.name === 'detail' && view.from === 'search';
+    if (!backToSearch) setSearchScope(view.name === 'square' ? 'square' : 'mine');
     if (view.name !== 'library' && view.name !== 'detail') {
       if (!mayLeave()) return;
       go({ name: 'library' }, 'tab');
@@ -435,6 +452,16 @@ export default function App() {
       updatedAt: now,
     };
 
+    // 本地这份也要带作者：编辑不该改作者，漏了这一条的话界面会把它当成
+    // 「别人的菜」，从我的菜谱里消失、跑到广场去，看着像被删了。
+    const prev = (recipes || []).find((item) => item.id === recipe.id);
+    recipe.authorId = (prev && prev.authorId) || (auth.user && auth.user.id) || '';
+    recipe.authorName = (prev && prev.authorName) || (auth.user && (auth.user.nick || auth.user.username)) || '';
+    if (prev && (prev.fromId || prev.fromName)) {
+      recipe.fromId = prev.fromId;
+      recipe.fromName = prev.fromName;
+    }
+
     // 先写云端——写不进去就告诉用户，别让人以为存好了。
     if (cloudReady()) {
       try {
@@ -466,7 +493,16 @@ export default function App() {
     const wasEdit = Boolean(draft.id);
     refreshAuth();
     setRecipes((list) => [recipe, ...(list || []).filter((item) => item.id !== recipe.id)]);
-    setView({ name: 'detail', id: recipe.id });
+    // 存完回到详情，但「这次详情是从哪进来的」要接着记着（比如从搜索点进来的），
+    // 否则返回键会把这条路忘掉，直接回菜谱库。
+    const origin = view.from || { name: 'library' };
+    const fromDetail = origin.name === 'detail';
+    setView({
+      name: 'detail',
+      id: recipe.id,
+      from: fromDetail ? origin.from : (origin.name === 'square' ? 'square' : 'library'),
+      square: fromDetail ? origin.square : (origin.name === 'square' ? true : undefined),
+    });
     notify(wasEdit ? '已保存修改' : '已存进灼记');
   };
 
@@ -604,7 +640,13 @@ export default function App() {
             onCloseSearch={() => setSearchOpen(false)}
             square={squareRecipes}
             onOpenSquare={(id) => openDetail(id, 'square')}
-            initialScope={searchScope}
+            scope={searchScope}
+            onScope={setSearchScope}
+            onSearchPick={(id, fromSquare) => openDetail(id, 'search', { square: fromSquare })}
+            onSearchSession={(info) => { searchSession.current = info; }}
+            onRestored={() => { searchSession.current = null; }}
+            restore={searchSession.current}
+            restoreSeq={searchRestoreSeq}
           />
           </PullToRefresh>
         ) : null}
@@ -628,12 +670,12 @@ export default function App() {
           <Detail
             key={current.id}
             recipe={current}
-            square={view.from === 'square' && current.authorId !== myId}
+            square={(view.from === 'square' || view.square) && current.authorId !== myId}
             added={addedFrom.has(current.id)}
             onAddToMine={() => addToMine(current)}
             onNotify={notify}
             onBack={back}
-            onEdit={() => openEditor({ ...current, photos: (current.imageIds || []).map((id) => ({ id, key: id })) }, { name: 'detail', id: current.id })}
+            onEdit={() => openEditor({ ...current, photos: (current.imageIds || []).map((id) => ({ id, key: id })) }, { name: 'detail', id: current.id, from: view.from, square: view.square })}
             onDelete={() => remove(current)}
             onCopy={() => copy(current)}
             onStartTimer={requestTimer}
