@@ -1258,11 +1258,24 @@ export default {
     const response = await handle(request, env);
     const headers = new Headers(response.headers);
     const origin = request.headers.get('origin') || '';
+
+    // 预检请求直接返回
+    if (request.method === 'OPTIONS') {
+      headers.set('access-control-allow-methods', 'GET, POST, PUT, DELETE, OPTIONS');
+      headers.set('access-control-allow-headers', 'content-type, authorization');
+      headers.set('access-control-max-age', '86400');
+      if (ALLOWED_ORIGINS.has(origin)) {
+        headers.set('access-control-allow-origin', origin);
+        headers.set('access-control-allow-credentials', 'true');
+      }
+      return new Response(null, { status: 204, headers });
+    }
+
     headers.set('vary', 'origin');
-    headers.set('access-control-allow-methods', 'GET, POST, PUT, DELETE, OPTIONS');
-    headers.set('access-control-allow-headers', 'content-type, authorization');
-    headers.set('access-control-max-age', '86400');
-    if (ALLOWED_ORIGINS.has(origin)) headers.set('access-control-allow-origin', origin);
+    if (ALLOWED_ORIGINS.has(origin)) {
+      headers.set('access-control-allow-origin', origin);
+      headers.set('access-control-allow-credentials', 'true');
+    }
     return new Response(response.body, { status: response.status, headers });
   },
 };

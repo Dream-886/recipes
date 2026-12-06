@@ -91,6 +91,8 @@ export default function App() {
   const [unread, setUnread] = useState(0);
   // 识别进行中（或失败页）：把底部标签栏收起来，这时候切页只会白等一场。
   const [scanBusy, setScanBusy] = useState(false);
+  // 网络降级模式：弱网时保留本地数据可用，写操作置灰
+  const [degraded, setDegraded] = useState(false);
   const layout = useLayout();
   const auth = useAuth();
   const library = useLibrary();
@@ -122,6 +124,11 @@ export default function App() {
   useEffect(() => {
     refreshUnread();
   }, [refreshUnread]);
+
+  // 同步 auth 里的 degraded 状态
+  useEffect(() => {
+    if (auth.degraded !== undefined) setDegraded(auth.degraded);
+  }, [auth.degraded]);
 
   // 拉一次云端菜谱，返回 Promise；下拉刷新和首次加载共用这一份逻辑。
   // silent 为真时不把列表清成 null（那样整页会闪成开屏），只在后台换数据。
@@ -389,6 +396,7 @@ export default function App() {
 
   // 广场里「添加到我的菜谱库」= 复制一份到自己名下，可以随便改；原作还留在原作者那儿。
   const addToMine = async (recipe) => {
+    if (degraded) { notify('网络不稳，等有网再添加'); return; }
     if (!auth.user || !recipe) return;
     const copy = {
       ...recipe,
@@ -416,6 +424,7 @@ export default function App() {
   };
 
   const save = async (draft) => {
+    if (degraded) { notify('网络不稳，等有网再保存'); return; }
     const imageIds = [];
     let cloudPhotos = cloudReady();
     for (const photo of draft.photos || []) {
@@ -509,6 +518,7 @@ export default function App() {
   };
 
   const remove = async (recipe) => {
+    if (degraded) { notify('网络不稳，等有网再删除'); return; }
     try {
       if (cloudReady()) {
         try {
@@ -613,6 +623,13 @@ export default function App() {
   return (
     <Guard>
       <div className="app">
+        {degraded && auth.user && (
+          <div className="net-banner" role="status" aria-live="polite">
+            <Icon name="wifiOff" size={14} width={2} />
+            <span>网络不稳，已离线可用</span>
+            <button className="net-retry" onClick={() => { setLoadError(''); setLoadSeq(v => v + 1); }}>重试</button>
+          </div>
+        )}
         <div
           className={`screen-frame dir-${navDir}${dragX ? ' dragging' : ''}`}
           key={`${view.name}:${view.id || ''}:${navSeq}`}

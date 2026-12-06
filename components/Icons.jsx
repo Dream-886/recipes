@@ -75,6 +75,8 @@ const PATHS = {
   more: 'M5 12h.01M12 12h.01M19 12h.01',
   bell:
     'M10.268 21a2 2 0 0 0 3.464 0M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.957-2.738 7.326',
+  wifiOff:
+    'M14.5 9.5a5 5 0 0 1 6 6M18.5 13.5a9 9 0 0 1-6 6M2 2l20 20M5 5a13.5 13.5 0 0 1 6.5-2.5M8 8a5 5 0 0 1 6 6',
 };
 
 export default function Icon({ name, size = 22, width = 1.9, className = '', filled = false }) {
