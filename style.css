@@ -1144,7 +1144,7 @@ mark {
 }
 .scan-foot .icon { flex: none; margin-top: 2px; color: var(--color-ok, #4f7a55); }
 
-/* ── 识别中：一张正在被填写的菜谱卡 ─────────────────────
+/* ── 识别中：不摆占位卡片，只留正在读的照片和真实进度 ─────
    进度只报真实的东西：单张报「已用几秒」，线是不确定式流动；
    多张按读完的张数走，那个是确定的事实。 */
 .scan.busy {
@@ -1156,7 +1156,6 @@ mark {
 .scan.busy > .bar { flex: none; }
 
 .live { flex: 1; display: flex; flex-direction: column; padding-top: 6px; }
-.live-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 14px; }
 .live-top h2 { margin: 0; font-family: var(--serif); font-size: 27px; line-height: 1.3; letter-spacing: -0.01em; }
 .live-sub { display: flex; align-items: center; gap: 7px; margin: 10px 0 0; font-size: 12.5px; color: var(--muted); }
 .live-dot {
@@ -1164,14 +1163,20 @@ mark {
   animation: live-dot 1.4s ease-in-out infinite;
 }
 @keyframes live-dot { 0%, 100% { opacity: 0.35; } 50% { opacity: 1; } }
+/* 照片（多张时连着缩略图）在标题和底部进度之间居中，剩多少空间它自己坐稳 */
+.live-canvas {
+  display: flex; flex-direction: column; align-items: center;
+  gap: 16px; margin: auto; padding: 10px 0;
+}
 .live-shot {
-  width: 88px; height: 66px; flex: none; border-radius: 14px; overflow: hidden;
+  width: min(74%, 280px); aspect-ratio: 4 / 5; margin: 0 auto;
+  border-radius: 18px; overflow: hidden;
   background: var(--paper-2); box-shadow: inset 0 0 0 1px var(--line);
   display: grid; place-items: center; color: var(--muted);
 }
 .live-shot img { width: 100%; height: 100%; object-fit: cover; }
 
-.live-pages { display: flex; align-items: center; gap: 8px; margin-top: 14px; }
+.live-pages { display: flex; align-items: center; gap: 8px; justify-content: center; }
 .live-pg {
   position: relative; width: 52px; height: 39px; flex: none;
   border-radius: 9px; overflow: hidden; background: var(--paper-2); opacity: 0.45;
@@ -1185,27 +1190,7 @@ mark {
 }
 .live-pages-txt { font-size: 11.5px; color: var(--muted); margin-left: 2px; }
 
-.live-card {
-  margin-top: 14px; padding: 18px 16px;
-  background: var(--surface); border: 1px solid var(--line); border-radius: 18px;
-  box-shadow: 0 1px 2px rgba(48, 32, 18, 0.04);
-}
-.live-cap {
-  margin: 0 0 10px; font-size: 10.5px; letter-spacing: 0.22em;
-  text-transform: uppercase; color: var(--muted); opacity: 0.8;
-}
-.live-skel {
-  display: block; height: 11px; border-radius: 6px; margin: 0 0 13px;
-  background: linear-gradient(90deg, var(--paper-2), color-mix(in srgb, var(--paper-2) 45%, var(--surface)) 45%, var(--paper-2));
-  animation: live-skel 1.6s ease-in-out infinite;
-}
-@keyframes live-skel { 0%, 100% { opacity: 0.75; } 50% { opacity: 1; } }
-.live-skel.name { width: 62%; height: 18px; margin: 12px 0 18px; }
-.live-skel.l { width: 92%; }
-.live-skel.m { width: 74%; }
-.live-skel.s { width: 56%; }
-
-.live-bottom { margin-top: auto; padding-top: 18px; }
+.live-bottom { flex: none; padding-top: 18px; }
 .live-meta {
   display: flex; align-items: baseline; justify-content: space-between;
   gap: 10px; margin-bottom: 10px; font-size: 12px; color: var(--muted);

@@ -279,49 +279,37 @@ export default function Scan({ onParsed, onBack, leaveGuard, onBusy }) {
       {busy ? (
         <div className="live" aria-live="polite">
           <div className="live-top">
-            <div>
-              <h2>
-                正在誊到
-                <br />
-                菜谱卡上
-              </h2>
-              <p className="live-sub">
-                <i className="live-dot" />
-                {multi ? `共 ${queue.total} 张 · 会拼成同一道菜` : 'AI 读图 · 一般在几秒内'}
-              </p>
-            </div>
+            <h2>
+              正在誊到
+              <br />
+              菜谱卡上
+            </h2>
+            <p className="live-sub">
+              <i className="live-dot" />
+              {multi ? `共 ${queue.total} 张 · 会拼成同一道菜` : 'AI 读图 · 一般在几秒内'}
+            </p>
+          </div>
+
+          {/* 识别中途拿不到任何真内容（接口一次返回），所以不放占位卡片；
+              只摆正在读的那张照片，多张时下方带上三张缩略图，其余让位给底部的真实进度。 */}
+          <div className="live-canvas">
             <div className="live-shot">
               {preview ? <img src={preview} alt="正在识别的配方照片" /> : <Icon name="image" size={22} />}
             </div>
-          </div>
 
-          {multi ? (
-            <div className="live-pages">
-              {shots.map((url, index) => (
-                <span key={url} className={`live-pg${index < queue.index ? ' done' : index === queue.index ? ' on' : ''}`}>
-                  <img src={url} alt="" />
-                  {index < queue.index ? <b className="live-ok">✓</b> : null}
+            {multi ? (
+              <div className="live-pages">
+                {shots.map((url, index) => (
+                  <span key={url} className={`live-pg${index < queue.index ? ' done' : index === queue.index ? ' on' : ''}`}>
+                    <img src={url} alt="" />
+                    {index < queue.index ? <b className="live-ok">✓</b> : null}
+                  </span>
+                ))}
+                <span className="live-pages-txt">
+                  {queue.index ? `第 ${queue.index} 张已读完` : '正在读第 1 张'}
                 </span>
-              ))}
-              <span className="live-pages-txt">
-                {queue.index ? `第 ${queue.index} 张已读完` : '正在读第 1 张'}
-              </span>
-            </div>
-          ) : null}
-
-          <div className="live-card">
-            <p className="live-cap">菜名</p>
-            <span className="live-skel name" />
-            <p className="live-cap">食材 · 馅料</p>
-            <span className="live-skel l" />
-            <span className="live-skel m" />
-            <span className="live-skel s" />
-          </div>
-
-          <div className="live-card">
-            <p className="live-cap">步骤 · 做法</p>
-            <span className="live-skel l" />
-            <span className="live-skel m" />
+              </div>
+            ) : null}
           </div>
 
           <div className="live-bottom">

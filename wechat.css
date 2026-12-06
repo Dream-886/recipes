@@ -1082,10 +1082,6 @@ html[data-layout] .scan-foot { color: var(--wx-muted); font-size: var(--fs-12); 
 html[data-layout] .scan-foot .icon { color: var(--wx-blue); }
 /* 识别中、失败页都不露底部标签栏，底部留白跟着收 */
 html[data-layout] .scan.busy { padding-bottom: calc(24px + env(safe-area-inset-bottom)); }
-html[data-layout] .live-card { background: var(--wx-surface); border-radius: var(--wx-r-card); }
-html[data-layout] .live-skel {
-  background: linear-gradient(90deg, var(--wx-tag), color-mix(in srgb, var(--wx-tag) 45%, var(--wx-surface)) 45%, var(--wx-tag));
-}
 html[data-layout] .live-track { background: var(--wx-line); }
 html[data-layout] .live-track i { background: var(--wx-blue); }
 html[data-layout] .live-pg { background: var(--wx-tag); }
