@@ -31,17 +31,26 @@ function blobToDataUrl(blob) {
   });
 }
 
-export default function Scan({ onParsed, onBack, leaveGuard }) {
+export default function Scan({ onParsed, onBack, leaveGuard, onBusy }) {
   const [phase, setPhase] = useState('idle');
-  const [stage, setStage] = useState({ label: '', progress: 0 });
   const [error, setError] = useState('');
   const [preview, setPreview] = useState('');
+  const [shots, setShots] = useState([]);
+  const [elapsed, setElapsed] = useState(0);
   const [pasting, setPasting] = useState(false);
   const [text, setText] = useState('');
-  const [queue, setQueue] = useState({ index: 0, total: 0, note: '' });
+  const [queue, setQueue] = useState({ index: 0, total: 0 });
   const camera = useRef(null);
   const gallery = useRef(null);
   const alive = useRef(true);
+  // 每一轮识别的编号：取消或重开就 +1，在飞的请求回来发现自己过期了就直接作废，
+  // 不会把人带到编辑器去。
+  const runId = useRef(0);
+  const startedAt = useRef(0);
+
+  const busy = phase === 'preparing' || phase === 'running';
+  const multi = queue.total > 1;
+  const donePages = Math.min(queue.index, queue.total);
 
   useEffect(() => {
     alive.current = true;
@@ -50,13 +59,31 @@ export default function Scan({ onParsed, onBack, leaveGuard }) {
     };
   }, []);
 
+  // 秒表。进度只能报真实的东西：已经用了几秒。
+  useEffect(() => {
+    if (!busy) return undefined;
+    const tick = () => setElapsed(Math.max(0, Math.floor((Date.now() - startedAt.current) / 1000)));
+    tick();
+    const timer = setInterval(tick, 500);
+    return () => clearInterval(timer);
+  }, [busy]);
+
+  // 识别中把底部标签栏收起来：这会儿切页只会把这一轮丢掉。
+  useEffect(() => {
+    if (onBusy) onBusy(busy || phase === 'error');
+  }, [busy, phase, onBusy]);
+
+  useEffect(
+    () => () => {
+      if (onBusy) onBusy(false);
+    },
+    [onBusy],
+  );
+
   // 底部的标签栏随时能点：识别到一半就走会白等一场，先问一句。
   useEffect(() => {
     if (!leaveGuard) return undefined;
-    const guard = () =>
-      phase === 'preparing' || phase === 'running'
-        ? window.confirm('照片还在识别，现在离开就取消了。')
-        : true;
+    const guard = () => (busy ? window.confirm('照片还在识别，现在离开就取消了。') : true);
     leaveGuard.current = guard;
     return () => {
       if (leaveGuard.current === guard) leaveGuard.current = null;
@@ -67,9 +94,21 @@ export default function Scan({ onParsed, onBack, leaveGuard }) {
   const start = async (files) => {
     const list = Array.from(files || []).filter(Boolean).slice(0, MAX_PAGES);
     if (!list.length) return;
+    const myRun = (runId.current += 1);
+    const mine = () => alive.current && runId.current === myRun;
+
     setError('');
     setPhase('preparing');
-    setQueue({ index: 0, total: list.length, note: '' });
+    setQueue({ index: 0, total: list.length });
+    startedAt.current = Date.now();
+    setElapsed(0);
+    setPreview('');
+
+    // 先把每一张的预览摆出来（还没压缩），多张时一眼能看到拍了几张；
+    // 轮到哪张就换成压缩后的那张。
+    const rawUrls = list.map((file) => URL.createObjectURL(file));
+    const swapped = new Set();
+    setShots(rawUrls);
     const objectUrls = [];
     try {
       const pages = [];
@@ -78,24 +117,26 @@ export default function Scan({ onParsed, onBack, leaveGuard }) {
       const notes = [];
 
       for (let index = 0; index < list.length; index += 1) {
-        if (!alive.current) return;
+        if (!mine()) return;
         const file = list[index];
-        setQueue({ index, total: list.length, note: '正在处理照片' });
         const prepared = await preparePhoto(file);
         const objectUrl = URL.createObjectURL(prepared.blob);
         objectUrls.push(objectUrl);
-        if (!alive.current) return;
-        setPreview(index === 0 ? objectUrl : '');
-        setQueue({ index, total: list.length, note: '正在校正画面' });
+        if (!mine()) return;
+
+        setQueue({ index, total: list.length });
+        setPreview(objectUrl);
+        swapped.add(index);
+        URL.revokeObjectURL(rawUrls[index]);
+        setShots((previous) => previous.map((url, at) => (at === index ? objectUrl : url)));
 
         // 只走豆包视觉模型：它不光认字，还能看懂这是哪道菜、
         // 成品照也能补出做法。没有本地兜底了。
         setPhase('running');
-        setStage({ label: 'AI 正在看这张照片', progress: 0.45, stage: 'ai' });
-        setQueue({ index, total: list.length, note: 'AI 识别中，一般两三秒' });
         const dataUrl = await blobToDataUrl(prepared.blob);
+        if (!mine()) return;
         const result = await aiScanPhoto(dataUrl, 'image/jpeg');
-        if (!alive.current) return;
+        if (!mine()) return;
         const r = result && result.recipe;
         if (!r || (!r.name && !r.ingredients.length && !r.steps.length)) {
           throw new Error('这张图里没认出菜谱内容，换一张清楚一点的试试');
@@ -128,7 +169,7 @@ export default function Scan({ onParsed, onBack, leaveGuard }) {
         });
       }
 
-      if (!alive.current) return;
+      if (!mine()) return;
       if (!pages.length) throw new Error('这几张图里没读到文字，换一张清楚一点的，或者把配方文字粘贴进来');
 
       const merged = mergePages(pages);
@@ -147,9 +188,10 @@ export default function Scan({ onParsed, onBack, leaveGuard }) {
         rawTexts.join('\n\n'),
         merged.warnings,
       );
+      // 照片还要拿去存，这些地址留着别回收。
       objectUrls.length = 0;
     } catch (failure) {
-      if (!alive.current) return;
+      if (!mine()) return;
       // 只有额度用完 / 没开通 / 密钥失效才说「到期」，别的错误照实说，
       // 免得用户看到「到期」跑去充值，其实只是图太大或者网络抖了一下。
       const code = (failure && failure.code) || '';
@@ -170,23 +212,31 @@ export default function Scan({ onParsed, onBack, leaveGuard }) {
       } else {
         message = (failure && failure.message) || '识别失败';
       }
-      if (message === '已取消') {
-        setPhase('idle');
-        return;
-      }
       setError(message);
       setPhase('error');
     } finally {
+      // 没轮到的那几张原始预览也一起收掉，别留着占内存。
+      rawUrls.forEach((url, index) => {
+        if (!swapped.has(index)) URL.revokeObjectURL(url);
+      });
       if (objectUrls.length) {
         for (const url of objectUrls) URL.revokeObjectURL(url);
-        if (!alive.current) setPreview('');
+        if (alive.current && runId.current === myRun) {
+          setShots([]);
+          setPreview('');
+        }
       }
     }
   };
 
-  const stop = async () => {
+  // 取消：把这一轮作废，回到入口。在飞的请求回来也不会再跳编辑器。
+  const stop = () => {
+    runId.current += 1;
     setPhase('idle');
     setPreview('');
+    setShots([]);
+    setElapsed(0);
+    setError('');
   };
 
   const usePastedText = () => {
@@ -212,43 +262,113 @@ export default function Scan({ onParsed, onBack, leaveGuard }) {
     );
   };
 
-  const percent = Math.round(Math.min(1, Math.max(0, stage.progress || 0)) * 100);
-  const busy = phase === 'preparing' || phase === 'running';
-
   return (
-    <div className="scan">
+    <div className={`scan${busy || phase === 'error' ? ' busy' : ''}`}>
       <header className="bar">
-        <button className="round plain" onClick={phase === 'running' ? stop : onBack} aria-label={phase === 'running' ? '取消识别' : '返回'}>
-          <Icon name={phase === 'running' ? 'close' : 'back'} size={20} />
+        <button
+          className="round plain"
+          onClick={busy || phase === 'error' ? stop : onBack}
+          aria-label={busy ? '取消识别' : '返回'}
+        >
+          <Icon name={busy || phase === 'error' ? 'close' : 'back'} size={20} />
         </button>
         <strong>识别配方</strong>
         <span className="bar-spacer" />
       </header>
 
       {busy ? (
-        <div className="scanning">
-          <div className="scan-frame">
-            {preview ? <img src={preview} alt="正在识别的配方照片" /> : <span className="scan-blank"><Icon name="image" size={40} /></span>}
-            <span className="scan-line" aria-hidden="true" />
+        <div className="live" aria-live="polite">
+          <div className="live-top">
+            <div>
+              <h2>
+                正在誊到
+                <br />
+                菜谱卡上
+              </h2>
+              <p className="live-sub">
+                <i className="live-dot" />
+                {multi ? `共 ${queue.total} 张 · 会拼成同一道菜` : 'AI 读图 · 一般在几秒内'}
+              </p>
+            </div>
+            <div className="live-shot">
+              {preview ? <img src={preview} alt="正在识别的配方照片" /> : <Icon name="image" size={22} />}
+            </div>
           </div>
-          <h2>
-            {queue.total > 1 ? `第 ${queue.index + 1} / ${queue.total} 张` : stage.label || '正在识别'}
-          </h2>
-          <p className="scan-sub">
-            {queue.note ? (
-              queue.note
-            ) : queue.total > 1 ? (
-              `正在识别第 ${queue.index + 1} 张，共 ${queue.total} 张`
-            ) : stage.stage === 'ai' ? (
-              '照片会送到后端做识别，识别完不留存'
+
+          {multi ? (
+            <div className="live-pages">
+              {shots.map((url, index) => (
+                <span key={url} className={`live-pg${index < queue.index ? ' done' : index === queue.index ? ' on' : ''}`}>
+                  <img src={url} alt="" />
+                  {index < queue.index ? <b className="live-ok">✓</b> : null}
+                </span>
+              ))}
+              <span className="live-pages-txt">
+                {queue.index ? `第 ${queue.index} 张已读完` : '正在读第 1 张'}
+              </span>
+            </div>
+          ) : null}
+
+          <div className="live-card">
+            <p className="live-cap">菜名</p>
+            <span className="live-skel name" />
+            <p className="live-cap">食材 · 馅料</p>
+            <span className="live-skel l" />
+            <span className="live-skel m" />
+            <span className="live-skel s" />
+          </div>
+
+          <div className="live-card">
+            <p className="live-cap">步骤 · 做法</p>
+            <span className="live-skel l" />
+            <span className="live-skel m" />
+          </div>
+
+          <div className="live-bottom">
+            <div className="live-meta">
+              <b>{multi ? `第 ${queue.index + 1} 张正在认` : '正在读照片里的字'}</b>
+              <span>{multi ? `已读完 ${donePages} / ${queue.total} 张` : `已用 ${elapsed} 秒`}</span>
+            </div>
+            {/* 单张没有真实百分比可报，走不确定式的流动；多张按读完的张数走真进度。 */}
+            {multi ? (
+              <div className="live-track">
+                <i style={{ width: `${Math.round((donePages / Math.max(1, queue.total)) * 100)}%` }} />
+              </div>
             ) : (
-              '正在识别，一般两三秒'
+              <div className="live-track indet">
+                <i />
+              </div>
             )}
-          </p>
-          <div className="progress">
-            <span style={{ width: `${phase === 'preparing' ? 6 : Math.max(6, percent)}%` }} />
+            <button className="btn ghost live-cancel" onClick={stop}>
+              取消
+            </button>
+            <p className="live-foot">
+              <Icon name="check" size={13} />
+              照片只用来识别，认完不留存。
+            </p>
           </div>
-          <button className="btn ghost" onClick={stop}>取消</button>
+        </div>
+      ) : phase === 'error' ? (
+        <div className="scan-fail">
+          <div className="scan-fail-main">
+            <span className="fail-mark" aria-hidden="true">
+              !
+            </span>
+            <h2>这张没认清楚</h2>
+            <p>{error || '换一张清楚一点的再试一次。'}</p>
+          </div>
+          <div className="fail-actions">
+            <button className="btn primary" onClick={() => camera.current && camera.current.click()}>
+              重新拍一张
+            </button>
+            <button className="btn ghost" onClick={() => gallery.current && gallery.current.click()}>
+              从相册换一张
+            </button>
+            <button className="fail-cancel" onClick={stop}>
+              取消
+            </button>
+          </div>
+          <p className="fail-foot">这张照片已经丢掉了，没有留在服务器上。</p>
         </div>
       ) : (
         <>
@@ -257,19 +377,16 @@ export default function Scan({ onParsed, onBack, leaveGuard }) {
               <Icon name="sparkle" size={16} />
               AI 识别
             </span>
-            <h1>拍一张照片，<br />我来整理成菜谱</h1>
+            <h1>
+              拍一张照片，
+              <br />
+              我来整理成菜谱
+            </h1>
             <p>
               手写配方、印刷菜单、拍下做好的菜都行。AI 会填好菜名、食材和步骤，
               存之前可以逐条改。
             </p>
           </div>
-
-          {error ? (
-            <div className="scan-error">
-              <Icon name="close" size={16} />
-              <span>{error}</span>
-            </div>
-          ) : null}
 
           <div className="scan-actions">
             <button className="shot camera" onClick={() => camera.current && camera.current.click()} disabled={pasting}>
@@ -284,32 +401,9 @@ export default function Scan({ onParsed, onBack, leaveGuard }) {
             </button>
           </div>
 
-          <input
-            ref={camera}
-            type="file"
-            accept="image/*"
-            capture="environment"
-            hidden
-            onChange={(event) => {
-              const file = event.target.files && event.target.files[0];
-              event.target.value = '';
-              if (file) start([file]);
-            }}
-          />
-          <input
-            ref={gallery}
-            type="file"
-            accept="image/*"
-            multiple
-            hidden
-            onChange={(event) => {
-              const files = event.target.files ? Array.from(event.target.files) : [];
-              event.target.value = '';
-              if (files.length) start(files);
-            }}
-          />
-
-          <div className="or"><span>或者</span></div>
+          <div className="or">
+            <span>或者</span>
+          </div>
 
           {pasting ? (
             <div className="paste">
@@ -321,8 +415,12 @@ export default function Scan({ onParsed, onBack, leaveGuard }) {
                 spellCheck={false}
               />
               <div className="paste-actions">
-                <button className="btn ghost" onClick={() => setPasting(false)}>取消</button>
-                <button className="btn primary" onClick={usePastedText} disabled={!text.trim()}>整理成菜谱</button>
+                <button className="btn ghost" onClick={() => setPasting(false)}>
+                  取消
+                </button>
+                <button className="btn primary" onClick={usePastedText} disabled={!text.trim()}>
+                  整理成菜谱
+                </button>
               </div>
               <p className="hint">不用排版，认出「食材」「做法」这样的词就够了。</p>
             </div>
@@ -348,6 +446,32 @@ export default function Scan({ onParsed, onBack, leaveGuard }) {
           </p>
         </>
       )}
+
+      {/* 文件选择放在最外层：识别中、失败页都要能重新选一张。 */}
+      <input
+        ref={camera}
+        type="file"
+        accept="image/*"
+        capture="environment"
+        hidden
+        onChange={(event) => {
+          const file = event.target.files && event.target.files[0];
+          event.target.value = '';
+          if (file) start([file]);
+        }}
+      />
+      <input
+        ref={gallery}
+        type="file"
+        accept="image/*"
+        multiple
+        hidden
+        onChange={(event) => {
+          const files = event.target.files ? Array.from(event.target.files) : [];
+          event.target.value = '';
+          if (files.length) start(files);
+        }}
+      />
     </div>
   );
 }

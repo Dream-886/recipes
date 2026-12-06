@@ -1048,20 +1048,6 @@ mark {
 }
 .scan-intro p { font-size: 14px; line-height: 1.65; color: var(--muted); }
 
-.scan-error {
-  display: flex;
-  align-items: flex-start;
-  gap: 8px;
-  margin-top: 16px;
-  padding: 12px 14px;
-  border-radius: 14px;
-  font-size: 13.5px;
-  line-height: 1.5;
-  color: var(--danger);
-  background: color-mix(in srgb, var(--danger) 10%, transparent);
-}
-.scan-error .icon { flex: none; margin-top: 1px; }
-
 .scan-actions {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -1158,57 +1144,107 @@ mark {
 }
 .scan-foot .icon { flex: none; margin-top: 2px; color: var(--color-ok, #4f7a55); }
 
-.scanning {
+/* ── 识别中：一张正在被填写的菜谱卡 ─────────────────────
+   进度只报真实的东西：单张报「已用几秒」，线是不确定式流动；
+   多张按读完的张数走，那个是确定的事实。 */
+.scan.busy {
   display: flex;
   flex-direction: column;
-  align-items: center;
-  gap: 14px;
-  padding: 14px 8px 0;
-  text-align: center;
+  min-height: 100vh;
+  min-height: 100dvh;
 }
-.scan-frame {
-  position: relative;
-  width: 100%;
-  aspect-ratio: 4 / 3;
-  border-radius: 24px;
-  overflow: hidden;
-  background: var(--paper-2);
-  box-shadow: inset 0 0 0 1px var(--line);
-}
-.scan-frame img { width: 100%; height: 100%; object-fit: cover; }
-.scan-blank { position: absolute; inset: 0; display: grid; place-items: center; color: var(--muted); opacity: 0.5; }
-.scan-line {
-  position: absolute;
-  left: 0;
-  right: 0;
-  top: 0;
-  height: 38%;
-  opacity: 0;
-  background: linear-gradient(to bottom, transparent, color-mix(in srgb, var(--accent) 26%, transparent) 70%, color-mix(in srgb, var(--accent) 60%, transparent));
-  border-bottom: 2px solid color-mix(in srgb, var(--accent) 80%, transparent);
-}
-.scan-frame.running .scan-line {
-  opacity: 0.9;
-  animation: sweep 2.4s cubic-bezier(0.45, 0, 0.55, 1) infinite;
-}
-.scanning h2 { font-family: var(--serif); font-size: 21px; font-weight: 700; }
-.scan-sub { max-width: 300px; font-size: 13px; line-height: 1.6; color: var(--muted); }
+.scan.busy > .bar { flex: none; }
 
-.progress {
-  width: 100%;
-  max-width: 320px;
-  height: 6px;
-  border-radius: 999px;
-  overflow: hidden;
-  background: color-mix(in srgb, var(--ink) 10%, transparent);
+.live { flex: 1; display: flex; flex-direction: column; padding-top: 6px; }
+.live-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 14px; }
+.live-top h2 { margin: 0; font-family: var(--serif); font-size: 27px; line-height: 1.3; letter-spacing: -0.01em; }
+.live-sub { display: flex; align-items: center; gap: 7px; margin: 10px 0 0; font-size: 12.5px; color: var(--muted); }
+.live-dot {
+  width: 6px; height: 6px; border-radius: 50%; background: var(--accent);
+  animation: live-dot 1.4s ease-in-out infinite;
 }
-.progress span {
-  display: block;
-  height: 100%;
-  border-radius: 999px;
-  background: linear-gradient(90deg, color-mix(in srgb, var(--accent) 70%, #ffb27d), var(--accent));
-  transition: width 0.35s ease;
+@keyframes live-dot { 0%, 100% { opacity: 0.35; } 50% { opacity: 1; } }
+.live-shot {
+  width: 88px; height: 66px; flex: none; border-radius: 14px; overflow: hidden;
+  background: var(--paper-2); box-shadow: inset 0 0 0 1px var(--line);
+  display: grid; place-items: center; color: var(--muted);
 }
+.live-shot img { width: 100%; height: 100%; object-fit: cover; }
+
+.live-pages { display: flex; align-items: center; gap: 8px; margin-top: 14px; }
+.live-pg {
+  position: relative; width: 52px; height: 39px; flex: none;
+  border-radius: 9px; overflow: hidden; background: var(--paper-2); opacity: 0.45;
+}
+.live-pg img { width: 100%; height: 100%; object-fit: cover; }
+.live-pg.on { opacity: 1; box-shadow: 0 0 0 1.5px var(--accent); }
+.live-pg.done { opacity: 0.8; }
+.live-ok {
+  position: absolute; right: 3px; bottom: 3px; width: 14px; height: 14px; border-radius: 50%;
+  display: grid; place-items: center; font-size: 9px; color: #fff; background: var(--accent);
+}
+.live-pages-txt { font-size: 11.5px; color: var(--muted); margin-left: 2px; }
+
+.live-card {
+  margin-top: 14px; padding: 18px 16px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 18px;
+  box-shadow: 0 1px 2px rgba(48, 32, 18, 0.04);
+}
+.live-cap {
+  margin: 0 0 10px; font-size: 10.5px; letter-spacing: 0.22em;
+  text-transform: uppercase; color: var(--muted); opacity: 0.8;
+}
+.live-skel {
+  display: block; height: 11px; border-radius: 6px; margin: 0 0 13px;
+  background: linear-gradient(90deg, var(--paper-2), color-mix(in srgb, var(--paper-2) 45%, var(--surface)) 45%, var(--paper-2));
+  animation: live-skel 1.6s ease-in-out infinite;
+}
+@keyframes live-skel { 0%, 100% { opacity: 0.75; } 50% { opacity: 1; } }
+.live-skel.name { width: 62%; height: 18px; margin: 12px 0 18px; }
+.live-skel.l { width: 92%; }
+.live-skel.m { width: 74%; }
+.live-skel.s { width: 56%; }
+
+.live-bottom { margin-top: auto; padding-top: 18px; }
+.live-meta {
+  display: flex; align-items: baseline; justify-content: space-between;
+  gap: 10px; margin-bottom: 10px; font-size: 12px; color: var(--muted);
+}
+.live-meta b { font-family: var(--serif); font-size: 14px; font-weight: 600; color: var(--ink); }
+.live-track { position: relative; height: 3px; border-radius: 2px; background: var(--line); overflow: hidden; }
+.live-track i { display: block; height: 100%; border-radius: 2px; background: var(--accent); }
+/* 不确定式：一道光在细线上走，任何时候都看得见，不报百分比。 */
+.live-track.indet i {
+  position: absolute; inset: 0;
+  background: linear-gradient(90deg, transparent 0%, var(--accent) 50%, transparent 100%);
+  background-size: 42% 100%;
+  background-repeat: no-repeat;
+  animation: live-sweep 1.4s linear infinite;
+}
+@keyframes live-sweep { 0% { background-position: -42% 0; } 100% { background-position: 142% 0; } }
+.live-cancel { display: block; width: 132px; margin: 20px auto 0; }
+.live-foot {
+  display: flex; align-items: center; justify-content: center; gap: 6px;
+  margin: 14px 0 0; font-size: 11.5px; color: var(--muted);
+}
+.live-foot .icon { flex: none; color: var(--accent-ink); }
+
+/* ── 识别失败：整页说清楚，不再用一条横幅 ──────────────── */
+.scan-fail {
+  flex: 1; display: flex; flex-direction: column; align-items: center;
+  justify-content: center; padding: 0 4px; text-align: center;
+}
+.scan-fail-main { display: flex; flex-direction: column; align-items: center; }
+.fail-mark {
+  width: 56px; height: 56px; border-radius: 50%;
+  border: 1.5px solid var(--accent); color: var(--accent);
+  display: grid; place-items: center; font-family: var(--serif); font-size: 26px;
+}
+.scan-fail h2 { margin: 24px 0 0; font-family: var(--serif); font-size: 25px; letter-spacing: -0.01em; }
+.scan-fail p { max-width: 300px; margin: 13px 0 0; font-size: 13px; line-height: 1.75; color: var(--muted); }
+.fail-actions { width: 100%; max-width: 320px; margin: 36px auto 0; display: flex; flex-direction: column; gap: 10px; }
+.fail-cancel { margin-top: 4px; padding: 10px; border: 0; background: none; color: var(--muted); font-size: 13.5px; }
+.fail-foot { margin: 16px 0 0; font-size: 11.5px; color: var(--muted); opacity: 0.75; }
 
 /* ── 提示、启动页 ──────────────────────────────────────── */
 

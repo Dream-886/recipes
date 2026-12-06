@@ -1078,22 +1078,19 @@ html[data-layout] .paste textarea {
 }
 html[data-layout] .paste-actions { gap: 10px; }
 html[data-layout] .hint { color: var(--wx-muted); font-size: var(--fs-12); }
-html[data-layout] .scan-error {
-  display: flex;
-  gap: 8px;
-  padding: 11px 12px;
-  border-radius: var(--wx-r-card);
-  background: var(--wx-red-soft);
-  color: var(--wx-red);
-  font-size: var(--fs-13);
-}
 html[data-layout] .scan-foot { color: var(--wx-muted); font-size: var(--fs-12); line-height: 1.6; }
 html[data-layout] .scan-foot .icon { color: var(--wx-blue); }
-html[data-layout] .scanning h2 { font-family: var(--serif); font-size: var(--fs-20); }
-html[data-layout] .scan-sub { color: var(--wx-muted); font-size: var(--fs-13); }
-html[data-layout] .progress { background: var(--wx-tag); border-radius: 100px; overflow: hidden; }
-html[data-layout] .progress span { background: var(--wx-blue); }
-html[data-layout] .scan-frame { background: var(--wx-tag); border-radius: var(--wx-r-card); }
+/* 识别中、失败页都不露底部标签栏，底部留白跟着收 */
+html[data-layout] .scan.busy { padding-bottom: calc(24px + env(safe-area-inset-bottom)); }
+html[data-layout] .live-card { background: var(--wx-surface); border-radius: var(--wx-r-card); }
+html[data-layout] .live-skel {
+  background: linear-gradient(90deg, var(--wx-tag), color-mix(in srgb, var(--wx-tag) 45%, var(--wx-surface)) 45%, var(--wx-tag));
+}
+html[data-layout] .live-track { background: var(--wx-line); }
+html[data-layout] .live-track i { background: var(--wx-blue); }
+html[data-layout] .live-pg { background: var(--wx-tag); }
+html[data-layout] .live-ok { background: var(--wx-blue); }
+html[data-layout] .fail-mark { border-color: var(--wx-blue); color: var(--wx-blue); }
 
 /* ── 设置：iOS 设置页分组列表 ──────────────────────── */
 html[data-layout] .settings { padding: 0 0 calc(104px + env(safe-area-inset-bottom)); }

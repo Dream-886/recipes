@@ -89,6 +89,8 @@ export default function App() {
   const [shareFor, setShareFor] = useState(null);
   // 未读通知数：挂在「我的 → 通知」那一行，读完由通知页回写。
   const [unread, setUnread] = useState(0);
+  // 识别进行中（或失败页）：把底部标签栏收起来，这时候切页只会白等一场。
+  const [scanBusy, setScanBusy] = useState(false);
   const layout = useLayout();
   const auth = useAuth();
   const library = useLibrary();
@@ -717,6 +719,7 @@ export default function App() {
           <Scan
             leaveGuard={leaveGuard}
             onBack={back}
+            onBusy={setScanBusy}
             onParsed={(draft, rawText, warnings) =>
               setView({
                 name: 'editor',
@@ -788,7 +791,7 @@ export default function App() {
 
         </div>
 
-        <TabBar active={activeTab} onSelect={goTab} onSearch={openSearch} />
+        {scanBusy ? null : <TabBar active={activeTab} onSelect={goTab} onSearch={openSearch} />}
 
         <NoticeSheet enabled={Boolean(auth.user)} onSeen={refreshUnread} />
 
