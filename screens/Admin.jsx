@@ -4,6 +4,7 @@ import Portal from '../components/Portal.jsx';
 import {
   adminAddTitle,
   adminAiQuota,
+  adminDashboard,
   adminClearNotice,
   adminGetNotice,
   adminSendNotice,
@@ -91,6 +92,9 @@ const ACTIONS = {
   'recipe.delete': '删除菜谱',
 };
 
+// 看板柱状图的星期标签（北京时间）。
+const WEEKDAY = ['日', '一', '二', '三', '四', '五', '六'];
+
 // 日志筛选：管理员动作用 ADM，用户自己的动作用 USER。
 const ADMIN_ACTIONS = new Set([
   'user.update', 'user.delete', 'recipe.hide', 'recipe.restore', 'notice.send',
@@ -98,7 +102,8 @@ const ADMIN_ACTIONS = new Set([
 ]);
 
 export default function Admin({ user, onBack }) {
-  const [tab, setTab] = useState('users');
+  const [tab, setTab] = useState('overview');
+  const [dash, setDash] = useState(null);
   // 设置页里的子页：null 是先选一类的目录，其余是对应那一类。
   const [sitePage, setSitePage] = useState(null);
   const [users, setUsers] = useState([]);
@@ -127,7 +132,10 @@ export default function Admin({ user, onBack }) {
     setBusy(true);
     setError('');
     try {
-      if (tab === 'users') {
+      if (tab === 'overview') {
+        const data = await adminDashboard();
+        if (data) setDash(data);
+      } else if (tab === 'users') {
         const data = await adminUsers();
         if (data) {
           setUsers(data.users || []);
@@ -299,6 +307,10 @@ export default function Admin({ user, onBack }) {
     window.scrollTo({ top: 0 });
   };
 
+  // 看板柱子高度：按这一周的最大值归一，全是 0 时也留一点高度，别让柱子消失。
+  const weekDays = (dash && dash.week && dash.week.days) || [];
+  const weekMax = Math.max(1, ...weekDays.map((day) => day.calls));
+
   return (
     <div className="settings screen-enter">
       <header className="bar">
@@ -318,6 +330,7 @@ export default function Admin({ user, onBack }) {
       {inSitePage ? null : (
         <div className="set-seg admin-seg">
           {[
+            ['overview', '概览'],
             ['users', `用户 ${stats.users}`],
             ['recipes', `菜谱 ${stats.recipes}`],
             ['logs', '日志'],
@@ -340,6 +353,101 @@ export default function Admin({ user, onBack }) {
 
       {error ? <p className="auth-error admin-error">{error}</p> : null}
       {note ? <p className="admin-toast">{note}</p> : null}
+
+      {tab === 'overview' ? (
+        <>
+          <section className="set-sec">
+            <div className="dash-kpi">
+              <div className="dash-k">
+                <span>今日新注册</span>
+                <b>{dash ? dash.today.newUsers : '—'}</b>
+              </div>
+              <div className="dash-k">
+                <span>今日识别</span>
+                <b>
+                  {dash ? dash.today.scans : '—'}
+                  <em>次</em>
+                </b>
+              </div>
+              <div className="dash-k">
+                <span>今日新增菜谱</span>
+                <b>{dash ? dash.today.newRecipes : '—'}</b>
+              </div>
+              <div className="dash-k">
+                <span>7 天活跃</span>
+                <b>
+                  {dash ? dash.week.active : '—'}
+                  <em>人</em>
+                </b>
+              </div>
+            </div>
+          </section>
+
+          <section className="set-sec">
+            <h2>
+              <Icon name="sparkle" size={15} />
+              本月识别
+            </h2>
+            <div className="set-panel">
+              <div className="set-row">
+                <span className="set-label">次数</span>
+                <span className="set-value">{dash ? `${dash.month.calls} 次` : '—'}</span>
+              </div>
+              <div className="set-row">
+                <span className="set-label">token 用量</span>
+                <span className="set-value">{dash ? `${wan(dash.month.tokens)} token` : '—'}</span>
+              </div>
+              <div className="set-row col">
+                <div className="ai-free-top">
+                  <span className="set-label nowrap">最近 7 天</span>
+                  <span className="set-value">
+                    {dash ? `共 ${weekDays.reduce((sum, day) => sum + day.calls, 0)} 次` : '—'}
+                  </span>
+                </div>
+                <div className="dash-bars">
+                  {weekDays.map((day, index) => (
+                    <i
+                      key={day.start}
+                      className={index === weekDays.length - 1 ? 'on' : ''}
+                      style={{ height: `${Math.max(6, Math.round((day.calls / weekMax) * 100))}%` }}
+                    />
+                  ))}
+                </div>
+                <div className="dash-days">
+                  {weekDays.map((day, index) => (
+                    <span key={day.start}>
+                      {index === weekDays.length - 1 ? '今' : `周${WEEKDAY[new Date(day.start + 8 * 3600000).getUTCDay()]}`}
+                    </span>
+                  ))}
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <section className="set-sec">
+            <h2>
+              <Icon name="info" size={15} />
+              待处理
+            </h2>
+            <div className="set-panel">
+              <div className="set-row">
+                <span className="set-label">待审核账号</span>
+                <span className="set-value">{dash ? `${dash.pending.users} 个` : '—'}</span>
+              </div>
+              <div className="set-row">
+                <span className="set-label">已隐藏菜谱</span>
+                <span className="set-value">{dash ? `${dash.pending.hidden} 道` : '—'}</span>
+              </div>
+              <div className="set-row">
+                <span className="set-label">照片占用</span>
+                <span className="set-value">
+                  {dash ? `${dash.storage.photos} 张 · ${Math.round(dash.storage.bytes / 1048576)} MB` : '—'}
+                </span>
+              </div>
+            </div>
+          </section>
+        </>
+      ) : null}
 
       {tab === 'users' ? (
         <section className="set-sec">

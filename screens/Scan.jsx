@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import Icon from '../components/Icons.jsx';
 import { preparePhoto } from '../lib/image.js';
 import { mergePages, parseRecipe } from '../lib/parse.js';
-import { aiScanPhoto } from '../lib/cloud.js';
+import { aiScanPhoto, aiStatusInfo } from '../lib/cloud.js';
 
 const SAMPLE = `红烧肉（3人份）
 
@@ -38,6 +38,8 @@ export default function Scan({ onParsed, onBack, leaveGuard, onBusy }) {
   const [shots, setShots] = useState([]);
   const [elapsed, setElapsed] = useState(0);
   const [pasting, setPasting] = useState(false);
+  // 今天还能认几次；接口没网或者没开 AI 时是 null，界面上就不显示。
+  const [remaining, setRemaining] = useState(null);
   const [text, setText] = useState('');
   const [queue, setQueue] = useState({ index: 0, total: 0 });
   const camera = useRef(null);
@@ -51,6 +53,18 @@ export default function Scan({ onParsed, onBack, leaveGuard, onBusy }) {
   const busy = phase === 'preparing' || phase === 'running';
   const multi = queue.total > 1;
   const donePages = Math.min(queue.index, queue.total);
+
+  useEffect(() => {
+    let alive = true;
+    aiStatusInfo()
+      .then((data) => {
+        if (alive && data && data.remaining != null) setRemaining(data.remaining);
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, []);
 
   useEffect(() => {
     alive.current = true;
@@ -361,6 +375,7 @@ export default function Scan({ onParsed, onBack, leaveGuard, onBusy }) {
               <Icon name="sparkle" size={16} />
               AI 识别
             </span>
+            {remaining != null ? <span className="scan-remain">今日还剩 {remaining} 次</span> : null}
             <h1>
               拍一张照片，
               <br />

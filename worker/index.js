@@ -631,8 +631,33 @@ async function aiQuota(env) {
   });
 }
 
-async function aiStatus(env) {
-  return json({ enabled: Boolean(env.ARK_API_KEY), model: env.ARK_API_KEY ? ARK_MODEL : null });
+// 给前端看的「今天还能认几次」。次数是我们自己在 ai_usage 里记的，
+// 按人按北京时间当天数，和限流用的是同一套口径。
+async function aiStatus(env, user) {
+  const enabled = Boolean(env.ARK_API_KEY);
+  if (!enabled) return json({ enabled: false, model: null });
+  const limits = await limitsOf(env);
+  const dailyLimit = Number(limits.ai || 0);
+  let usedToday = 0;
+  if (user) {
+    try {
+      const local = new Date(Date.now() + BEIJING_OFFSET);
+      const dayStart = Date.UTC(local.getUTCFullYear(), local.getUTCMonth(), local.getUTCDate()) - BEIJING_OFFSET;
+      const row = await env.DB.prepare('SELECT COUNT(*) AS n FROM ai_usage WHERE user_id = ?1 AND created_at >= ?2')
+        .bind(user.id, dayStart)
+        .first();
+      usedToday = Number((row && row.n) || 0);
+    } catch (error) {
+      // 数不出来就当没用过，别把状态接口弄成 500。
+    }
+  }
+  return json({
+    enabled: true,
+    model: ARK_MODEL,
+    dailyLimit,
+    usedToday,
+    remaining: dailyLimit > 0 ? Math.max(0, dailyLimit - usedToday) : null,
+  });
 }
 
 async function writeSetting(env, key, value) {
@@ -841,13 +866,55 @@ async function stats(env, user) {
 const isAdmin = (user) => Boolean(user && user.role === 'admin');
 const forbidden = () => json({ error: '只有管理员能做这个' }, 403);
 
+// 数据看板：只看现成的表，不新建。
+// 「今天」「本月」都按北京时间切，和额度卡片一个口径。
 async function adminOverview(env) {
-  const [users, recipes, photos] = await Promise.all([
-    env.DB.prepare('SELECT COUNT(*) AS n FROM users').first(),
-    env.DB.prepare('SELECT COUNT(*) AS n FROM recipes WHERE deleted = 0').first(),
-    env.DB.prepare('SELECT COUNT(*) AS n FROM photo_meta').first(),
+  const now = Date.now();
+  const local = new Date(now + BEIJING_OFFSET);
+  const dayStart = Date.UTC(local.getUTCFullYear(), local.getUTCMonth(), local.getUTCDate()) - BEIJING_OFFSET;
+  const monthStart = Date.UTC(local.getUTCFullYear(), local.getUTCMonth(), 1) - BEIJING_OFFSET;
+  const weekStart = dayStart - 6 * 86400000;
+
+  const one = (sql, ...args) => env.DB.prepare(sql).bind(...args).first();
+
+  const [users, recipes, photoRow, newUsers, newRecipes, active, pending, hidden, todayUsage, monthUsage, weekRows] = await Promise.all([
+    one('SELECT COUNT(*) AS n FROM users'),
+    one('SELECT COUNT(*) AS n FROM recipes WHERE deleted = 0'),
+    one('SELECT COUNT(*) AS n, COALESCE(SUM(size), 0) AS bytes FROM photo_meta'),
+    one('SELECT COUNT(*) AS n FROM users WHERE created_at >= ?1', dayStart),
+    one('SELECT COUNT(*) AS n FROM recipes WHERE deleted = 0 AND created_at >= ?1', dayStart),
+    one('SELECT COUNT(*) AS n FROM users WHERE last_login_at >= ?1', weekStart),
+    one('SELECT COUNT(*) AS n FROM users WHERE approved = 0'),
+    one('SELECT COUNT(*) AS n FROM recipes WHERE deleted = 1'),
+    usageSince(env, dayStart),
+    usageSince(env, monthStart),
+    env.DB.prepare('SELECT created_at FROM ai_usage WHERE created_at >= ?1').bind(weekStart).all(),
   ]);
-  return { users: (users && users.n) || 0, recipes: (recipes && recipes.n) || 0, photos: (photos && photos.n) || 0 };
+
+  // 最近 7 天按天分桶；前端按顺序画柱子。
+  const days = [];
+  for (let i = 6; i >= 0; i -= 1) {
+    const start = dayStart - i * 86400000;
+    const end = start + 86400000;
+    let calls = 0;
+    for (const row of (weekRows && weekRows.results) || []) {
+      const at = Number(row.created_at || 0);
+      if (at >= start && at < end) calls += 1;
+    }
+    days.push({ start, calls });
+  }
+
+  const n = (row) => Number((row && row.n) || 0);
+  return {
+    users: n(users),
+    recipes: n(recipes),
+    photos: n(photoRow),
+    today: { newUsers: n(newUsers), newRecipes: n(newRecipes), scans: todayUsage.calls },
+    week: { active: n(active), days },
+    month: { calls: monthUsage.calls, tokens: monthUsage.total },
+    pending: { users: n(pending), hidden: n(hidden) },
+    storage: { photos: n(photoRow), bytes: Number((photoRow && photoRow.bytes) || 0) },
+  };
 }
 
 async function adminListUsers(env) {
@@ -1355,7 +1422,7 @@ async function handle(request, env) {
 
       if (path === '/api/ai/status' && request.method === 'GET') {
         if (!user) return unauthorized();
-        return aiStatus(env);
+        return aiStatus(env, user);
       }
       if (path === '/api/ai/scan' && request.method === 'POST') {
         if (!user) return unauthorized();

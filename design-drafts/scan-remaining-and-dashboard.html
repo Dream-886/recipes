@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>灼记 · 8 剩次提示 + 9 数据看板 设计稿</title>
+<style>
+  :root{--paper:#f7f2e8;--paper2:#efe7d8;--ink:#241f1a;--ink2:#6d6154;--line:#ddd2c0;--clay:#c4623c;--claysoft:#f0d9cd}
+  *{box-sizing:border-box;-webkit-font-smoothing:antialiased}
+  body{margin:0;padding:40px 26px 64px;background:linear-gradient(160deg,#efe7d8,#e3d9c6);color:var(--ink);
+       font-family:-apple-system,"PingFang SC","Noto Sans SC",sans-serif}
+  h1{font-family:Georgia,"Songti SC",serif;font-size:24px;margin:0 0 8px}
+  .lede{font-size:13px;color:var(--ink2);line-height:1.7;max-width:820px;margin:0 0 30px}
+  .stage{display:flex;gap:34px;flex-wrap:wrap;align-items:flex-start}
+  .col{display:flex;flex-direction:column;gap:12px}
+  .col h2{font-size:12.5px;letter-spacing:.09em;text-transform:uppercase;color:var(--ink2);margin:0}
+  .col p{font-size:12px;color:var(--ink2);line-height:1.6;max-width:360px;margin:0}
+  .phone{width:374px;height:812px;background:var(--paper);border-radius:42px;border:1px solid #cfc3ae;overflow:hidden;
+         display:flex;flex-direction:column;position:relative;box-shadow:0 26px 50px -28px rgba(60,40,20,.45)}
+  .sb{height:42px;display:flex;align-items:center;justify-content:space-between;padding:0 22px;font-size:12px;color:var(--ink2)}
+  .nav{display:flex;align-items:center;justify-content:space-between;padding:4px 16px 10px}
+  .nav .b{width:30px;height:30px;border-radius:50%;border:1px solid var(--line);display:flex;align-items:center;justify-content:center;color:var(--ink2)}
+  .nav .t{font-family:Georgia,"Songti SC",serif;font-size:17px}
+  .body{flex:1;padding:6px 18px 20px;overflow:hidden}
+  .lead{font-family:Georgia,"Songti SC",serif;font-size:26px;line-height:1.28;margin:10px 0 10px}
+  .sub{font-size:12.5px;color:var(--ink2);line-height:1.7;margin:0 0 18px}
+  .badge{display:inline-flex;align-items:center;gap:6px;font-size:11.5px;padding:6px 11px;border-radius:99px;background:var(--paper2);color:var(--ink2)}
+  .badge.clay{background:var(--claysoft);color:#8a3f22}
+  .shot{display:flex;align-items:center;gap:12px;padding:16px;border-radius:16px;background:#fffdf8;border:1px solid var(--line);margin-bottom:10px}
+  .shot .ic{width:38px;height:38px;border-radius:12px;background:var(--paper2);display:flex;align-items:center;justify-content:center;color:var(--clay);font-size:16px}
+  .shot .tx{display:flex;flex-direction:column;gap:3px}
+  .shot .tx b{font-size:14px;font-weight:600}
+  .shot .tx i{font-style:normal;font-size:11.5px;color:var(--ink2)}
+  .shot.off{opacity:.5}
+  .remain{display:inline-block;font-size:11.5px;color:var(--ink2);margin-left:8px}
+  .remain b{color:var(--ink);font-variant-numeric:tabular-nums}
+  .alert{margin-top:14px;padding:12px 14px;border-radius:14px;background:#fbf1e8;border:1px solid #ecd9c7;font-size:12px;line-height:1.6;color:#7d4a30}
+  .foot{padding:0 18px 24px}
+  .foot .hint{font-size:11px;color:var(--ink2);text-align:center;margin-bottom:10px}
+
+  /* 看板 */
+  .kpi{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin-bottom:14px}
+  .kpi .k{background:#fffdf8;border:1px solid var(--line);border-radius:14px;padding:13px 14px}
+  .kpi .k span{font-size:11px;color:var(--ink2);display:block;margin-bottom:6px}
+  .kpi .k b{font-family:Georgia,"Songti SC",serif;font-size:25px;line-height:1;font-variant-numeric:tabular-nums}
+  .kpi .k em{font-style:normal;font-size:11px;color:var(--ink2);margin-left:4px}
+  .card{background:#fffdf8;border:1px solid var(--line);border-radius:16px;padding:14px;margin-bottom:12px}
+  .card .h{display:flex;justify-content:space-between;align-items:baseline;font-size:12.5px;margin-bottom:10px}
+  .card .h i{font-style:normal;font-size:11px;color:var(--ink2)}
+  .bars{display:flex;align-items:flex-end;gap:7px;height:64px}
+  .bars i{flex:1;background:var(--paper2);border-radius:4px 4px 2px 2px;position:relative}
+  .bars i.on{background:var(--clay)}
+  .days{display:flex;gap:7px;margin-top:6px}
+  .days span{flex:1;text-align:center;font-size:9.5px;color:var(--ink2)}
+  .line{display:flex;justify-content:space-between;font-size:12px;padding:8px 0;border-top:1px solid #f0e8d8}
+  .line:first-of-type{border-top:none}
+  .line .v{color:var(--ink2);font-variant-numeric:tabular-nums}
+  .bar{height:6px;border-radius:99px;background:var(--paper2);overflow:hidden;margin:10px 0 6px}
+  .bar i{display:block;height:100%;width:69%;background:var(--clay);border-radius:99px}
+  .legend{display:flex;justify-content:space-between;font-size:10.5px;color:var(--ink2)}
+  .todo{margin-top:4px}
+  .todo b{color:var(--clay)}
+</style>
+</head>
+<body>
+  <h1>8 · AI 今日剩余次数　＋　9 · 管理员数据看板</h1>
+  <p class="lede">8：不做新页面，只在识别入口和识别页加一行真实的剩余次数（数据来自 ai_usage 按人按天统计）。
+     用完后入口变灰并说明零点重置，不再让用户拍完照才撞 429。9：把管理员首页那三个数字扩成一屏能读完的概览，
+     全部用 D1 现有表算，不加新表。</p>
+
+  <div class="stage">
+    <div class="col">
+      <h2>8A · 还有次数（推荐）</h2>
+      <p>剩次数放在「AI 识别」角标旁边，不抢标题。识别页底部再补一句每天几点重置。</p>
+      <div class="phone">
+        <div class="sb"><span>9:41</span><span>●●●</span></div>
+        <div class="nav"><span class="b">‹</span><span class="t">识别配方</span><span style="width:30px"></span></div>
+        <div class="body">
+          <span class="badge">✧ AI 识别</span><span class="remain">今日还剩 <b>28</b> 次</span>
+          <div class="lead">拍一张照片，<br>我来整理成菜谱</div>
+          <p class="sub">手写配方、印刷菜单、拍下做好的菜都行。AI 会填好菜名、食材和步骤，存之前可以逐条改。</p>
+          <div class="shot"><span class="ic">◉</span><span class="tx"><b>拍照识别</b><i>对着配方卡拍一张</i></span></div>
+          <div class="shot"><span class="ic">▣</span><span class="tx"><b>从相册选</b><i>可多选，最多 3 张</i></span></div>
+        </div>
+        <div class="foot"><div class="hint">每天 0 点（北京时间）重置 · 照片只用来识别，认完不留存</div></div>
+      </div>
+    </div>
+
+    <div class="col">
+      <h2>8B · 今天用完了</h2>
+      <p>剩 0 时两个入口置灰，说明什么时候回来，而不是让人拍完再报错。</p>
+      <div class="phone">
+        <div class="sb"><span>9:41</span><span>●●●</span></div>
+        <div class="nav"><span class="b">‹</span><span class="t">识别配方</span><span style="width:30px"></span></div>
+        <div class="body">
+          <span class="badge">✧ AI 识别</span><span class="remain">今日已用完</span>
+          <div class="lead">拍一张照片，<br>我来整理成菜谱</div>
+          <p class="sub">手写配方、印刷菜单、拍下做好的菜都行。</p>
+          <div class="shot off"><span class="ic">◉</span><span class="tx"><b>拍照识别</b><i>今天用完了</i></span></div>
+          <div class="shot off"><span class="ic">▣</span><span class="tx"><b>从相册选</b><i>今天用完了</i></span></div>
+          <div class="alert">今天的 30 次用完了，<b>明天 0 点</b>自动恢复。也可以先手动录入。</div>
+        </div>
+        <div class="foot"><div class="hint">每天 0 点（北京时间）重置</div></div>
+      </div>
+    </div>
+
+    <div class="col">
+      <h2>9 · 数据看板</h2>
+      <p>顶部四格今日数，下面是本月识别与免费额度、7 天趋势、待处理事项。全部来自 users / recipes / ai_usage / photo_meta。</p>
+      <div class="phone">
+        <div class="sb"><span>9:41</span><span>●●●</span></div>
+        <div class="nav"><span class="b">‹</span><span class="t">概览</span><span style="width:30px"></span></div>
+        <div class="body">
+          <div class="kpi">
+            <div class="k"><span>今日新注册</span><b>2</b></div>
+            <div class="k"><span>今日识别</span><b>14</b><em>次</em></div>
+            <div class="k"><span>今日新增菜谱</span><b>3</b></div>
+            <div class="k"><span>7 天活跃</span><b>9</b><em>人</em></div>
+          </div>
+
+          <div class="card">
+            <div class="h"><span>本月识别</span><i>12 月</i></div>
+            <div class="line"><span>次数</span><span class="v">62 次</span></div>
+            <div class="line"><span>token 用量</span><span class="v">34.6 万</span></div>
+            <div class="line"><span>免费额度</span><span class="v">剩 15.4 万 / 50 万</span></div>
+            <div class="bar"><i></i></div>
+            <div class="legend"><span>已用 69%</span><span>约可再识别 15–20 张</span></div>
+          </div>
+
+          <div class="card">
+            <div class="h"><span>最近 7 天识别</span><i>共 71 次</i></div>
+            <div class="bars">
+              <i style="height:38%"></i><i style="height:52%"></i><i style="height:30%"></i><i style="height:66%"></i>
+              <i style="height:44%"></i><i style="height:80%"></i><i class="on" style="height:58%"></i>
+            </div>
+            <div class="days"><span>一</span><span>二</span><span>三</span><span>四</span><span>五</span><span>六</span><span>今</span></div>
+          </div>
+
+          <div class="card todo">
+            <div class="h"><span>待处理</span><i>点进去就能处理</i></div>
+            <div class="line"><span>待审核账号</span><span class="v"><b>1</b> 个</span></div>
+            <div class="line"><span>已隐藏菜谱</span><span class="v">2 道</span></div>
+            <div class="line"><span>照片占用</span><span class="v">128 张 · 42 MB</span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</body>
+</html>
