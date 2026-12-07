@@ -125,6 +125,10 @@ export default function PullToRefresh({ onRefresh, children, disabled }) {
     state === 'done' ? '已更新' :
     state === 'pulling' ? (offset >= TRIGGER * 0.45 ? '继续下拉' : '下拉刷新') : '';
 
+  // 字距跟手张开：拉得越远字越开（0.14em → 0.2em），过阈值后由 CSS 接管定住。
+  const spread = Math.min(1, offset / TRIGGER);
+  const letterSpacing = state === 'pulling' ? `${(0.14 + spread * 0.06).toFixed(3)}em` : undefined;
+
   return (
     <>
       <div
@@ -132,8 +136,8 @@ export default function PullToRefresh({ onRefresh, children, disabled }) {
         style={{ height: offset, opacity: Math.min(1, offset / (TRIGGER * 0.7)) }}
         aria-hidden={!pulling}
       >
-        <span className="ptr-spin" />
-        <span className="ptr-text">{label}</span>
+        <span className="ptr-text" style={letterSpacing ? { letterSpacing } : undefined}>{label}</span>
+        <span className="ptr-bars" aria-hidden="true"><i /><i /><i /></span>
       </div>
       <div
         className="ptr-body"

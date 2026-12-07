@@ -2562,29 +2562,51 @@ html[data-layout] .ptr {
   will-change: height;
 }
 html[data-layout] .ptr.on { transition: none; }
-html[data-layout] .ptr.ready .ptr-text { color: var(--wx-ink); }
 html[data-layout] .ptr-body { will-change: transform; }
-html[data-layout] .ptr-spin {
-  width: 16px;
-  height: 16px;
-  flex: 0 0 16px;
-  border-radius: 50%;
-  border: 1.8px solid var(--wx-line);
-  border-top-color: var(--wx-ink);
-  transition: transform 0.2s ease;
+
+/* 方案 E「纯字」：不放图标，一行衬线字 + 三条小竖条。
+   字距在拉的时候张开（由 PullToRefresh 按拉距写 inline letter-spacing），
+   过阈值上陶土橙；竖条只在松手后刷新时起伏，完成时定住。 */
+html[data-layout] .ptr-text {
+  font-family: var(--serif);
+  font-size: 14.5px;
+  letter-spacing: 0.14em;
+  transition: color 0.2s ease, letter-spacing 0.3s ease;
 }
-html[data-layout] .ptr.ready .ptr-spin { transform: rotate(180deg); }
-html[data-layout] .ptr.loading .ptr-spin {
-  animation: ptr-turn 1s linear infinite;
+html[data-layout] .ptr.ready .ptr-text { color: var(--wx-ink); letter-spacing: 0.2em; }
+html[data-layout] .ptr.loading .ptr-text { color: var(--wx-blue-ink); }
+html[data-layout] .ptr.done .ptr-text { color: var(--wx-blue); }
+
+html[data-layout] .ptr-bars {
+  display: none;
+  align-items: flex-end;
+  gap: 4px;
+  height: 12px;
 }
-html[data-layout] .ptr.done .ptr-spin {
-  border-top-color: var(--wx-ink);
-  transform: rotate(180deg);
+html[data-layout] .ptr.loading .ptr-bars,
+html[data-layout] .ptr.done .ptr-bars { display: flex; }
+html[data-layout] .ptr-bars i {
+  width: 2.5px;
+  height: 100%;
+  border-radius: 2px;
+  background: var(--wx-line);
+  transform: scaleY(0.35);
+  transform-origin: bottom;
 }
-@keyframes ptr-turn {
-  to { transform: rotate(360deg); }
+html[data-layout] .ptr.loading .ptr-bars i {
+  background: var(--wx-blue);
+  animation: ptr-eq 0.9s ease-in-out infinite;
 }
-html[data-layout] .ptr-spin { border-color: var(--wx-line); border-top-color: var(--wx-ink); }
+html[data-layout] .ptr.loading .ptr-bars i:nth-child(2) { animation-delay: 0.15s; }
+html[data-layout] .ptr.loading .ptr-bars i:nth-child(3) { animation-delay: 0.3s; }
+html[data-layout] .ptr.done .ptr-bars i {
+  background: var(--wx-blue);
+  transform: scaleY(0.5);
+}
+@keyframes ptr-eq {
+  0%, 100% { transform: scaleY(0.35); }
+  50% { transform: scaleY(1); }
+}
 
 /* 详情页找不到菜谱时的兜底：别让整页空着 */
 html[data-layout] .empty-fallback {
