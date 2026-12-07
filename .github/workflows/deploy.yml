@@ -31,15 +31,6 @@ jobs:
         working-directory: web
       - run: node build.mjs
         working-directory: web
-      # 网页版也要有中文模型，否则首次识别会去 CDN 探测（实测能挂 135 秒）。
-      # 量化版 1.7 MB 就够用；本地构建已有 20 MB 完整模型时不覆盖。
-      - name: 准备中文识别模型（量化版）
-        run: |
-          if [ ! -f dist/chi_sim.traineddata.gz ]; then
-            curl -sSL --retry 3 --retry-delay 2 -o dist/chi_sim.traineddata.gz \
-              "https://unpkg.com/@tesseract.js-data/chi_sim@1.0.0/4.0.0_best_int/chi_sim.traineddata.gz"
-          fi
-          ls -la dist/chi_sim.traineddata.gz
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist
