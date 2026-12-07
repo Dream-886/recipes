@@ -1,6 +1,10 @@
 # 灼记后端（Cloudflare Worker + D1）
 
-前端是 GitHub Pages 上的纯静态站点；数据和账号都在 Cloudflare：
+页面也由这个 Worker 出（`https://app.aiyz.cloud`）：`worker/site.js` 里带着构建好的
+`index.html / app.js / app.css / icon.svg / manifest`，域名一开就是 App，不用碰
+`github.io`（那个域名在国内经常白屏）。GitHub Pages 留作镜像。
+
+数据和账号都在 Cloudflare：
 
 - 文字 → D1 的 `recipes` / `users` / `sessions` 等表
 - 照片 → D1 的 `photo_meta` + `photo_chunks`（按 200KB 切片，绕开 D1 单行 1MB 上限）
@@ -258,3 +262,16 @@ curl -X PUT "https://api.cloudflare.com/client/v4/accounts/$AID/workers/scripts/
 
 改表结构时用 Cloudflare 控制台的 D1 查询执行 SQL；没有 migration 工具，
 建表语句以本文档为准，改完顺手更新这里。
+
+## 更新页面（别只更 GitHub Pages）
+
+页面是打包进 Worker 的，只推 GitHub 只会更新镜像：
+
+```sh
+cd web && node build.mjs          # 出 dist
+node ../worker/build-site.mjs     # 把 dist 打进 worker/site.js（生成物，不进仓库）
+```
+
+然后用部署脚本把 `worker/index.js` + `worker/site.js` 一起 PUT 到 `workers/scripts/recipes-api`
+（`metadata.main_module = index.js`，两个文件都按模块上传），自定义域名 `app.aiyz.cloud`
+已经绑好，不用再动 DNS。

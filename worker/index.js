@@ -9,6 +9,8 @@
 // 访问规则：除 /api/health 和照片之外，全部要登录（家里人自己用，不是公开站）。
 // 编辑和删除只有作者本人能做；没有作者的旧菜谱，谁改谁认领。
 
+import SITE, { SITE_VERSION } from './site.js';
+
 const CHUNK = 200 * 1000;
 const MAX_BODY = 4 * 1000 * 1000;
 const MAX_TITLE = 120;
@@ -28,6 +30,8 @@ const POINTS = { register: 20, recipe: 10, rich: 5, daily: 1 };
 // 注意：这里不加 access-control-allow-credentials，凭证走的是 Authorization 头。
 const ALLOWED_ORIGINS = new Set([
   'https://dream-886.github.io',
+  // 页面现在也从这里出：国内 github.io 经常打不开，换成自己域名。
+  'https://app.aiyz.cloud',
   // 本地调试时预览页跑在这两个地址上
   'http://localhost:8210',
   'http://127.0.0.1:8210',
@@ -1525,8 +1529,41 @@ async function handle(request, env) {
     }
 }
 
+// ── 页面 ──────────────────────────────────────────────
+// 页面文件和接口同一个 Worker：app.aiyz.cloud 直接出 dist 里的东西，
+// /api/* 还是走后面的接口逻辑。这样家里人不用再碰 github.io。
+const SITE_HOSTS = new Set(['app.aiyz.cloud']);
+
+function siteResponse(request, url) {
+  let key = url.pathname;
+  if (key === '/' || key === '') key = '/index.html';
+  let file = SITE[key];
+  if (!file) {
+    // 带后缀的当真是找不到；其余（比如 /recipes/xxx）回到首页
+    if (/\.[a-z0-9]+$/i.test(key)) return new Response('Not found', { status: 404 });
+    key = '/index.html';
+    file = SITE[key];
+  }
+  const [type, body] = file;
+  // 资源文件名不带指纹，靠 index.html 里的 ?v= 打缓存；所以 index 必须每次回来问。
+  const cache = key === '/index.html' ? 'no-cache' : 'public, max-age=604800';
+  const etag = `"${SITE_VERSION}-${key}"`;
+  const headers = {
+    'content-type': type,
+    'cache-control': cache,
+    etag,
+    'x-site-version': SITE_VERSION,
+  };
+  if (request.headers.get('if-none-match') === etag) return new Response(null, { status: 304, headers });
+  return new Response(request.method === 'HEAD' ? null : body, { status: 200, headers });
+}
+
 export default {
   async fetch(request, env) {
+    const siteUrl = new URL(request.url);
+    if (SITE_HOSTS.has(siteUrl.hostname) && !siteUrl.pathname.startsWith('/api/')) {
+      return siteResponse(request, siteUrl);
+    }
     const response = await handle(request, env);
     const headers = new Headers(response.headers);
     const origin = request.headers.get('origin') || '';
