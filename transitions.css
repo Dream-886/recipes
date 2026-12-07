@@ -1,0 +1,88 @@
+/* 灼记 · 原生感页面转场 (iOS 26 风格) */
+/* 核心原则：push=右进左出、pop=左进右出、tab=只淡入不位移 */
+
+:root {
+  --spring-ios: cubic-bezier(0.22, 0.9, 0.26, 1);
+  --spring-ios-sharp: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --dur-push: 320ms;
+  --dur-pop: 280ms;
+  --dur-tab: 200ms;
+}
+
+/* 屏幕帧：相对定位容器，overflow 隐藏由父级控制 */
+.screen-frame {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  contain: layout paint style;
+}
+
+/* 方向类：配合 keyframes 只做 transform，不触发 layout */
+.screen-frame.dir-push { /* 新页从右入，旧页向左出 */ }
+.screen-frame.dir-pop  { /* 新页从左入，旧页向右出 */ }
+.screen-frame.dir-tab  { /* 只淡入 */ }
+
+/* 进入/退出关键帧 —— 只用 transform + opacity，GPU 加速 */
+@keyframes push-enter {
+  from { transform: translate3d(100%, 0, 0); opacity: 0; }
+  to   { transform: translate3d(0, 0, 0); opacity: 1; }
+}
+@keyframes push-exit {
+  from { transform: translate3d(0, 0, 0); opacity: 1; }
+  to   { transform: translate3d(-30%, 0, 0); opacity: 0.6; }
+}
+@keyframes pop-enter {
+  from { transform: translate3d(-30%, 0, 0); opacity: 0.6; }
+  to   { transform: translate3d(0, 0, 0); opacity: 1; }
+}
+@keyframes pop-exit {
+  from { transform: translate3d(0, 0, 0); opacity: 1; }
+  to   { transform: translate3d(100%, 0, 0); opacity: 0; }
+}
+@keyframes tab-enter {
+  from { opacity: 0; }
+  to   { opacity: 1; }
+}
+
+/* 应用动画：通过 navDir 类名 + key 强制重播 */
+.screen-frame.dir-push {
+  animation: push-enter var(--dur-push) var(--spring-ios) forwards;
+}
+.screen-frame.dir-push + .screen-frame.dir-push { /* 旧页被覆盖时 */ }
+.screen-frame.dir-pop {
+  animation: pop-enter var(--dur-pop) var(--spring-ios-sharp) forwards;
+}
+.screen-frame.dir-tab {
+  animation: tab-enter var(--dur-tab) ease-out forwards;
+}
+
+/* 滑动返回时的拖拽态：由 inline style translate3d 控制，不走 keyframes */
+.screen-frame.dragging {
+  animation: none !important;
+  transition: transform 0ms;
+}
+
+/* 页内共享元素过渡（标题栏、大图等）——后续可扩展 */
+.screen-frame [data-shared] {
+  will-change: transform, opacity;
+}
+
+/* 减少动画：尊重用户偏好 */
+@media (prefers-reduced-motion: reduce) {
+  .screen-frame {
+    animation: none !important;
+    transition: none !important;
+  }
+  .screen-frame.dragging {
+    transition: none !important;
+  }
+}
+
+/* 横屏/分屏下的收敛：动画时间减半 */
+@media (max-width: 480px) and (orientation: landscape) {
+  :root {
+    --dur-push: 200ms;
+    --dur-pop: 180ms;
+    --dur-tab: 120ms;
+  }
+}

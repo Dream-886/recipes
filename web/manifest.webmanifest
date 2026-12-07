@@ -10,6 +10,12 @@
   "description": "把配方拍照存起来，随时搜索、查看",
   "icons": [
     {
+      "src": "./icon.png",
+      "sizes": "180x180",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
       "src": "./icon.svg",
       "sizes": "any",
       "type": "image/svg+xml",

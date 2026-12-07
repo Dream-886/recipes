@@ -1,6 +1,7 @@
 import { Component, useCallback, useEffect, useRef, useState } from 'react';
 import './style.css';
 import './wechat.css';
+import './transitions.css';
 import Icon from './components/Icons.jsx';
 import TabBar from './components/TabBar.jsx';
 import { forgetImage } from './components/Photo.jsx';

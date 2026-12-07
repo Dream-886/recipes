@@ -85,5 +85,11 @@ await writeFile(
 );
 await cp(path.join(here, 'manifest.webmanifest'), path.join(dist, 'manifest.webmanifest'));
 await cp(path.join(here, 'icon.svg'), path.join(dist, 'icon.svg'));
+await cp(path.join(here, 'icon.png'), path.join(dist, 'icon.png'));
+
+// Service Worker 的缓存名要跟着这一版走：换了资源就把版本号换掉，
+// 旧缓存会在 activate 里被删干净。用和 index.html 同一个指纹，两边不会错位。
+const swSource = await readFile(path.join(here, 'sw.js'), 'utf8');
+await writeFile(path.join(dist, 'sw.js'), swSource.replace('__BUILD_VERSION__', fingerprint));
 
 console.log('[build] 好了：', path.relative(app, dist));

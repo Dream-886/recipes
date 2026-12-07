@@ -13,13 +13,38 @@
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="default" />
     <meta name="apple-mobile-web-app-title" content="灼记" />
-    <link rel="icon" href="./icon.svg" type="image/svg+xml" />
-    <link rel="apple-touch-icon" href="./icon.svg" />
+    <link rel="icon" href="./icon.png" sizes="180x180" />
+    <link rel="apple-touch-icon" href="./icon.png" sizes="180x180" />
     <link rel="manifest" href="./manifest.webmanifest" />
     <link rel="stylesheet" href="./app.css" />
+    <!-- 首屏兜底：JS 还没跑起来时先给出纸色和字标，别让人看见一张白纸。
+         颜色跟 style.css 里的暖纸底一致，暗色跟随系统。 -->
+    <style>
+      html, body { margin: 0; background: #faf5ec; }
+      #boot {
+        position: fixed; inset: 0;
+        display: flex; align-items: center; justify-content: center;
+        background: inherit;
+        font-family: Georgia, "Songti SC", serif;
+        font-size: 20px; letter-spacing: .3em;
+        color: #b9ae9c;
+      }
+      @media (prefers-color-scheme: dark) {
+        html, body { background: #141110; }
+        #boot { color: #5d554b; }
+      }
+    </style>
+    <!-- Service Worker 注册：放到首屏渲染之后，注册失败也不影响打开 -->
+    <script>
+      if ('serviceWorker' in navigator) {
+        window.addEventListener('load', function () {
+          navigator.serviceWorker.register('./sw.js').catch(function () {});
+        });
+      }
+    </script>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root"><div id="boot">灼记</div></div>
     <script type="module" src="./app.js"></script>
   </body>
 </html>
