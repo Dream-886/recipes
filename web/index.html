@@ -18,20 +18,17 @@
     <link rel="manifest" href="./manifest.webmanifest" />
     <link rel="stylesheet" href="./app.css" />
     <!-- 首屏兜底：JS 还没跑起来时先给出纸色和字标，别让人看见一张白纸。
-         颜色跟 style.css 里的暖纸底一致，暗色跟随系统。 -->
+         app.css 是阻塞加载且排在它前面，所以这里的变量一定已经定义；
+         写成 var() 而不是写死颜色，是为了不盖掉 data-theme 选中的浅色/深色。 -->
     <style>
-      html, body { margin: 0; background: #faf5ec; }
+      html, body { margin: 0; background: var(--paper, #faf5ec); }
       #boot {
         position: fixed; inset: 0;
         display: flex; align-items: center; justify-content: center;
-        background: inherit;
-        font-family: Georgia, "Songti SC", serif;
+        background: var(--paper, #faf5ec);
+        font-family: var(--serif, Georgia, serif);
         font-size: 20px; letter-spacing: .3em;
-        color: #b9ae9c;
-      }
-      @media (prefers-color-scheme: dark) {
-        html, body { background: #141110; }
-        #boot { color: #5d554b; }
+        color: var(--muted, #b9ae9c);
       }
     </style>
     <!-- Service Worker 注册：放到首屏渲染之后，注册失败也不影响打开 -->

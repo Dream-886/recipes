@@ -26,13 +26,18 @@ const TYPES = {
 };
 
 // 只打进页面真正要用的那几个文件；照片、模型这些不进 Worker。
-const FILES = ['index.html', 'app.js', 'app.css', 'icon.svg', 'manifest.webmanifest'];
+const FILES = ['index.html', 'app.js', 'app.css', 'sw.js', 'icon.svg', 'icon.png', 'manifest.webmanifest'];
 
 const map = {};
 for (const name of FILES) {
-  const body = await readFile(path.join(dist, name), 'utf8');
   const ext = path.extname(name);
-  map[`/${name}`] = [TYPES[ext] || 'application/octet-stream', body];
+  const file = path.join(dist, name);
+  // 图片是二进制，按 base64 塞进 JS 字符串，Worker 那边再解回来。
+  const isBinary = ['.png', '.jpg', '.ico'].includes(ext);
+  const body = isBinary ? (await readFile(file)).toString('base64') : await readFile(file, 'utf8');
+  map[`/${name}`] = isBinary
+    ? [TYPES[ext] || 'application/octet-stream', body, 1]
+    : [TYPES[ext] || 'application/octet-stream', body];
 }
 
 const html = map['/index.html'][1];

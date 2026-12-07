@@ -1544,7 +1544,11 @@ function siteResponse(request, url) {
     key = '/index.html';
     file = SITE[key];
   }
-  const [type, body] = file;
+  const [type, body, isBase64] = file;
+  // 图片是按 base64 打的包，出站前解回二进制。
+  const payload = isBase64
+    ? Uint8Array.from(atob(body), (char) => char.charCodeAt(0))
+    : body;
   // 资源文件名不带指纹，靠 index.html 里的 ?v= 打缓存；所以 index 必须每次回来问。
   const cache = key === '/index.html' ? 'no-cache' : 'public, max-age=604800';
   const etag = `"${SITE_VERSION}-${key}"`;
@@ -1554,8 +1558,10 @@ function siteResponse(request, url) {
     etag,
     'x-site-version': SITE_VERSION,
   };
+  // Service Worker 要能在根作用域接管整站。
+  if (key === '/sw.js') headers['service-worker-allowed'] = '/';
   if (request.headers.get('if-none-match') === etag) return new Response(null, { status: 304, headers });
-  return new Response(request.method === 'HEAD' ? null : body, { status: 200, headers });
+  return new Response(request.method === 'HEAD' ? null : payload, { status: 200, headers });
 }
 
 export default {
