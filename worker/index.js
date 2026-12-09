@@ -37,10 +37,23 @@ const ALLOWED_ORIGINS = new Set([
   'http://127.0.0.1:8210',
 ]);
 
+// 安全响应头：都是纯加法、不影响功能的那几项。
+// HSTS 和 CSP 故意没放进来——HSTS 记错策略短期退不回来，CSP 得先按实际加载的资源写，
+// 这两项要单独一轮确认后再开。
+const SECURITY_HEADERS = {
+  'x-content-type-options': 'nosniff',
+  'referrer-policy': 'no-referrer',
+  'x-frame-options': 'DENY',
+};
+
 const json = (data, status = 200) =>
   new Response(JSON.stringify(data), {
     status,
-    headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' },
+    headers: {
+      'content-type': 'application/json; charset=utf-8',
+      'cache-control': 'no-store',
+      ...SECURITY_HEADERS,
+    },
   });
 
 // ── 限流与审计 ────────────────────────────────────────
@@ -1557,6 +1570,7 @@ function siteResponse(request, url) {
     'cache-control': cache,
     etag,
     'x-site-version': SITE_VERSION,
+    ...SECURITY_HEADERS,
   };
   // Service Worker 要能在根作用域接管整站。
   if (key === '/sw.js') headers['service-worker-allowed'] = '/';
