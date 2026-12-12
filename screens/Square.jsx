@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Icon from '../components/Icons.jsx';
 import Photo from '../components/Photo.jsx';
 import { toneFor } from '../lib/format.js';
