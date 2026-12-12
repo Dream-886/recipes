@@ -1,13 +1,11 @@
 import { useRef, useState, Fragment } from 'react';
 import Icon from '../components/Icons.jsx';
-import FavoriteButton from '../components/FavoriteButton.jsx';
 import Photo from '../components/Photo.jsx';
 import Portal from '../components/Portal.jsx';
 import SubstituteList from '../components/SubstituteList.jsx';
 import { StepTimerChip } from '../components/TimerButton.jsx';
 import { relativeTime } from '../lib/format.js';
 import { shareRecipeCard } from '../lib/shareImage.js';
-import { cookStats, useLibrary } from '../lib/library.js';
 import { parseDurations } from '../lib/duration.js';
 import { forgetServings, lastServings, parseServings, rememberServings, scaleRecipe } from '../lib/scaling.js';
 
@@ -18,11 +16,9 @@ export default function Detail({ recipe, onBack, onEdit, onDelete, onCopy, onSta
   const [sure, setSure] = useState(false);
   const [more, setMore] = useState(false);
   const gallery = useRef(null);
-  const library = useLibrary();
 
   const ingredients = (recipe.ingredients || []).filter((item) => item.name);
   const steps = (recipe.steps || []).filter(Boolean);
-  const stats = cookStats(recipe.id);
 
   // 份量换算：没有份量（或写成「3-4 人份」这种范围值）就绝不给换算入口，也不猜。
   const parsedServings = parseServings(recipe.servings);
@@ -75,9 +71,7 @@ export default function Detail({ recipe, onBack, onEdit, onDelete, onCopy, onSta
             >
               <Icon name={added ? 'check' : 'download'} size={19} width={2} />
             </button>
-          ) : (
-            <FavoriteButton id={recipe.id} />
-          )}
+          ) : null}
           <button
             className="round plain"
             onClick={() => setMore(true)}
@@ -265,11 +259,6 @@ export default function Detail({ recipe, onBack, onEdit, onDelete, onCopy, onSta
       ) : null}
 
       <footer className="detail-foot">
-        {stats.count ? (
-          <p className="cook-line">
-            上次做过：{relativeTime(stats.lastAt)} · 共 {stats.count} 次
-          </p>
-        ) : null}
         {square ? (
           <p className="cook-line">来自 @{recipe.authorName || '未署名'} 的菜谱</p>
         ) : (

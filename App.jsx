@@ -17,7 +17,6 @@ import { cloudReady, fetchRecipes, pushLocalToCloud, pushRecipe, removeRecipe, u
 import { SEED_RECIPES } from './lib/seed.js';
 import { useLayout } from './lib/ui.js';
 import { refreshApp } from './lib/version.js';
-import { toggleFavorite, forgetRecipe, useLibrary, init as initLibrary } from './lib/library.js';
 import { forgetServings } from './lib/scaling.js';
 import { getTimer, startTimer } from './lib/timer.js';
 import Detail from './screens/Detail.jsx';
@@ -98,7 +97,6 @@ export default function App() {
   const [siteConfig, setSiteConfig] = useState(null);
   const layout = useLayout();
   const auth = useAuth();
-  const library = useLibrary();
   // 每一页各记一个滚动位置，来回切标签还能回到原处。
   const scrolls = useRef({});
   // 编辑页、识别页在离开前的确认，由页面自己注册进来。
@@ -241,12 +239,6 @@ export default function App() {
       .catch(() => {});
     return () => { mounted = false; };
   }, [auth.user ? auth.user.id : '']);
-
-  // 收藏和「做过」记录跟账号走：登录/切账号后从云端拉一次合并进本地。
-  // init 自己会吞网络错误（拿不到就只用本地），这里不用再兜一层。
-  useEffect(() => {
-    initLibrary(userId);
-  }, [userId]);
 
   useEffect(() => {
     const target = scrolls.current[view.name] || 0;
@@ -551,7 +543,6 @@ export default function App() {
       }
       await deleteRecipe(recipe);
       (recipe.imageIds || []).forEach(forgetImage);
-      forgetRecipe(recipe.id);
       setRecipes((list) => (list || []).filter((item) => item.id !== recipe.id));
       haptic('warning');
       refreshAuth();
@@ -562,7 +553,7 @@ export default function App() {
     }
   };
 
-  // 长按列表卡片弹出的操作表：收藏 / 复制 / 删除。
+  // 长按列表卡片弹出的操作表：复制 / 删除。
   const openSheet = (recipe) => {
     setSheetSure(false);
     setSheet(recipe);
@@ -851,19 +842,6 @@ export default function App() {
             <div className="sheet-mask" onClick={() => setSheet(null)} aria-hidden="true" />
             <div className="sheet action-sheet" role="dialog" aria-label="菜谱操作">
               <p className="sheet-title">{sheet.title || '未命名菜谱'}</p>
-              <button
-                type="button"
-                className="sheet-action"
-                onClick={() => {
-                  haptic('light');
-                  const on = toggleFavorite(sheet.id);
-                  setSheet(null);
-                  notify(on ? '已收藏' : '已取消收藏');
-                }}
-              >
-                <Icon name="star" size={17} filled={library.favorites.some((item) => item.id === sheet.id)} />
-                {library.favorites.some((item) => item.id === sheet.id) ? '取消收藏' : '收藏'}
-              </button>
               <button
                 type="button"
                 className="sheet-action"

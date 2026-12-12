@@ -2,11 +2,9 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import Icon from '../components/Icons.jsx';
 import Portal from '../components/Portal.jsx';
 import Photo from '../components/Photo.jsx';
-import RecentStrip from '../components/RecentStrip.jsx';
 import { useLongPress } from '../components/longPress.js';
 import { ingredientCount, toneFor } from '../lib/format.js';
 import { searchRecipes, tokensOf } from '../lib/search.js';
-import { listFavorites, toggleFavorite, isFavorite as localIsFavorite } from '../lib/library.js';
 
 function escapeRegExp(value) {
   return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -26,12 +24,11 @@ function Highlight({ text, tokens }) {
   );
 }
 
-function Card({ recipe, hint, tokens, onOpen, onLongPress, user, onToggleFavorite }) {
+function Card({ recipe, hint, tokens, onOpen, onLongPress }) {
   const tone = toneFor(recipe.title || '');
   const cover = (recipe.imageIds || [])[0];
   const count = ingredientCount(recipe);
   const longPress = useLongPress(() => onLongPress && onLongPress(recipe));
-  const isFav = user ? localIsFavorite(recipe.id) : false;
   return (
     <button
       className="card"
@@ -43,15 +40,6 @@ function Card({ recipe, hint, tokens, onOpen, onLongPress, user, onToggleFavorit
         {cover ? <Photo id={cover} kind="thumb" title={recipe.title} /> : null}
         {!cover ? <span className="card-letter">{String(recipe.title || '菜').slice(0, 1)}</span> : null}
         {(recipe.steps || []).length ? <span className="card-steps">{recipe.steps.length} 步</span> : null}
-        {user && (
-          <button
-            className={`card-fav${isFav ? ' on' : ''}`}
-            onClick={(e) => { e.stopPropagation(); onToggleFavorite(recipe); }}
-            aria-label={isFav ? '取消收藏' : '收藏'}
-          >
-            <Icon name={isFav ? 'star' : 'star'} size={16} filled={isFav} width={2} />
-          </button>
-        )}
       </span>
       <span className="card-body">
         <span className="card-title">
@@ -77,12 +65,11 @@ function Card({ recipe, hint, tokens, onOpen, onLongPress, user, onToggleFavorit
   );
 }
 
-function WxRow({ recipe, hint, tokens, onOpen, onLongPress, who, user, onToggleFavorite }) {
+function WxRow({ recipe, hint, tokens, onOpen, onLongPress, who }) {
   const tone = toneFor(recipe.title || '');
   const cover = (recipe.imageIds || [])[0];
   const stepCount = (recipe.steps || []).length;
   const longPress = useLongPress(() => onLongPress && onLongPress(recipe));
-  const isFav = user ? localIsFavorite(recipe.id) : false;
   return (
     <button
       className="wx-row"
@@ -117,15 +104,6 @@ function WxRow({ recipe, hint, tokens, onOpen, onLongPress, who, user, onToggleF
           </span>
         ) : null}
       </span>
-      {user && (
-        <button
-          className={`wx-fav${isFav ? ' on' : ''}`}
-          onClick={(e) => { e.stopPropagation(); onToggleFavorite(recipe); }}
-          aria-label={isFav ? '取消收藏' : '收藏'}
-        >
-          <Icon name={isFav ? 'star' : 'star'} size={16} filled={isFav} width={2} />
-        </button>
-      )}
       <span className="wx-chev" aria-hidden="true">›</span>
     </button>
   );
@@ -147,44 +125,6 @@ export default function Library({ recipes, query, onQuery, tag, onTag, onOpen, o
   const appliedRestore = useRef(-1);
   const skipFocus = useRef(false);
 
-  // 搜索历史：本地存储，最多 20 条
-  const [searchHistory, setSearchHistory] = useState(() => {
-    try {
-      return JSON.parse(localStorage.getItem('recipes.searchHistory') || '[]');
-    } catch {
-      return [];
-    }
-  });
-  const addSearchHistory = (term) => {
-    if (!term.trim()) return;
-    setSearchHistory((prev) => {
-      const filtered = prev.filter((t) => t !== term);
-      const next = [term, ...filtered].slice(0, 20);
-      localStorage.setItem('recipes.searchHistory', JSON.stringify(next));
-      return next;
-    });
-  };
-  const clearSearchHistory = () => {
-    localStorage.removeItem('recipes.searchHistory');
-    setSearchHistory([]);
-  };
-
-  // 排序选项：我的菜谱、广场各自独立记忆
-  const [sortOption, setSortOption] = useState(() => {
-    try {
-      return JSON.parse(localStorage.getItem('recipes.sortOption') || '{}');
-    } catch {
-      return { mine: 'updated', square: 'updated' };
-    }
-  });
-  const updateSortOption = (scopeKey, value) => {
-    setSortOption((prev) => {
-      const next = { ...prev, [scopeKey]: value };
-      localStorage.setItem('recipes.sortOption', JSON.stringify(next));
-      return next;
-    });
-  };
-
   const tags = useMemo(() => {
     const counts = new Map();
     for (const recipe of recipes) {
@@ -199,56 +139,18 @@ export default function Library({ recipes, query, onQuery, tag, onTag, onOpen, o
       .map(([name]) => name);
   }, [recipes]);
 
-  // 排序函数
-  const applySort = (list, scopeKey) => {
-    const option = sortOption[scopeKey] || 'updated';
-    const sorted = [...list];
-    switch (option) {
-      case 'updated':
-        return sorted.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
-      case 'created':
-        return sorted.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
-      case 'title':
-        return sorted.sort((a, b) => (a.title || '').localeCompare(b.title || '', 'zh-Hans-CN'));
-      case 'time':
-        return sorted.sort((a, b) => {
-          const ta = parseTimeToMinutes(a.time);
-          const tb = parseTimeToMinutes(b.time);
-          return ta - tb;
-        });
-      default:
-        return sorted.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
-    }
-  };
-
-  // 解析耗时字符串为分钟数
-  const parseTimeToMinutes = (timeStr) => {
-    if (!timeStr) return 9999;
-    const str = String(timeStr).toLowerCase();
-    let minutes = 0;
-    const hourMatch = str.match(/(\d+)\s*[小h时]/);
-    const minMatch = str.match(/(\d+)\s*[分m]/);
-    if (hourMatch) minutes += parseInt(hourMatch[1], 10) * 60;
-    if (minMatch) minutes += parseInt(minMatch[1], 10);
-    if (!hourMatch && !minMatch) {
-      const num = parseInt(str, 10);
-      if (!isNaN(num)) minutes = num;
-    }
-    return minutes || 9999;
-  };
-
   // 底下那份列表永远只显示「我的菜谱」，搜索范围只影响搜索面板里的结果。
   const mineResultsBase = useMemo(() => {
     const base = tag ? recipes.filter((recipe) => (recipe.tags || []).includes(tag)) : recipes;
-    return applySort(searchRecipes(base, query).map(r => r.recipe), 'mine');
-  }, [recipes, query, tag, sortOption.mine]);
+    return searchRecipes(base, query).map(r => r.recipe);
+  }, [recipes, query, tag]);
 
   const mineResults = useMemo(() => mineResultsBase.map(recipe => ({ recipe, hint: '' })), [mineResultsBase]);
 
   const resultsBase = useMemo(() => {
     const base = scope === 'square' ? square : tag ? recipes.filter((recipe) => (recipe.tags || []).includes(tag)) : recipes;
-    return applySort(searchRecipes(base, query).map(r => r.recipe), scope === 'square' ? 'square' : 'mine');
-  }, [recipes, square, scope, query, tag, sortOption]);
+    return searchRecipes(base, query).map(r => r.recipe);
+  }, [recipes, square, scope, query, tag]);
 
   const results = useMemo(() => resultsBase.map(recipe => ({ recipe, hint: '' })), [resultsBase]);
   // 自己的库里没搜到、广场里却有——给一个「去广场搜」的出口。
@@ -270,10 +172,6 @@ export default function Library({ recipes, query, onQuery, tag, onTag, onOpen, o
   }, [pool]);
 
   const searching = tokens.length > 0;
-
-  // 收藏：直接用 lib/library.js（本地即时 + 登录后自动同步云端）
-  const isFavorite = (id) => localIsFavorite(id);
-  const handleToggleFavorite = (recipe) => toggleFavorite(recipe.id);
 
   // 从详情回到搜索：把列表滚回上次点的那一条，并且不弹键盘、不播入场动画。
   // 必须写在下面那个「自动聚焦」的 effect 前面，才能先把这次聚焦拦下来。
@@ -425,42 +323,6 @@ export default function Library({ recipes, query, onQuery, tag, onTag, onOpen, o
         </div>
       ) : null}
 
-      {/* 排序控制 */}
-      {recipes.length ? (
-        <div className="sort-bar">
-          <div className="sort-group">
-            <span className="sort-label">我的菜谱：</span>
-            <select
-              className="sort-select"
-              value={sortOption.mine}
-              onChange={(e) => updateSortOption('mine', e.target.value)}
-              aria-label="我的菜谱排序"
-            >
-              <option value="updated">最近更新</option>
-              <option value="created">最早创建</option>
-              <option value="title">按名称</option>
-              <option value="time">按耗时</option>
-            </select>
-          </div>
-          <div className="sort-group">
-            <span className="sort-label">广场：</span>
-            <select
-              className="sort-select"
-              value={sortOption.square}
-              onChange={(e) => updateSortOption('square', e.target.value)}
-              aria-label="广场排序"
-            >
-              <option value="updated">最近更新</option>
-              <option value="created">最早创建</option>
-              <option value="title">按名称</option>
-              <option value="time">按耗时</option>
-            </select>
-          </div>
-        </div>
-      ) : null}
-
-      <RecentStrip recipes={recipes} onOpen={onOpen} />
-
       {offline ? (
         <div className="notice">
           <Icon name="clock" size={16} />
@@ -479,8 +341,6 @@ export default function Library({ recipes, query, onQuery, tag, onTag, onOpen, o
                 tokens={tokens}
                 onOpen={onOpen}
                 onLongPress={onLongPress}
-                user={user}
-                onToggleFavorite={handleToggleFavorite}
               />
             ))}
           </div>
@@ -494,8 +354,6 @@ export default function Library({ recipes, query, onQuery, tag, onTag, onOpen, o
                 tokens={tokens}
                 onOpen={onOpen}
                 onLongPress={onLongPress}
-                user={user}
-                onToggleFavorite={handleToggleFavorite}
               />
             ))}
           </div>
@@ -540,11 +398,6 @@ export default function Library({ recipes, query, onQuery, tag, onTag, onOpen, o
                 ref={searchRef}
                 value={query}
                 onChange={(event) => onQuery(event.target.value)}
-                onKeyDown={(event) => {
-                  if (event.key === 'Enter' && query.trim()) {
-                    addSearchHistory(query.trim());
-                  }
-                }}
                 placeholder="搜菜名、食材、做法"
                 enterKeyHint="search"
                 autoComplete="off"
@@ -598,8 +451,6 @@ export default function Library({ recipes, query, onQuery, tag, onTag, onOpen, o
                         onOpen={pick}
                         onLongPress={onLongPress}
                         who={scope === 'square' ? (recipe.authorName ? `@${recipe.authorName}` : '未署名') : undefined}
-                        user={user}
-                        onToggleFavorite={handleToggleFavorite}
                       />
                     ))}
                   </div>
@@ -625,37 +476,7 @@ export default function Library({ recipes, query, onQuery, tag, onTag, onOpen, o
                     <p className="search-sub">试试搜这些</p>
                     <div className="chips search-chips">
                       {searchTags.map((name) => (
-                        <button key={name} className="chip" onClick={() => { onQuery(name); addSearchHistory(name); }}>
-                          {name}
-                        </button>
-                      ))}
-                    </div>
-                  </>
-                ) : null}
-                {/* 搜索历史 */}
-                {searchHistory.length > 0 && (
-                  <>
-                    <div className="search-history-section">
-                      <div className="search-history-header">
-                        <p className="search-sub">搜索历史</p>
-                        <button className="btn ghost small" onClick={clearSearchHistory}>清空</button>
-                      </div>
-                      <div className="chips search-history-chips">
-                        {searchHistory.map((term, idx) => (
-                          <button key={idx} className="chip" onClick={() => { onQuery(term); addSearchHistory(term); }}>
-                            {term}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-                  </>
-                )}
-                {searchTags.length ? (
-                  <>
-                    <p className="search-sub">试试搜这些</p>
-                    <div className="chips search-chips">
-                      {searchTags.map((name) => (
-                        <button key={name} className="chip" onClick={() => { onQuery(name); addSearchHistory(name); }}>
+                        <button key={name} className="chip" onClick={() => onQuery(name)}>
                           {name}
                         </button>
                       ))}
