@@ -13,11 +13,11 @@ import Splash from './components/Splash.jsx';
 import { TimerIndicator, TimerSheet } from './components/TimerButton.jsx';
 import { asText, copyText } from './lib/format.js';
 import { allRecipes, deleteImages, deleteRecipe, putImage, putRecipe, uid } from './lib/db.js';
-import { cloudReady, fetchRecipes, pushLocalToCloud, pushRecipe, removeRecipe, unreadNotifications, uploadPhoto } from './lib/cloud.js';
+import { cloudReady, fetchRecipes, pushLocalToCloud, pushRecipe, removeRecipe, unreadNotifications, uploadPhoto, fetchSiteConfig } from './lib/cloud.js';
 import { SEED_RECIPES } from './lib/seed.js';
 import { useLayout } from './lib/ui.js';
 import { refreshApp } from './lib/version.js';
-import { toggleFavorite, forgetRecipe, useLibrary } from './lib/library.js';
+import { toggleFavorite, forgetRecipe, useLibrary, init as initLibrary } from './lib/library.js';
 import { forgetServings } from './lib/scaling.js';
 import { getTimer, startTimer } from './lib/timer.js';
 import Detail from './screens/Detail.jsx';
@@ -94,6 +94,8 @@ export default function App() {
   const [scanBusy, setScanBusy] = useState(false);
   // 网络降级模式：弱网时保留本地数据可用，写操作置灰
   const [degraded, setDegraded] = useState(false);
+  // 首页运营配置：推荐位、活动等，由管理员下发。
+  const [siteConfig, setSiteConfig] = useState(null);
   const layout = useLayout();
   const auth = useAuth();
   const library = useLibrary();
@@ -227,6 +229,24 @@ export default function App() {
       if (loadToken.current) loadToken.current.alive = false;
     };
   }, [userId, loadSeq, loadRecipes]);
+
+  // 首页运营配置：登录后拉取，供 Library/Square 渲染 hero。
+  useEffect(() => {
+    if (!auth.user) return;
+    let mounted = true;
+    fetchSiteConfig()
+      .then((data) => {
+        if (mounted) setSiteConfig(data && data.siteConfig ? data.siteConfig : null);
+      })
+      .catch(() => {});
+    return () => { mounted = false; };
+  }, [auth.user ? auth.user.id : '']);
+
+  // 收藏和「做过」记录跟账号走：登录/切账号后从云端拉一次合并进本地。
+  // init 自己会吞网络错误（拿不到就只用本地），这里不用再兜一层。
+  useEffect(() => {
+    initLibrary(userId);
+  }, [userId]);
 
   useEffect(() => {
     const target = scrolls.current[view.name] || 0;
@@ -667,6 +687,7 @@ export default function App() {
             onRestored={() => { searchSession.current = null; }}
             restore={searchSession.current}
             restoreSeq={searchRestoreSeq}
+            siteConfig={siteConfig}
           />
           </PullToRefresh>
         ) : null}

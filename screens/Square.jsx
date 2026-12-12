@@ -1,10 +1,23 @@
+import { useCallback, useMemo, useRef, useState } from 'react';
 import Icon from '../components/Icons.jsx';
 import Photo from '../components/Photo.jsx';
 import { toneFor } from '../lib/format.js';
 
+const SORT_OPTIONS = [
+  { id: 'updated', label: '最近更新' },
+  { id: 'created', label: '最早创建' },
+  { id: 'name', label: '按名称' },
+  { id: 'time', label: '按耗时' },
+];
+
 const ingredientCount = (recipe) => (recipe.ingredients || []).filter((item) => item && item.name).length;
 const firstLetter = (recipe) => String(recipe.title || '菜').slice(0, 1);
 const authorOf = (recipe, mine) => (mine ? '我的' : recipe.authorName ? `@${recipe.authorName}` : '未署名');
+const parseTimeMin = (text) => {
+  if (!text) return 9999;
+  const m = String(text).match(/(\d+)\s*分/);
+  return m ? Number(m[1]) : 9999;
+};
 
 // 广场里的一行：和别人家菜谱的区别就是把作者放在副标题最前面。
 function Row({ recipe, mine, added, onOpen, onAdd }) {
@@ -18,8 +31,6 @@ function Row({ recipe, mine, added, onOpen, onAdd }) {
       </span>
       <span className="wx-row-main">
         <span className="wx-row-title">{recipe.title || '未命名菜谱'}</span>
-        {/* 作者、份量、耗时、步数拆成独立片段：耗时单独上色，
-            分隔点由 CSS 生成，和「我的菜谱」保持一致。 */}
         <span className="wx-row-sub">
           <span>{authorOf(recipe, mine)}</span>
           {recipe.servings ? <span>{recipe.servings}</span> : null}
@@ -58,7 +69,6 @@ function Row({ recipe, mine, added, onOpen, onAdd }) {
 
 // 图文模式下的广场卡片：和「我的菜谱」用同一套卡片，
 // 区别只在右上是「收进我的菜谱」，副标题换成作者。
-// 外层用 div 而不是 button，因为里面还要放一个真正可点的「＋」。
 function Card({ recipe, mine, added, onOpen, onAdd }) {
   const tone = toneFor(recipe.title || '');
   const cover = (recipe.imageIds || [])[0];
@@ -109,7 +119,6 @@ function Card({ recipe, mine, added, onOpen, onAdd }) {
       <span className="card-body">
         <span className="card-title">{recipe.title || '未命名菜谱'}</span>
         <span className="card-meta">
-          {/* 自己做的那张，封面上已经有「我的」标签，这里就不再重复作者。 */}
           {mine ? null : <span className="sq-who">{authorOf(recipe, mine)}</span>}
           {recipe.time ? (
             <span className="meta-strong">
@@ -127,6 +136,32 @@ function Card({ recipe, mine, added, onOpen, onAdd }) {
 export default function Square({ recipes, myId, onOpen, user, onProfile, addedFrom, onAdd, layout = 'list' }) {
   const nick = (user && user.nick) || '';
   const initial = (nick || (user && user.username) || '我').trim().slice(0, 1);
+
+  // 排序：广场和「我的」分开记忆，localStorage 持久化。
+  const sortKey = `recipes.squareSort.${layout}`;
+  const [sort, setSort] = useState(() => {
+    try { return localStorage.getItem(sortKey) || 'updated'; } catch { return 'updated'; }
+  });
+  useEffect(() => {
+    try { localStorage.setItem(sortKey, sort); } catch {}
+  }, [sort, sortKey]);
+
+  const sortedRecipes = useMemo(() => {
+    const list = [...recipes];
+    switch (sort) {
+      case 'created':
+        return list.sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
+      case 'name':
+        return list.sort((a, b) => (a.title || '').localeCompare(b.title || '', 'zh-Hans-CN'));
+      case 'time':
+        return list.sort((a, b) => parseTimeMin(a.time) - parseTimeMin(b.time));
+      default:
+        return list.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+    }
+  }, [recipes, sort]);
+
+  const sortLabel = SORT_OPTIONS.find((o) => o.id === sort)?.label || '最近更新';
+
   return (
     <div className="library square-screen">
       <header className="lib-head">
@@ -136,17 +171,26 @@ export default function Square({ recipes, myId, onOpen, user, onProfile, addedFr
             {recipes.length ? `大家一共做了 ${recipes.length} 道菜` : '等有人加了菜，这里就会热闹起来'}
           </p>
         </div>
-        {onProfile ? (
-          <button className="round avatar-btn" onClick={onProfile} aria-label="我的">
-            {user && user.avatar ? <img src={user.avatar} alt="" /> : <b>{initial}</b>}
+        <div className="lib-head-actions">
+          <button type="button" className="round plain sort-trigger" onClick={() => {
+            const next = SORT_OPTIONS.find((o) => o.id === sort) ? SORT_OPTIONS[SORT_OPTIONS.findIndex((o) => o.id === sort) + 1]?.id || 'updated' : 'updated';
+            setSort(next);
+          }} aria-label="排序">
+            <span>{sortLabel}</span>
+            <Icon name="chevron" size={15} width={1.8} />
           </button>
-        ) : null}
+          {onProfile ? (
+            <button className="round avatar-btn" onClick={onProfile} aria-label="我的">
+              {user && user.avatar ? <img src={user.avatar} alt="" /> : <b>{initial}</b>}
+            </button>
+          ) : null}
+        </div>
       </header>
 
       {recipes.length ? (
         layout === 'grid' ? (
           <div className="grid">
-            {recipes.map((recipe) => (
+            {sortedRecipes.map((recipe) => (
               <Card
                 key={recipe.id}
                 recipe={recipe}
@@ -159,7 +203,7 @@ export default function Square({ recipes, myId, onOpen, user, onProfile, addedFr
           </div>
         ) : (
           <div className="wx-list">
-            {recipes.map((recipe) => (
+            {sortedRecipes.map((recipe) => (
               <Row
                 key={recipe.id}
                 recipe={recipe}

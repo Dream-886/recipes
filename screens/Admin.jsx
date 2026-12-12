@@ -16,6 +16,7 @@ import {
   adminRecipes,
   adminSetSettings,
   adminUsers,
+  fetchSiteConfig,
 } from '../lib/cloud.js';
 import { haptic } from '../lib/haptic.js';
 
@@ -127,6 +128,8 @@ export default function Admin({ user, onBack }) {
   const [notice, setNotice] = useState(null);
   const [noticeTitle, setNoticeTitle] = useState('');
   const [noticeBody, setNoticeBody] = useState('');
+  const [siteConfig, setSiteConfig] = useState(null);
+  const [siteConfigBusy, setSiteConfigBusy] = useState(false);
 
   const load = useCallback(async () => {
     setBusy(true);
@@ -210,6 +213,23 @@ export default function Admin({ user, onBack }) {
       alive = false;
     };
   }, []);
+
+  // 站点运营配置：首页推荐位、活动等，由管理员在后台修改。
+  const loadSiteConfig = useCallback(async () => {
+    setSiteConfigBusy(true);
+    try {
+      const data = await fetchSiteConfig();
+      if (data) setSiteConfig(data.siteConfig || data || null);
+    } catch {
+      setSiteConfig(null);
+    } finally {
+      setSiteConfigBusy(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    loadSiteConfig();
+  }, [loadSiteConfig]);
 
   const sendNotice = async () => {
     if (!noticeBody.trim()) {
@@ -971,6 +991,44 @@ export default function Admin({ user, onBack }) {
                   </button>
                 </div>
               </div>
+            </div>
+          </section>
+
+          <section className="set-sec">
+            <h2>
+              <Icon name="settings" size={15} />
+              首页运营配置
+            </h2>
+            <div className="set-panel">
+              <div className="set-row col">
+                <p className="set-note">
+                  下发到前端首页的运营配置，存 settings 表的 site_config 键。管理员在这里改，用户下次打开就能看到。
+                </p>
+              </div>
+              {siteConfigBusy ? (
+                <div className="set-row col">
+                  <span className="set-value">加载中…</span>
+                </div>
+              ) : siteConfig ? (
+                <>
+                  <div className="set-row col">
+                    <span className="set-label">推荐位</span>
+                    <span className="set-value">{siteConfig.recommend || '暂无配置'}</span>
+                  </div>
+                  <div className="set-row col">
+                    <span className="set-label">活动</span>
+                    <span className="set-value">{siteConfig.activity || '暂无配置'}</span>
+                  </div>
+                  <div className="set-row col">
+                    <span className="set-label">生效时间</span>
+                    <span className="set-value">{siteConfig.updatedAt ? new Date(siteConfig.updatedAt).toLocaleString('zh-CN') : '—'}</span>
+                  </div>
+                </>
+              ) : (
+                <div className="set-row col">
+                  <span className="set-value">暂无配置，由后端下发</span>
+                </div>
+              )}
             </div>
           </section>
 

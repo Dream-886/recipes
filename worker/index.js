@@ -1471,6 +1471,74 @@ async function handle(request, env) {
         return json({ ok: true });
       }
 
+      // ── 收藏与「做过」记录（跟账号走）────────────────────
+      // 前端每次变动把整份列表 PUT 上来，服务端整体替换；GET 给启动时合并本地缓存用。
+      // 整份替换的取舍：两边同时改是后写赢，家里几个人的使用量级下可接受，
+      // 比逐条 diff 同步简单得多，也不会漏删。
+      if (path === '/api/library/favorites' || path === '/api/library/cooklog') {
+        if (!user) return unauthorized();
+        const isFav = path.endsWith('/favorites');
+        const CAP = isFav ? 2000 : 5000;
+        if (request.method === 'GET') {
+          const rows = await env.DB.prepare(
+            isFav
+              ? 'SELECT recipe_id, created_at FROM favorites WHERE user_id = ?1 ORDER BY created_at DESC LIMIT 2000'
+              : 'SELECT recipe_id, at FROM cook_log WHERE user_id = ?1 ORDER BY at DESC LIMIT 5000',
+          )
+            .bind(user.id)
+            .all();
+          const list = (rows.results || []).map((row) => ({ id: row.recipe_id, at: isFav ? row.created_at : row.at }));
+          return json(isFav ? { favorites: list } : { cookLog: list });
+        }
+        if (request.method === 'PUT') {
+          // 固定内部限流（不进管理员那组 limit_*：那是登录/AI 的口径）。
+          // 200 次 / 10 分钟对真人点收藏绰绰有余，挡住脚本刷写。
+          const gate = await throttle(env, `library:${user.id}`, 200, 600000);
+          if (!gate.ok) return tooMany(600);
+          const body = await request.json().catch(() => null);
+          if (!Array.isArray(body)) return json({ error: '数据格式不对' }, 400);
+          if (body.length > CAP) return json({ error: '记录太多了，先清理一下' }, 400);
+          const items = [];
+          const seen = new Set();
+          for (const entry of body) {
+            if (!entry || typeof entry.id !== 'string' || !entry.id) continue;
+            const id = str(entry.id, 80);
+            const at = Number(entry.at) > 0 ? Math.floor(Number(entry.at)) : Date.now();
+            // 收藏按菜谱去重；做过记录按 菜谱+时间 去重（同一次不该写两遍）
+            const key = isFav ? id : `${id}:${at}`;
+            if (seen.has(key)) continue;
+            seen.add(key);
+            items.push({ id, at });
+          }
+          const stmts = [env.DB.prepare(isFav ? 'DELETE FROM favorites WHERE user_id = ?1' : 'DELETE FROM cook_log WHERE user_id = ?1').bind(user.id)];
+          for (const item of items) {
+            stmts.push(
+              isFav
+                ? env.DB.prepare('INSERT INTO favorites (user_id, recipe_id, created_at) VALUES (?1, ?2, ?3)').bind(user.id, item.id, item.at)
+                : env.DB.prepare('INSERT INTO cook_log (id, user_id, recipe_id, at) VALUES (?1, ?2, ?3, ?4)').bind(
+                    `cl_${crypto.randomUUID()}`,
+                    user.id,
+                    item.id,
+                    item.at,
+                  ),
+            );
+          }
+          // 分片提交：整批 5000 条一次发可能撞 D1 的语句上限，400 条一片稳妥。
+          const CHUNK = 400;
+          for (let i = 0; i < stmts.length; i += CHUNK) {
+            await env.DB.batch(stmts.slice(i, i + CHUNK));
+          }
+          return json({ ok: true, count: items.length });
+        }
+      }
+
+      // 首页运营配置：登录即可读，推荐位/活动等。
+      if (path === '/api/site/config' && request.method === 'GET') {
+        if (!user) return unauthorized();
+        const row = await env.DB.prepare("SELECT value FROM settings WHERE key = 'site_config'").first();
+        return json({ siteConfig: row ? parse(row.value, {}) : {} });
+      }
+
       if (path.startsWith('/api/admin/')) {
         if (!user) return unauthorized();
         if (!isAdmin(user)) return forbidden();
@@ -1482,6 +1550,14 @@ async function handle(request, env) {
         if (path === '/api/admin/ai/quota' && request.method === 'GET') return aiQuota(env);
         if (path === '/api/admin/settings' && request.method === 'GET') return adminGetSettings(env);
         if (path === '/api/admin/settings' && request.method === 'POST') return adminSetSettings(request, env, user);
+        if (path === '/api/admin/site/config' && request.method === 'POST') {
+          const body = (await request.json().catch(() => null)) || {};
+          const value = typeof body.siteConfig === 'object' ? JSON.stringify(body.siteConfig) : String(body.siteConfig || '');
+          await writeSetting(env, 'site_config', value);
+          limitCache = { at: 0, values: null };
+          await audit(env, request, user, 'settings.update', 'site_config', '更新首页运营配置');
+          return json({ ok: true });
+        }
         if (path === '/api/admin/titles' && request.method === 'POST') return adminAddTitle(request, env, user);
         if (path === '/api/admin/notice' && request.method === 'GET') return json({ notice: await currentNotice(env) });
         if (path === '/api/admin/notice' && request.method === 'POST') return adminSendNotice(request, env, user);
