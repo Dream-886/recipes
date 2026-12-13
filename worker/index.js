@@ -381,10 +381,10 @@ async function aiScan(request, env, user) {
 
   let resp;
   try {
-    // 45 秒还没回就别等了：前端 55 秒超时，这里提前收手能给出更准的提示，
-    // 而不是让前端报一句笼统的「连不上」。
+    // 75 秒还没回就别等了：前端 90 秒超时，这里提前收手能给出更准的提示，
+    // 而不是让前端报一句笼统的「连不上」。实测单张 30–55 秒，45 秒太紧。
     const controller = typeof AbortController === 'function' ? new AbortController() : null;
-    const timer = controller ? setTimeout(() => controller.abort(), 45000) : null;
+    const timer = controller ? setTimeout(() => controller.abort(), 75000) : null;
     try {
       resp = await fetch(ARK_URL, {
         method: 'POST',
