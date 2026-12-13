@@ -1552,7 +1552,10 @@ async function handle(request, env) {
         if (path === '/api/admin/settings' && request.method === 'POST') return adminSetSettings(request, env, user);
         if (path === '/api/admin/site/config' && request.method === 'POST') {
           const body = (await request.json().catch(() => null)) || {};
-          const cfg = typeof body.siteConfig === 'object' ? body.siteConfig : {};
+          // 约定是 { siteConfig: {...} }；也兼容直接甩配置对象的调用，
+          // 免得拿错一层就把整份配置存成空对象（这个坑已经踩过一次）。
+          const raw = typeof body.siteConfig === 'object' && body.siteConfig ? body.siteConfig : body;
+          const cfg = typeof raw === 'object' && raw ? raw : {};
 
           // 校验推荐位
           const rec = cfg.recommend || {};

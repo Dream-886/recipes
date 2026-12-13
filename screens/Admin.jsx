@@ -314,7 +314,7 @@ export default function Admin({ user, onBack }) {
     setSiteConfigSaveBusy(true);
     setError('');
     try {
-      const data = await adminSaveSiteConfig(siteConfigDraft);
+      const data = await adminSaveSiteConfig({ siteConfig: siteConfigDraft });
       if (data) {
         setSiteConfig(data.siteConfig || data || null);
         setEditingSiteConfig(false);
@@ -1051,7 +1051,7 @@ export default function Admin({ user, onBack }) {
                         type="button"
                         className={`set-seg-btn${siteConfigDraft.recommend.enabled ? ' on' : ''}`}
                         onClick={() =>
-                          setSiteConfigDraft((d) => ({ ...d, recommend: { ...d.recommend, enabled: !d.recommend.enabled } }))
+                          setSiteConfigDraft((d) => ({ ...d, recommend: { ...d.recommend, enabled: true } }))
                         }
                       >
                         开启
@@ -1060,7 +1060,7 @@ export default function Admin({ user, onBack }) {
                         type="button"
                         className={`set-seg-btn${!siteConfigDraft.recommend.enabled ? ' on' : ''}`}
                         onClick={() =>
-                          setSiteConfigDraft((d) => ({ ...d, recommend: { ...d.recommend, enabled: !d.recommend.enabled } }))
+                          setSiteConfigDraft((d) => ({ ...d, recommend: { ...d.recommend, enabled: false } }))
                         }
                       >
                         关闭
@@ -1153,7 +1153,7 @@ export default function Admin({ user, onBack }) {
                         type="button"
                         className={`set-seg-btn${siteConfigDraft.activity.enabled ? ' on' : ''}`}
                         onClick={() =>
-                          setSiteConfigDraft((d) => ({ ...d, activity: { ...d.activity, enabled: !d.activity.enabled } }))
+                          setSiteConfigDraft((d) => ({ ...d, activity: { ...d.activity, enabled: true } }))
                         }
                       >
                         开启
@@ -1162,7 +1162,7 @@ export default function Admin({ user, onBack }) {
                         type="button"
                         className={`set-seg-btn${!siteConfigDraft.activity.enabled ? ' on' : ''}`}
                         onClick={() =>
-                          setSiteConfigDraft((d) => ({ ...d, activity: { ...d.activity, enabled: !d.activity.enabled } }))
+                          setSiteConfigDraft((d) => ({ ...d, activity: { ...d.activity, enabled: false } }))
                         }
                       >
                         关闭
