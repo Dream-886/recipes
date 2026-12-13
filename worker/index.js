@@ -1552,11 +1552,65 @@ async function handle(request, env) {
         if (path === '/api/admin/settings' && request.method === 'POST') return adminSetSettings(request, env, user);
         if (path === '/api/admin/site/config' && request.method === 'POST') {
           const body = (await request.json().catch(() => null)) || {};
-          const value = typeof body.siteConfig === 'object' ? JSON.stringify(body.siteConfig) : String(body.siteConfig || '');
-          await writeSetting(env, 'site_config', value);
+          const cfg = typeof body.siteConfig === 'object' ? body.siteConfig : {};
+
+          // 校验推荐位
+          const rec = cfg.recommend || {};
+          if (rec.title && String(rec.title).length > 40) return json({ error: '推荐位标题不能超过 40 字' }, 400);
+          if (rec.text && String(rec.text).length > 200) return json({ error: '推荐位正文不能超过 200 字' }, 400);
+          if (rec.actionType === 'url' && rec.actionValue && !/^https?:\/\//.test(String(rec.actionValue))) {
+            return json({ error: '推荐位跳转链接必须以 http:// 或 https:// 开头' }, 400);
+          }
+          if (rec.startAt != null && !Number.isFinite(Number(rec.startAt))) return json({ error: '推荐位生效开始时间必须是数字' }, 400);
+          if (rec.endAt != null && !Number.isFinite(Number(rec.endAt))) return json({ error: '推荐位生效结束时间必须是数字' }, 400);
+
+          // 校验活动
+          const act = cfg.activity || {};
+          if (act.title && String(act.title).length > 40) return json({ error: '活动标题不能超过 40 字' }, 400);
+          if (act.text && String(act.text).length > 200) return json({ error: '活动正文不能超过 200 字' }, 400);
+          if (act.buttonText && String(act.buttonText).length > 20) return json({ error: '活动按钮文字不能超过 20 字' }, 400);
+          if (act.actionType === 'url' && act.actionValue && !/^https?:\/\//.test(String(act.actionValue))) {
+            return json({ error: '活动跳转链接必须以 http:// 或 https:// 开头' }, 400);
+          }
+          if (act.startAt != null && !Number.isFinite(Number(act.startAt))) return json({ error: '活动生效开始时间必须是数字' }, 400);
+          if (act.endAt != null && !Number.isFinite(Number(act.endAt))) return json({ error: '活动生效结束时间必须是数字' }, 400);
+
+          // 服务端补版本号和更新时间。
+          const now = Date.now();
+          const oldRow = await env.DB.prepare("SELECT value FROM settings WHERE key = 'site_config'").first();
+          let oldVersion = 0;
+          try { oldVersion = Number((parse(oldRow && oldRow.value, {}) || {}).version || 0); } catch {}
+          // 活动 id 取内容指纹，不用时间戳：
+          // 前端靠「id 变了才再弹」——用时间戳的话，只改推荐位、活动一个字没动，
+          // 全站也会再看一遍弹窗；反过来改了正文但 id 不变，用户永远看不到新内容。
+          const actStart = act.startAt ? Number(act.startAt) : 0;
+          const actEnd = act.endAt ? Number(act.endAt) : 0;
+          const actKey = [act.title, act.text, act.buttonText, act.actionType, act.actionValue, actStart, actEnd]
+            .map((v) => (v == null ? '' : String(v).trim()))
+            .join('|');
+          let hash = 0x811c9dc5;
+          for (let i = 0; i < actKey.length; i += 1) {
+            hash ^= actKey.charCodeAt(i);
+            hash = Math.imul(hash, 0x01000193) >>> 0;
+          }
+
+          const next = {
+            ...cfg,
+            version: oldVersion + 1,
+            updatedAt: now,
+            recommend: { ...rec, startAt: rec.startAt ? Number(rec.startAt) : 0, endAt: rec.endAt ? Number(rec.endAt) : 0 },
+            activity: {
+              ...act,
+              id: `act-${hash.toString(36)}`,
+              startAt: actStart,
+              endAt: actEnd,
+            },
+          };
+
+          await writeSetting(env, 'site_config', JSON.stringify(next));
           limitCache = { at: 0, values: null };
           await audit(env, request, user, 'settings.update', 'site_config', '更新首页运营配置');
-          return json({ ok: true });
+          return json({ ok: true, siteConfig: next });
         }
         if (path === '/api/admin/titles' && request.method === 'POST') return adminAddTitle(request, env, user);
         if (path === '/api/admin/notice' && request.method === 'GET') return json({ notice: await currentNotice(env) });

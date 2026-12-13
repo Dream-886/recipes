@@ -15,6 +15,7 @@ import {
   adminPatchUser,
   adminRecipes,
   adminSetSettings,
+  adminSaveSiteConfig,
   adminUsers,
   fetchSiteConfig,
 } from '../lib/cloud.js';
@@ -130,6 +131,9 @@ export default function Admin({ user, onBack }) {
   const [noticeBody, setNoticeBody] = useState('');
   const [siteConfig, setSiteConfig] = useState(null);
   const [siteConfigBusy, setSiteConfigBusy] = useState(false);
+  const [siteConfigDraft, setSiteConfigDraft] = useState(null);
+  const [editingSiteConfig, setEditingSiteConfig] = useState(false);
+  const [siteConfigSaveBusy, setSiteConfigSaveBusy] = useState(false);
 
   const load = useCallback(async () => {
     setBusy(true);
@@ -296,6 +300,33 @@ export default function Admin({ user, onBack }) {
       const data = await adminSetSettings({ limits });
       if (data && data.limits) setLimits(data.limits);
     }, '频率限制已保存');
+
+  const editSiteConfig = () => {
+    setSiteConfigDraft({
+      recommend: siteConfig?.recommend || { enabled: false, title: '', text: '', actionType: 'none', actionValue: '', startAt: 0, endAt: 0 },
+      activity: siteConfig?.activity || { enabled: false, id: '', title: '', text: '', buttonText: '', actionType: 'none', actionValue: '', startAt: 0, endAt: 0 },
+    });
+    setEditingSiteConfig(true);
+    setError('');
+  };
+
+  const saveSiteConfig = async () => {
+    setSiteConfigSaveBusy(true);
+    setError('');
+    try {
+      const data = await adminSaveSiteConfig(siteConfigDraft);
+      if (data) {
+        setSiteConfig(data.siteConfig || data || null);
+        setEditingSiteConfig(false);
+        setSiteConfigDraft(null);
+        flash('运营配置已保存');
+      }
+    } catch (err) {
+      setError((err && err.message) || '保存失败');
+    } finally {
+      setSiteConfigSaveBusy(false);
+    }
+  };
 
   const makeCode = () =>
     act(async () => {
@@ -1002,33 +1033,280 @@ export default function Admin({ user, onBack }) {
             <div className="set-panel">
               <div className="set-row col">
                 <p className="set-note">
-                  下发到前端首页的运营配置，存 settings 表的 site_config 键。管理员在这里改，用户下次打开就能看到。
+                  下发到前端首页的运营配置，存 settings 表的 site_config 键。推荐位显示为首页横幅，活动显示为弹窗；按起止时间自动生效和失效，到期后不再显示。
                 </p>
               </div>
+
               {siteConfigBusy ? (
                 <div className="set-row col">
                   <span className="set-value">加载中…</span>
+                </div>
+              ) : editingSiteConfig ? (
+                <div className="set-row col site-config-edit">
+                  {/* 推荐位 */}
+                  <div className="set-row col">
+                    <span className="set-label">推荐位开关</span>
+                    <div className="set-seg wide">
+                      <button
+                        type="button"
+                        className={`set-seg-btn${siteConfigDraft.recommend.enabled ? ' on' : ''}`}
+                        onClick={() =>
+                          setSiteConfigDraft((d) => ({ ...d, recommend: { ...d.recommend, enabled: !d.recommend.enabled } }))
+                        }
+                      >
+                        开启
+                      </button>
+                      <button
+                        type="button"
+                        className={`set-seg-btn${!siteConfigDraft.recommend.enabled ? ' on' : ''}`}
+                        onClick={() =>
+                          setSiteConfigDraft((d) => ({ ...d, recommend: { ...d.recommend, enabled: !d.recommend.enabled } }))
+                        }
+                      >
+                        关闭
+                      </button>
+                    </div>
+                  </div>
+                  <div className="set-row col">
+                    <span className="set-label">标题（≤40字）</span>
+                    <input
+                      className="admin-input"
+                      value={siteConfigDraft.recommend.title || ''}
+                      onChange={(e) =>
+                        setSiteConfigDraft((d) => ({ ...d, recommend: { ...d.recommend, title: e.target.value.slice(0, 40) } }))
+                      }
+                      maxLength={40}
+                      placeholder="比如：本周新菜推荐"
+                    />
+                  </div>
+                  <div className="set-row col">
+                    <span className="set-label">正文（≤200字）</span>
+                    <textarea
+                      className="admin-input admin-textarea"
+                      value={siteConfigDraft.recommend.text || ''}
+                      onChange={(e) =>
+                        setSiteConfigDraft((d) => ({ ...d, recommend: { ...d.recommend, text: e.target.value.slice(0, 200) } }))
+                      }
+                      rows={3}
+                      maxLength={200}
+                      placeholder="推荐语，可不填"
+                    />
+                  </div>
+                  <div className="set-row col">
+                    <span className="set-label">跳转类型</span>
+                    <div className="set-seg wide">
+                      {['none', 'recipe', 'square', 'url'].map((type) => (
+                        <button
+                          key={type}
+                          type="button"
+                          className={`set-seg-btn${siteConfigDraft.recommend.actionType === type ? ' on' : ''}`}
+                          onClick={() =>
+                            setSiteConfigDraft((d) => ({ ...d, recommend: { ...d.recommend, actionType: type } }))
+                          }
+                        >
+                          {type === 'none' ? '不跳转' : type === 'recipe' ? '跳菜谱' : type === 'square' ? '跳广场' : '跳链接'}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                  <div className="set-row col">
+                    <span className="set-label">跳转值</span>
+                    <input
+                      className="admin-input"
+                      value={siteConfigDraft.recommend.actionValue || ''}
+                      onChange={(e) =>
+                        setSiteConfigDraft((d) => ({ ...d, recommend: { ...d.recommend, actionValue: e.target.value } }))
+                      }
+                      placeholder="菜谱ID、广场或链接"
+                    />
+                  </div>
+                  <div className="set-row col">
+                    <span className="set-label">生效开始（空=不限）</span>
+                    <input
+                      className="admin-input"
+                      type="datetime-local"
+                      value={siteConfigDraft.recommend.startAt ? new Date(siteConfigDraft.recommend.startAt).toISOString().slice(0, 16) : ''}
+                      onChange={(e) =>
+                        setSiteConfigDraft((d) => ({ ...d, recommend: { ...d.recommend, startAt: e.target.value ? new Date(e.target.value).getTime() : 0 } }))
+                      }
+                    />
+                  </div>
+                  <div className="set-row col">
+                    <span className="set-label">生效结束（空=不限）</span>
+                    <input
+                      className="admin-input"
+                      type="datetime-local"
+                      value={siteConfigDraft.recommend.endAt ? new Date(siteConfigDraft.recommend.endAt).toISOString().slice(0, 16) : ''}
+                      onChange={(e) =>
+                        setSiteConfigDraft((d) => ({ ...d, recommend: { ...d.recommend, endAt: e.target.value ? new Date(e.target.value).getTime() : 0 } }))
+                      }
+                    />
+                  </div>
+
+                  <hr className="site-config-hr" />
+
+                  {/* 活动 */}
+                  <div className="set-row col">
+                    <span className="set-label">活动开关</span>
+                    <div className="set-seg wide">
+                      <button
+                        type="button"
+                        className={`set-seg-btn${siteConfigDraft.activity.enabled ? ' on' : ''}`}
+                        onClick={() =>
+                          setSiteConfigDraft((d) => ({ ...d, activity: { ...d.activity, enabled: !d.activity.enabled } }))
+                        }
+                      >
+                        开启
+                      </button>
+                      <button
+                        type="button"
+                        className={`set-seg-btn${!siteConfigDraft.activity.enabled ? ' on' : ''}`}
+                        onClick={() =>
+                          setSiteConfigDraft((d) => ({ ...d, activity: { ...d.activity, enabled: !d.activity.enabled } }))
+                        }
+                      >
+                        关闭
+                      </button>
+                    </div>
+                  </div>
+                  <div className="set-row col">
+                    <span className="set-label">标题</span>
+                    <input
+                      className="admin-input"
+                      value={siteConfigDraft.activity.title || ''}
+                      onChange={(e) =>
+                        setSiteConfigDraft((d) => ({ ...d, activity: { ...d.activity, title: e.target.value.slice(0, 40) } }))
+                      }
+                      maxLength={40}
+                      placeholder="比如：周年庆活动"
+                    />
+                  </div>
+                  <div className="set-row col">
+                    <span className="set-label">正文</span>
+                    <textarea
+                      className="admin-input admin-textarea"
+                      value={siteConfigDraft.activity.text || ''}
+                      onChange={(e) =>
+                        setSiteConfigDraft((d) => ({ ...d, activity: { ...d.activity, text: e.target.value.slice(0, 200) } }))
+                      }
+                      rows={3}
+                      maxLength={200}
+                      placeholder="活动说明，可不填"
+                    />
+                  </div>
+                  <div className="set-row col">
+                    <span className="set-label">按钮文字</span>
+                    <input
+                      className="admin-input"
+                      value={siteConfigDraft.activity.buttonText || ''}
+                      onChange={(e) =>
+                        setSiteConfigDraft((d) => ({ ...d, activity: { ...d.activity, buttonText: e.target.value.slice(0, 20) } }))
+                      }
+                      maxLength={20}
+                      placeholder="去看看"
+                    />
+                  </div>
+                  <div className="set-row col">
+                    <span className="set-label">跳转类型</span>
+                    <div className="set-seg wide">
+                      {['none', 'recipe', 'square', 'url'].map((type) => (
+                        <button
+                          key={type}
+                          type="button"
+                          className={`set-seg-btn${siteConfigDraft.activity.actionType === type ? ' on' : ''}`}
+                          onClick={() =>
+                            setSiteConfigDraft((d) => ({ ...d, activity: { ...d.activity, actionType: type } }))
+                          }
+                        >
+                          {type === 'none' ? '不跳转' : type === 'recipe' ? '跳菜谱' : type === 'square' ? '跳广场' : '跳链接'}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                  <div className="set-row col">
+                    <span className="set-label">跳转值</span>
+                    <input
+                      className="admin-input"
+                      value={siteConfigDraft.activity.actionValue || ''}
+                      onChange={(e) =>
+                        setSiteConfigDraft((d) => ({ ...d, activity: { ...d.activity, actionValue: e.target.value } }))
+                      }
+                      placeholder="菜谱ID、广场或链接"
+                    />
+                  </div>
+                  <div className="set-row col">
+                    <span className="set-label">生效开始（空=不限）</span>
+                    <input
+                      className="admin-input"
+                      type="datetime-local"
+                      value={siteConfigDraft.activity.startAt ? new Date(siteConfigDraft.activity.startAt).toISOString().slice(0, 16) : ''}
+                      onChange={(e) =>
+                        setSiteConfigDraft((d) => ({ ...d, activity: { ...d.activity, startAt: e.target.value ? new Date(e.target.value).getTime() : 0 } }))
+                      }
+                    />
+                  </div>
+                  <div className="set-row col">
+                    <span className="set-label">生效结束（空=不限）</span>
+                    <input
+                      className="admin-input"
+                      type="datetime-local"
+                      value={siteConfigDraft.activity.endAt ? new Date(siteConfigDraft.activity.endAt).toISOString().slice(0, 16) : ''}
+                      onChange={(e) =>
+                        setSiteConfigDraft((d) => ({ ...d, activity: { ...d.activity, endAt: e.target.value ? new Date(e.target.value).getTime() : 0 } }))
+                      }
+                    />
+                  </div>
+
+                  <div className="set-row col">
+                    <div className="set-actions">
+                      <button className="btn primary" onClick={saveSiteConfig} disabled={siteConfigSaveBusy}>
+                        {siteConfigSaveBusy ? '保存中…' : '保存配置'}
+                      </button>
+                      <button className="btn ghost" onClick={() => { setEditingSiteConfig(false); setSiteConfigDraft(null); setError(''); }}>
+                        取消
+                      </button>
+                    </div>
+                  </div>
                 </div>
               ) : siteConfig ? (
                 <>
                   <div className="set-row col">
                     <span className="set-label">推荐位</span>
-                    <span className="set-value">{siteConfig.recommend || '暂无配置'}</span>
+                    <span className="set-value">
+                      {siteConfig.recommend?.enabled ? `开启：${siteConfig.recommend.title || '(无标题)'}` : '关闭'}
+                    </span>
                   </div>
                   <div className="set-row col">
                     <span className="set-label">活动</span>
-                    <span className="set-value">{siteConfig.activity || '暂无配置'}</span>
+                    <span className="set-value">
+                      {siteConfig.activity?.enabled ? `开启：${siteConfig.activity.title || '(无标题)'}` : '关闭'}
+                    </span>
+                  </div>
+                  <div className="set-row col">
+                    <span className="set-label">版本</span>
+                    <span className="set-value">{siteConfig.version || '—'}</span>
                   </div>
                   <div className="set-row col">
                     <span className="set-label">生效时间</span>
-                    <span className="set-value">{siteConfig.updatedAt ? new Date(siteConfig.updatedAt).toLocaleString('zh-CN') : '—'}</span>
+                    <span className="set-value">
+                      {siteConfig.updatedAt ? new Date(siteConfig.updatedAt).toLocaleString('zh-CN') : '—'}
+                    </span>
+                  </div>
+                  <div className="set-row col">
+                    <div className="set-actions">
+                      <button className="btn primary" onClick={editSiteConfig}>编辑配置</button>
+                    </div>
                   </div>
                 </>
               ) : (
                 <div className="set-row col">
                   <span className="set-value">暂无配置，由后端下发</span>
+                  <button className="btn primary" onClick={editSiteConfig} style={{ marginTop: 8 }}>
+                    新建配置
+                  </button>
                 </div>
               )}
+              {error && <p className="set-note auth-error">{error}</p>}
             </div>
           </section>
 

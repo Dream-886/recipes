@@ -9,6 +9,7 @@ import Portal from './components/Portal.jsx';
 import PullToRefresh from './components/PullToRefresh.jsx';
 import ShareSheet from './components/ShareSheet.jsx';
 import NoticeSheet from './components/NoticeSheet.jsx';
+import SiteActivity from './components/SiteActivity.jsx';
 import Splash from './components/Splash.jsx';
 import { TimerIndicator, TimerSheet } from './components/TimerButton.jsx';
 import { asText, copyText } from './lib/format.js';
@@ -679,6 +680,7 @@ export default function App() {
             restore={searchSession.current}
             restoreSeq={searchRestoreSeq}
             siteConfig={siteConfig}
+            onGoSquare={() => goTab('square')}
           />
           </PullToRefresh>
         ) : null}
@@ -824,6 +826,17 @@ export default function App() {
         {scanBusy ? null : <TabBar active={activeTab} onSelect={goTab} onSearch={openSearch} />}
 
         <NoticeSheet enabled={Boolean(auth.user)} onSeen={refreshUnread} />
+        {/* 活动弹窗：生效期内弹一次，id 变了才再弹；跳转复用详情/广场那套导航。 */}
+        <SiteActivity
+          enabled={Boolean(auth.user)}
+          siteConfig={siteConfig}
+          onAction={(act) => {
+            const type = (act && act.actionType) || 'none';
+            const value = String((act && act.actionValue) || '').trim();
+            if (type === 'recipe' && value) openDetail(value, 'library');
+            else if (type === 'square') goTab('square');
+          }}
+        />
 
         <TimerIndicator hidden={timerOpen} onOpen={() => setTimerOpen(true)} />
         <TimerSheet

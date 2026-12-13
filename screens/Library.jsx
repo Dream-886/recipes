@@ -5,6 +5,7 @@ import Photo from '../components/Photo.jsx';
 import { useLongPress } from '../components/longPress.js';
 import { ingredientCount, toneFor } from '../lib/format.js';
 import { searchRecipes, tokensOf } from '../lib/search.js';
+import { withinWindow } from '../components/SiteActivity.jsx';
 
 function escapeRegExp(value) {
   return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -109,7 +110,7 @@ function WxRow({ recipe, hint, tokens, onOpen, onLongPress, who }) {
   );
 }
 
-export default function Library({ recipes, query, onQuery, tag, onTag, onOpen, onCreate, onScan, onSettings, offline, layout = 'list', onLongPress, user, onProfile, searchOpen = false, onCloseSearch, square = [], onOpenSquare, scope = 'mine', onScope, onSearchPick, onSearchSession, restore = null, restoreSeq = 0, onRestored, siteConfig }) {
+export default function Library({ recipes, query, onQuery, tag, onTag, onOpen, onCreate, onScan, onSettings, offline, layout = 'list', onLongPress, user, onProfile, searchOpen = false, onCloseSearch, square = [], onOpenSquare, scope = 'mine', onScope, onSearchPick, onSearchSession, restore = null, restoreSeq = 0, onRestored, siteConfig, onGoSquare }) {
   const searchRef = useRef(null);
   const searchBodyRef = useRef(null);
   const nick = (user && user.nick) || '';
@@ -293,25 +294,39 @@ export default function Library({ recipes, query, onQuery, tag, onTag, onOpen, o
         {actions}
       </header>
 
-      {/* 首页运营配置：推荐位/活动，没配整块不显示 */}
-      {siteConfig && (
-        <section className="hero-banner">
-          <div className="hero-wrap">
-            {siteConfig.recommend && (
-              <div className="hero-item">
-                <span className="hero-tag">推荐</span>
-                <span className="hero-text">{siteConfig.recommend}</span>
-              </div>
-            )}
-            {siteConfig.activity && (
-              <div className="hero-item hero-item-activity">
-                <span className="hero-tag">活动</span>
-                <span className="hero-text">{siteConfig.activity}</span>
-              </div>
-            )}
-          </div>
-        </section>
-      )}
+      {/* 首页运营配置：只有生效中的推荐位才显示，点了按 actionType 跳。
+          活动不在这儿渲染——那是 SiteActivity 弹窗的活。 */}
+      {(() => {
+        const rec = siteConfig && siteConfig.recommend;
+        if (!rec || typeof rec !== 'object' || !rec.enabled) return null;
+        if (!withinWindow(rec.startAt, rec.endAt)) return null;
+        const title = String(rec.title || '').trim();
+        const text = String(rec.text || '').trim();
+        if (!title && !text) return null;
+        const type = rec.actionType || 'none';
+        const value = String(rec.actionValue || '').trim();
+        const go = () => {
+          if (type === 'recipe' && value) onOpen(value);
+          else if (type === 'square' && onGoSquare) onGoSquare();
+          else if (type === 'url' && /^https?:\/\//i.test(value)) window.open(value, '_blank', 'noopener');
+        };
+        const clickable =
+          (type === 'recipe' && Boolean(value)) ||
+          type === 'square' ||
+          (type === 'url' && /^https?:\/\//i.test(value));
+        return (
+          <section className="hero-banner">
+            <button type="button" className={`hero-card${clickable ? '' : ' static'}`} onClick={clickable ? go : undefined} disabled={!clickable}>
+              <span className="hero-tag">推荐</span>
+              <span className="hero-body">
+                {title ? <b className="hero-title">{title}</b> : null}
+                {text ? <span className="hero-text">{text}</span> : null}
+              </span>
+              {clickable ? <span className="hero-go" aria-hidden="true">›</span> : null}
+            </button>
+          </section>
+        );
+      })()}
 
       {recipes.length ? (
         <div className="chips" role="tablist" aria-label="按分类筛选">
