@@ -275,11 +275,15 @@ async function readSettings(env) {
 // 已读记在 notification_read 里，换设备不会重复提醒。
 const newNotifId = () => `n_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
 
+// 公告有两种行为：只弹一次（kind=notice）和每次打开都弹（kind=notice_repeat）。
+// 用 kind 区分，不加列——线上 D1 改表结构要迁移，kind 本来就是我们自己定的枚举，
+// 加一个变体不用动表。
 async function currentNotice(env) {
   const row = await env.DB.prepare(
-    "SELECT id, kind, title, body, created_at FROM notifications WHERE kind = 'notice' AND user_id = '' AND active = 1 ORDER BY created_at DESC LIMIT 1",
+    "SELECT id, kind, title, body, created_at FROM notifications WHERE kind IN ('notice','notice_repeat') AND user_id = '' AND active = 1 ORDER BY created_at DESC LIMIT 1",
   ).first();
-  return row || null;
+  if (!row) return null;
+  return { ...row, once: row.kind !== 'notice_repeat' };
 }
 
 // 给某个人发一条通知（账号类回执，不进公告弹窗）。
@@ -307,19 +311,22 @@ async function adminSendNotice(request, env, user) {
   const body = (await request.json().catch(() => null)) || {};
   const title = str(body.title, 60).trim();
   const text = str(body.body, 600).trim();
+  // 默认按「只弹一次」走；只有明确选了「每次打开都弹」才写另一个 kind。
+  const once = body.once !== false;
+  const kind = once ? 'notice' : 'notice_repeat';
   if (!text) return json({ error: '公告内容不能空着' }, 400);
   await env.DB.batch([
-    env.DB.prepare("UPDATE notifications SET active = 0 WHERE kind = 'notice' AND user_id = '' AND active = 1"),
+    env.DB.prepare("UPDATE notifications SET active = 0 WHERE kind IN ('notice','notice_repeat') AND user_id = '' AND active = 1"),
     env.DB.prepare(
-      "INSERT INTO notifications (id, kind, title, body, user_id, created_by, created_at, active) VALUES (?1, 'notice', ?2, ?3, '', ?4, ?5, 1)",
-    ).bind(newNotifId(), title, text, user.id, Date.now()),
+      'INSERT INTO notifications (id, kind, title, body, user_id, created_by, created_at, active) VALUES (?1, ?2, ?3, ?4, \'\', ?5, ?6, 1)',
+    ).bind(newNotifId(), kind, title, text, user.id, Date.now()),
   ]);
   await audit(env, request, user, 'notice.send', '', text.slice(0, 120));
   return json({ notice: await currentNotice(env) });
 }
 
 async function adminClearNotice(request, env, me) {
-  await env.DB.prepare("UPDATE notifications SET active = 0 WHERE kind = 'notice' AND user_id = '' AND active = 1").run();
+  await env.DB.prepare("UPDATE notifications SET active = 0 WHERE kind IN ('notice','notice_repeat') AND user_id = '' AND active = 1").run();
   await audit(env, request, me, 'notice.clear');
   return json({ notice: null });
 }
@@ -1369,6 +1376,8 @@ async function handle(request, env) {
         if (!user) return unauthorized();
         const notice = await currentNotice(env);
         if (!notice) return json({ notice: null });
+        // 「每次打开都弹」不受已读记录影响，照发。
+        if (notice.once === false) return json({ notice });
         const seen = await env.DB.prepare('SELECT 1 AS ok FROM notification_read WHERE user_id = ?1 AND notification_id = ?2')
           .bind(user.id, notice.id)
           .first();
@@ -1588,7 +1597,7 @@ async function handle(request, env) {
           // 全站也会再看一遍弹窗；反过来改了正文但 id 不变，用户永远看不到新内容。
           const actStart = act.startAt ? Number(act.startAt) : 0;
           const actEnd = act.endAt ? Number(act.endAt) : 0;
-          const actKey = [act.title, act.text, act.buttonText, act.actionType, act.actionValue, actStart, actEnd]
+          const actKey = [act.title, act.text, act.buttonText, act.actionType, act.actionValue, actStart, actEnd, act.once === false ? 'repeat' : 'once']
             .map((v) => (v == null ? '' : String(v).trim()))
             .join('|');
           let hash = 0x811c9dc5;
@@ -1605,6 +1614,8 @@ async function handle(request, env) {
             activity: {
               ...act,
               id: `act-${hash.toString(36)}`,
+              // 老配置没有 once 的按「只显示一次」归一化，别把 undefined 存进库。
+              once: act.once !== false,
               startAt: actStart,
               endAt: actEnd,
             },

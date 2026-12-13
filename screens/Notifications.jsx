@@ -7,6 +7,8 @@ import { listNotifications, readAllNotifications, readNotification } from '../li
 // 图标只用来区分类型，不做彩色标签，和整站的克制风格一致。
 const KIND = {
   notice: { icon: 'info', label: '公告' },
+  // 公告的「每次打开都显示」版本，收件箱里同样归到公告。
+  notice_repeat: { icon: 'info', label: '公告' },
   account: { icon: 'user', label: '账号' },
   system: { icon: 'settings', label: '系统' },
 };

@@ -129,6 +129,8 @@ export default function Admin({ user, onBack }) {
   const [notice, setNotice] = useState(null);
   const [noticeTitle, setNoticeTitle] = useState('');
   const [noticeBody, setNoticeBody] = useState('');
+  // false = 只弹一次（默认），true = 每次打开都弹。
+  const [noticeRepeat, setNoticeRepeat] = useState(false);
   const [siteConfig, setSiteConfig] = useState(null);
   const [siteConfigBusy, setSiteConfigBusy] = useState(false);
   const [siteConfigDraft, setSiteConfigDraft] = useState(null);
@@ -243,12 +245,12 @@ export default function Admin({ user, onBack }) {
     setBusy(true);
     setError('');
     try {
-      const data = await adminSendNotice({ title: noticeTitle.trim(), body: noticeBody.trim() });
+      const data = await adminSendNotice({ title: noticeTitle.trim(), body: noticeBody.trim(), once: !noticeRepeat });
       if (data) setNotice(data.notice || null);
       setNoticeTitle('');
       setNoticeBody('');
       haptic('light');
-      flash('公告已发出，大家下次打开就会看到');
+      flash(noticeRepeat ? '公告已发出，每次打开都会弹' : '公告已发出，大家下次打开就会看到');
     } catch (err) {
       setError((err && err.message) || '没发出去');
     } finally {
@@ -304,7 +306,20 @@ export default function Admin({ user, onBack }) {
   const editSiteConfig = () => {
     setSiteConfigDraft({
       recommend: siteConfig?.recommend || { enabled: false, title: '', text: '', actionType: 'none', actionValue: '', startAt: 0, endAt: 0 },
-      activity: siteConfig?.activity || { enabled: false, id: '', title: '', text: '', buttonText: '', actionType: 'none', actionValue: '', startAt: 0, endAt: 0 },
+      activity: {
+        enabled: false,
+        id: '',
+        title: '',
+        text: '',
+        buttonText: '',
+        actionType: 'none',
+        actionValue: '',
+        startAt: 0,
+        endAt: 0,
+        // 默认只显示一次；老配置没有这个字段的，也按「只显示一次」处理，行为不变。
+        once: true,
+        ...(siteConfig?.activity || {}),
+      },
     });
     setEditingSiteConfig(true);
     setError('');
@@ -979,7 +994,7 @@ export default function Admin({ user, onBack }) {
             <div className="set-panel">
               <div className="set-row col">
                 <p className="set-note">
-                  发出后所有人下次打开软件会弹一次公告，点「知道了」就不再提示；只有发新公告才会再弹。
+                  发出后所有人下次打开软件会弹公告，点「知道了」关闭；显示方式在下面选，默认只弹一次，发新公告才会再弹。
                 </p>
               </div>
               {notice ? (
@@ -987,6 +1002,7 @@ export default function Admin({ user, onBack }) {
                   <span className="set-label">正在生效</span>
                   <p className="notice-live-title">{notice.title || '（无标题）'}</p>
                   <p className="notice-live-body">{notice.body}</p>
+                  <p className="set-note">{notice.once === false ? '每次打开都显示' : '只显示一次'}</p>
                   <div className="set-actions">
                     <button className="btn danger" onClick={withdrawNotice} disabled={busy}>
                       撤回这条公告
@@ -1014,6 +1030,30 @@ export default function Admin({ user, onBack }) {
                   rows={4}
                   maxLength={600}
                 />
+              </div>
+              <div className="set-row col">
+                <span className="set-label">弹窗方式</span>
+                <div className="set-seg wide">
+                  <button
+                    type="button"
+                    className={`set-seg-btn${!noticeRepeat ? ' on' : ''}`}
+                    onClick={() => setNoticeRepeat(false)}
+                  >
+                    只显示一次
+                  </button>
+                  <button
+                    type="button"
+                    className={`set-seg-btn${noticeRepeat ? ' on' : ''}`}
+                    onClick={() => setNoticeRepeat(true)}
+                  >
+                    每次打开都显示
+                  </button>
+                </div>
+                <p className="set-note">
+                  {noticeRepeat
+                    ? '每次打开软件都会弹，点「知道了」只关掉这一次。'
+                    : '用户点过「知道了」就不再弹，直到你发新公告。'}
+                </p>
               </div>
               <div className="set-row col">
                 <div className="set-actions">
@@ -1258,6 +1298,31 @@ export default function Admin({ user, onBack }) {
                   </div>
 
                   <div className="set-row col">
+                    <span className="set-label">弹窗方式</span>
+                    <div className="set-seg wide">
+                      <button
+                        type="button"
+                        className={`set-seg-btn${siteConfigDraft.activity.once !== false ? ' on' : ''}`}
+                        onClick={() => setSiteConfigDraft((d) => ({ ...d, activity: { ...d.activity, once: true } }))}
+                      >
+                        只显示一次
+                      </button>
+                      <button
+                        type="button"
+                        className={`set-seg-btn${siteConfigDraft.activity.once === false ? ' on' : ''}`}
+                        onClick={() => setSiteConfigDraft((d) => ({ ...d, activity: { ...d.activity, once: false } }))}
+                      >
+                        每次打开都显示
+                      </button>
+                    </div>
+                    <p className="set-note">
+                      {siteConfigDraft.activity.once === false
+                        ? '每次打开软件都会弹，点按钮只关掉这一次。'
+                        : '用户点过按钮后就不再弹，改内容或换一条活动才会再弹。'}
+                    </p>
+                  </div>
+
+                  <div className="set-row col">
                     <div className="set-actions">
                       <button className="btn primary" onClick={saveSiteConfig} disabled={siteConfigSaveBusy}>
                         {siteConfigSaveBusy ? '保存中…' : '保存配置'}
@@ -1279,7 +1344,9 @@ export default function Admin({ user, onBack }) {
                   <div className="set-row col">
                     <span className="set-label">活动</span>
                     <span className="set-value">
-                      {siteConfig.activity?.enabled ? `开启：${siteConfig.activity.title || '(无标题)'}` : '关闭'}
+                      {siteConfig.activity?.enabled
+                        ? `开启：${siteConfig.activity.title || '(无标题)'}（${siteConfig.activity.once === false ? '每次打开都显示' : '只显示一次'}）`
+                        : '关闭'}
                     </span>
                   </div>
                   <div className="set-row col">
