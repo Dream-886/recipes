@@ -5,7 +5,7 @@ import Portal from './Portal.jsx';
 // 活动弹窗：管理员在后台配的活动，生效期内打开弹一次。
 // 「知道了」把 activity.id 记进 localStorage，同一条活动不再弹；
 // 管理员发新活动（id 变了）才会再弹。未登录不弹（enabled=false）。
-// id 由服务端保存时生成（act-<时间戳>），没有 id 的旧数据不算活动。
+// id 由服务端保存时生成（act-<内容指纹>，只在 Worker 里算），前端只读不生成；没有 id 的旧数据不算活动。
 
 const SEEN_KEY = 'recipes.activitySeen';
 
