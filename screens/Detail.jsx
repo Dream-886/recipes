@@ -5,7 +5,6 @@ import Portal from '../components/Portal.jsx';
 import SubstituteList from '../components/SubstituteList.jsx';
 import { StepTimerChip } from '../components/TimerButton.jsx';
 import { relativeTime } from '../lib/format.js';
-import { shareRecipeCard } from '../lib/shareImage.js';
 import { parseDurations } from '../lib/duration.js';
 import { forgetServings, lastServings, parseServings, rememberServings, scaleRecipe } from '../lib/scaling.js';
 
@@ -293,25 +292,6 @@ export default function Detail({ recipe, onBack, onEdit, onDelete, onCopy, onSta
               <button className="more-item" onClick={() => { setMore(false); onShare(); }}>
                 <Icon name="share" size={19} />
                 分享
-              </button>
-              <button className="more-item" onClick={() => { setMore(false); onCopy(); }}>
-                <Icon name="copy" size={19} />
-                复制文字
-              </button>
-              <button
-                className="more-item"
-                onClick={async () => {
-                  setMore(false);
-                  try {
-                    const how = await shareRecipeCard(recipe);
-                    if (onNotify) onNotify(how === 'share' ? '图片已交给分享面板' : '图片已保存到相册或下载里');
-                  } catch (error) {
-                    if (onNotify) onNotify((error && error.message) || '图片没生成出来');
-                  }
-                }}
-              >
-                <Icon name="image" size={19} />
-                分享成图片
               </button>
               {square ? null : (
                 <button className="more-item" onClick={() => { setMore(false); onEdit(); }}>
