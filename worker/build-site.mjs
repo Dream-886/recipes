@@ -50,4 +50,4 @@ export default ${JSON.stringify(map)};
 `;
 
 await writeFile(path.join(here, 'site.js'), out);
-console.log(`[site] ${FILES.length} 个文件，版本 ${version}，${(out.length / 1024).toFixed(0)} KB`);
+console.log(`[site] ${Object.keys(map).length} 个文件，版本 ${version}，${(out.length / 1024).toFixed(0)} KB`);
