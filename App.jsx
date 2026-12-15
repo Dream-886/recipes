@@ -33,9 +33,27 @@ import Points from './screens/Points.jsx';
 import Notifications from './screens/Notifications.jsx';
 import Login from './screens/Login.jsx';
 import { haptic } from './lib/haptic.js';
-import { refresh as refreshAuth, signOut, takePreloaded, useAuth } from './lib/auth.js';
+import { refresh as refreshAuth, signOut, takePreloaded, takePreloadedSiteConfig, takePreloadedUnread, useAuth } from './lib/auth.js';
 
 const byUpdated = (a, b) => (b.updatedAt || 0) - (a.updatedAt || 0);
+
+// 菜谱列表按账号缓存在本机：下次打开先把上次的列表铺出来（毫秒级），
+// 网络回来再静默换成最新的。线上接口一趟要半秒多，不缓存的话每次进首页都得干等开屏。
+const recipeCacheKey = (uid) => `recipes.cache.${uid}`;
+function readRecipeCache(uid) {
+  try {
+    const raw = localStorage.getItem(recipeCacheKey(uid));
+    const data = raw ? JSON.parse(raw) : null;
+    return Array.isArray(data) ? data : null;
+  } catch {
+    return null;
+  }
+}
+function writeRecipeCache(uid, list) {
+  try {
+    localStorage.setItem(recipeCacheKey(uid), JSON.stringify(list));
+  } catch {}
+}
 
 class Guard extends Component {
   constructor(props) {
@@ -83,6 +101,8 @@ export default function App() {
   const [loadError, setLoadError] = useState('');
   const [loadSeq, setLoadSeq] = useState(0);
   const loadToken = useRef({ alive: true });
+  // 当前 recipes 属于哪个账号：写缓存时核对一下，切账号的瞬间别把旧列表写进新账号。
+  const loadedForRef = useRef('');
   const [timerOpen, setTimerOpen] = useState(false);
   const [pendingTimer, setPendingTimer] = useState(null);
   const [sheet, setSheet] = useState(null);
@@ -124,8 +144,16 @@ export default function App() {
   }, [auth.user]);
 
   useEffect(() => {
-    refreshUnread();
-  }, [refreshUnread]);
+    if (!auth.user) {
+      setUnread(0);
+      return;
+    }
+    // 启动那一趟已经和登录校验一起发过，直接取结果；没有（比如刚登录）再自己拉。
+    const pre = takePreloadedUnread();
+    (pre || unreadNotifications())
+      .then((data) => setUnread((data && data.unread) || 0))
+      .catch(() => {});
+  }, [auth.user]);
 
   // 同步 auth 里的 degraded 状态
   useEffect(() => {
@@ -138,7 +166,11 @@ export default function App() {
     if (!auth.ready || !auth.user) return;
     const mine = { alive: true };
     loadToken.current = mine;
-    if (!silent) setRecipes(null);
+    const uid = auth.user.id;
+    loadedForRef.current = uid;
+    // 本地缓存先铺一层，首页不再等网络；有网时下面会静默替换成最新的。
+    const cached = silent ? null : readRecipeCache(uid);
+    if (!silent) setRecipes(cached && cached.length ? cached.slice().sort(byUpdated) : null);
     setLoadError('');
     try {
       // 启动那一趟已经和登录校验一起发出去了，这里直接取结果；
@@ -160,7 +192,8 @@ export default function App() {
           return;
         }
         setLoadError('连不上服务器，检查一下网络');
-        if (!silent) setRecipes(null);
+        // 本机有上次的缓存就留着，别把能看的列表清成错误页。
+        if (!silent && !cached) setRecipes(null);
         return;
       }
 
@@ -186,14 +219,16 @@ export default function App() {
         }
       }
 
-      setRecipes(list.sort(byUpdated));
+      const sorted = list.sort(byUpdated);
+      setRecipes(sorted);
+      writeRecipeCache(uid, sorted);
       setOffline(false);
     } catch (error) {
       if (!mine.alive) return;
       setOffline(true);
       if (!silent) {
         setLoadError('连不上服务器，检查一下网络');
-        setRecipes(null);
+        if (!cached) setRecipes(null);
       }
     }
   // 只认 id，不认整个 user 对象：refreshAuth() 每次都会换一个新对象，
@@ -233,13 +268,22 @@ export default function App() {
   useEffect(() => {
     if (!auth.user) return;
     let mounted = true;
-    fetchSiteConfig()
+    // 同上：启动时已经预取过就直接用。
+    const pre = takePreloadedSiteConfig();
+    (pre || fetchSiteConfig())
       .then((data) => {
         if (mounted) setSiteConfig(data && data.siteConfig ? data.siteConfig : null);
       })
       .catch(() => {});
     return () => { mounted = false; };
   }, [auth.user ? auth.user.id : '']);
+
+  // 保存、编辑、删除后列表会变，同步回缓存，下次打开才跟得上。
+  useEffect(() => {
+    if (!recipes || !auth.user) return;
+    if (loadedForRef.current !== auth.user.id) return;
+    writeRecipeCache(auth.user.id, recipes);
+  }, [recipes, auth.user ? auth.user.id : '']);
 
   useEffect(() => {
     const target = scrolls.current[view.name] || 0;

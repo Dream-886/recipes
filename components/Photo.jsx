@@ -88,5 +88,5 @@ export default function Photo({ id, kind = 'full', title, className = '', alt })
       </span>
     );
   }
-  return <img className={className} src={url} alt={alt || title || '菜谱照片'} draggable={false} />;
+  return <img className={className} src={url} alt={alt || title || '菜谱照片'} draggable={false} loading="lazy" decoding="async" />;
 }
