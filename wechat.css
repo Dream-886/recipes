@@ -1249,11 +1249,11 @@ html[data-layout] .text-btn:active { opacity: 0.45; }
 html[data-layout] .bar .round:active { transform: scale(0.9); }
 html[data-layout] .screen-enter { animation: wx-screen-in 0.28s cubic-bezier(0.22, 0.9, 0.26, 1) both; }
 /* 详情页有吸底主按钮：进入动画只做淡入，否则 transform 会让 fixed 相对页面而不是屏幕 */
-html[data-layout] .detail.screen-enter { animation: wx-screen-fade 0.24s ease both; }
-@keyframes wx-screen-fade { from { opacity: 0; } to { opacity: 1; } }
+html[data-layout] .detail.screen-enter { animation: none; }
+@keyframes wx-screen-fade { from { transform: translateY(3px); } to { transform: translateY(0); } }
 @keyframes wx-screen-in {
-  from { opacity: 0; transform: translateY(10px); }
-  to { opacity: 1; transform: translateY(0); }
+  from { transform: translateY(10px); }
+  to { transform: translateY(0); }
 }
 @media (prefers-reduced-motion: reduce) {
   html[data-layout] .screen-enter { animation: none; }
@@ -1726,7 +1726,7 @@ html[data-layout] .screen-frame {
 html[data-layout] .screen-frame > .screen-enter { animation: none; }
 html[data-layout] .screen-frame.dir-push { animation: wx-push-in 0.26s cubic-bezier(0.32, 0.72, 0, 1); }
 html[data-layout] .screen-frame.dir-pop { animation: wx-pop-in 0.24s cubic-bezier(0.32, 0.72, 0, 1); }
-html[data-layout] .screen-frame.dir-tab { animation: wx-screen-fade 0.2s ease; }
+html[data-layout] .screen-frame.dir-tab { animation: none; }
 html[data-layout] .screen-frame.dragging { animation: none; transition: none; }
 @keyframes wx-push-in {
   from { opacity: 0.65; transform: translate3d(100%, 0, 0); }
