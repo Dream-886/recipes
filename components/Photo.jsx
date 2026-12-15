@@ -11,8 +11,28 @@ const isRemote = (id) => typeof id === 'string' && /^https?:\/\//.test(id);
 const remoteUrl = (id, kind) =>
   kind === 'thumb' ? `${id}${id.includes('?') ? '&' : '?'}k=thumb` : id;
 
+const cacheKeyOf = (id, kind) => (isRemote(id) ? `remote:${remoteUrl(id, kind)}` : `${id}:${kind}`);
+
 function loadUrl(id, kind) {
-  if (isRemote(id)) return Promise.resolve(remoteUrl(id, kind));
+  if (isRemote(id)) {
+    // 远程照片第一次下载后转成内存里的 blob 地址：切页面重新挂载时直接用这个地址，
+    // 不再发请求、也不再先闪一下占位字。
+    const key = cacheKeyOf(id, kind);
+    if (urls.has(key)) return Promise.resolve(urls.get(key));
+    if (pending.has(key)) return pending.get(key);
+    const job = fetch(remoteUrl(id, kind))
+      .then((response) => (response.ok ? response.blob() : null))
+      .then((blob) => {
+        if (!blob) return null;
+        const objectUrl = URL.createObjectURL(blob);
+        urls.set(key, objectUrl);
+        return objectUrl;
+      })
+      .catch(() => null)
+      .finally(() => pending.delete(key));
+    pending.set(key, job);
+    return job;
+  }
   const key = `${id}:${kind}`;
   if (urls.has(key)) return Promise.resolve(urls.get(key));
   if (pending.has(key)) return pending.get(key);
@@ -45,7 +65,7 @@ export function clearImageCache() {
 }
 
 export default function Photo({ id, kind = 'full', title, className = '', alt }) {
-  const key = id ? `${id}:${kind}` : '';
+  const key = id ? cacheKeyOf(id, kind) : '';
   const cached = key ? urls.get(key) : null;
   const [url, setUrl] = useState(cached || null);
   const [failed, setFailed] = useState(false);
@@ -55,7 +75,7 @@ export default function Photo({ id, kind = 'full', title, className = '', alt })
       setUrl(null);
       return undefined;
     }
-    const known = urls.get(`${id}:${kind}`);
+    const known = urls.get(key);
     if (known) {
       setUrl(known);
       setFailed(false);
@@ -88,5 +108,5 @@ export default function Photo({ id, kind = 'full', title, className = '', alt })
       </span>
     );
   }
-  return <img className={className} src={url} alt={alt || title || '菜谱照片'} draggable={false} loading="lazy" decoding="async" />;
+  return <img className={className} src={url} alt={alt || title || '菜谱照片'} draggable={false} />;
 }

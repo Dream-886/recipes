@@ -1313,6 +1313,14 @@ async function uploadPhoto(request, env, user) {
 
 async function servePhoto(key, url, env) {
   const variant = url.searchParams.get('k') === 'thumb' ? 'thumb' : 'full';
+  // 照片按 key+variant 是不可变的，放进 Cloudflare 边缘缓存：
+  // 否则每张图都要回源 Worker、从 D1 读切片再拼一遍，国内看一张要慢好几百毫秒。
+  const cacheKey = new Request(`${url.origin}/api/photos/${encodeURIComponent(key)}?k=${variant}`, { method: 'GET' });
+  const edge = typeof caches !== 'undefined' && caches.default ? caches.default : null;
+  if (edge) {
+    const hit = await edge.match(cacheKey).catch(() => null);
+    if (hit) return hit;
+  }
   const meta = await env.DB.prepare('SELECT type, size FROM photo_meta WHERE key = ?1 AND variant = ?2')
     .bind(key, variant)
     .first();
@@ -1330,7 +1338,7 @@ async function servePhoto(key, url, env) {
     offset += piece.length;
   }
 
-  return new Response(out, {
+  const response = new Response(out, {
     headers: {
       'content-type': meta.type || 'image/jpeg',
       'content-length': String(size),
@@ -1338,6 +1346,12 @@ async function servePhoto(key, url, env) {
       etag: `"${key}-${variant}-${size}"`,
     },
   });
+  if (edge) {
+    try {
+      await edge.put(cacheKey, response.clone());
+    } catch {}
+  }
+  return response;
 }
 
 // ── 路由 ──────────────────────────────────────────────
