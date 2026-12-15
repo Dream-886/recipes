@@ -1368,7 +1368,7 @@ mark {
 }
 
 @keyframes splash-in {
-  from { transform: translateY(6px); }
+  from { opacity: 0; transform: translateY(6px); }
 }
 
 .crash {
