@@ -2944,3 +2944,37 @@ html[data-layout][data-dark] .activity-card {
   html[data-layout] .activity-card { background: var(--wx-surface); }
   html[data-layout][data-dark] .activity-card { background: var(--wx-surface); }
 }
+
+/* ── 抖音图文链接入口（微信原生版） ─────────────────── */
+html[data-layout] .shot.link-shot-card {
+  width: 100%;
+  margin-top: 10px;
+}
+html[data-layout] .shot.link-shot-card .icon:first-child { color: var(--wx-blue); }
+html[data-layout] .shot.link-shot-card .icon:last-child { color: var(--wx-chev); opacity: 1; }
+html[data-layout] .link-shot-body { gap: 2px; }
+html[data-layout] .link-shot-body b {
+  font-size: var(--fs-15);
+  font-weight: 600;
+  color: var(--wx-ink);
+}
+html[data-layout] .link-shot-body small {
+  font-size: var(--fs-12);
+  color: var(--wx-muted);
+  line-height: 1.4;
+}
+html[data-layout] .link-paste { margin-top: 10px; }
+html[data-layout] .link-paste textarea { min-height: 130px; }
+html[data-layout] .link-error {
+  color: var(--wx-red);
+  font-size: var(--fs-12);
+  line-height: 1.5;
+}
+html[data-layout] .live-shot.link-live-shot {
+  flex-direction: column;
+  gap: 8px;
+  background: var(--wx-surface);
+  box-shadow: inset 0 0 0 1px var(--wx-line);
+  color: var(--wx-muted);
+  font-size: var(--fs-13);
+}

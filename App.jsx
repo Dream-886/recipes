@@ -752,10 +752,15 @@ export default function App() {
             leaveGuard={leaveGuard}
             onBack={back}
             onBusy={setScanBusy}
-            onParsed={(draft, rawText, warnings) =>
+            onParsed={(draft, rawText, warnings, banner) =>
               setView({
                 name: 'editor',
-                initial: { ...draft, rawText, warnings, banner: rawText ? '已从照片识别，请核对' : '已整理成菜谱，请核对' },
+                initial: {
+                  ...draft,
+                  rawText,
+                  warnings,
+                  banner: banner || (rawText ? '已从照片识别，请核对' : '已整理成菜谱，请核对'),
+                },
                 from: { name: 'scan' },
               })
             }

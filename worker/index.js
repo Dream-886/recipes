@@ -462,6 +462,613 @@ async function aiScan(request, env, user) {
   });
 }
 
+
+// ── 抖音图文导入 ───────────────────────────────────────
+// 抖音的分享页（iesdouyin.com/share/note/<id>/）会把图文帖的图集、
+// 文案、作者直接吐在页面的 _ROUTER_DATA 里。Worker 拿到后把图片批量交给
+// 豆包视觉模型逐组读图，再合成为一道菜谱。这里只支持图文帖，视频帖先拦截。
+const IMPORT_UA =
+  'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1';
+const IMPORT_MAX_IMAGES = 15;
+const IMPORT_BATCH_SIZE = 5;
+
+const isDouyinHost = (host) => {
+  const h = String(host || '').toLowerCase();
+  return h === 'douyin.com' || h.endsWith('.douyin.com') || h === 'iesdouyin.com' || h.endsWith('.iesdouyin.com');
+};
+const isDouyinImageHost = (host) => {
+  const h = String(host || '').toLowerCase();
+  return ['douyinpic.com', 'douyincdn.com', 'byteimg.com', 'zjcdn.com', 'pstatp.com', 'bytedance.com'].some(
+    (domain) => h === domain || h.endsWith(`.${domain}`),
+  );
+};
+
+function cleanShareUrl(raw) {
+  const text = String(raw || '');
+  const withScheme = text.match(/https?:\/\/[^\s"'<>]+/i);
+  const bare = text.match(/(?:www\.|v\.|m\.)?(?:ies)?douyin\.com\/[^\s"'<>]+/i);
+  let found = withScheme ? withScheme[0] : bare ? bare[0] : '';
+  if (!found) return null;
+  found = found.replace(/[)，。；、,;!！?？]+$/g, '');
+  if (!/^https?:\/\//i.test(found)) found = `https://${found}`;
+  try {
+    return new URL(found);
+  } catch {
+    return null;
+  }
+}
+
+function douyinTargetOf(url) {
+  const path = url.pathname || '';
+  let m = path.match(/\/(?:share\/)?(note|video|shipin|slides)\/(\d{8,})/i);
+  if (!m) m = path.match(/\/(note|video|shipin|slides)\/(\d{8,})/i);
+  if (m) {
+    const kind = m[1].toLowerCase();
+    return { type: kind === 'note' || kind === 'slides' ? 'note' : 'video', id: m[2] };
+  }
+  const id = url.searchParams.get('modal_id') || url.searchParams.get('aweme_id') || url.searchParams.get('vid');
+  // 只有作品 id 时不确定是图文还是视频，先按图文去试，拿不到图集再报「视频帖」。
+  if (id && /^\d{8,}$/.test(id)) return { type: 'auto', id };
+  return null;
+}
+
+async function fetchLimited(url, options, timeoutMs) {
+  const controller = typeof AbortController === 'function' ? new AbortController() : null;
+  const timer = controller ? setTimeout(() => controller.abort(), timeoutMs) : null;
+  try {
+    return await fetch(url, {
+      ...options,
+      signal: controller ? controller.signal : undefined,
+    });
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+
+// 跟着短链跳转，但只允许落在抖音自己的域名上，避免被拿来当任意 URL 代理。
+async function resolveDouyinTarget(rawText) {
+  const start = cleanShareUrl(rawText);
+  if (!start || !isDouyinHost(start.hostname)) {
+    const error = new Error('没找到抖音链接，把整段分享文案粘进来试试');
+    error.code = 'link';
+    throw error;
+  }
+  const direct = douyinTargetOf(start);
+  if (direct) return { ...direct, shareUrl: start.toString() };
+
+  let current = start;
+  const headers = {
+    'user-agent': IMPORT_UA,
+    'accept-language': 'zh-CN,zh;q=0.9',
+    accept: 'text/html,application/xhtml+xml,application/json;q=0.9,*/*;q=0.8',
+  };
+  for (let hop = 0; hop < 5; hop += 1) {
+    let response;
+    try {
+      response = await fetchLimited(current.toString(), { headers, redirect: 'manual' }, 15000);
+    } catch (error) {
+      const failure = new Error('解析抖音链接失败，稍后再试');
+      failure.code = 'network';
+      throw failure;
+    }
+    if (response.status >= 300 && response.status < 400) {
+      const location = response.headers.get('location');
+      if (!location) break;
+      const next = new URL(location, current);
+      if (!isDouyinHost(next.hostname)) break;
+      const target = douyinTargetOf(next);
+      if (target) return { ...target, shareUrl: next.toString() };
+      current = next;
+      continue;
+    }
+    if (response.ok) {
+      const html = await response.text().catch(() => '');
+      const match =
+        html.match(/(?:https?:\/\/)?(?:www\.|m\.)?(?:ies)?douyin\.com\/(?:share\/)?(note|video|shipin)\/(\d{8,})/i) ||
+        html.match(/\/(note|video|shipin)\/(\d{8,})/i);
+      if (match) {
+        const kind = match[1].toLowerCase();
+        return {
+          type: kind === 'note' ? 'note' : 'video',
+          id: match[2],
+          shareUrl: current.toString(),
+        };
+      }
+    }
+    break;
+  }
+  const error = new Error('没解析出抖音作品，换一条分享链接试试');
+  error.code = 'link';
+  throw error;
+}
+
+function extractRouterData(html) {
+  const marker = 'window._ROUTER_DATA';
+  const at = html.indexOf(marker);
+  if (at < 0) return null;
+  const eq = html.indexOf('=', at);
+  const end = html.indexOf('</script>', eq);
+  if (eq < 0 || end < 0) return null;
+  let raw = html.slice(eq + 1, end).trim();
+  if (raw.endsWith(';')) raw = raw.slice(0, -1);
+  try {
+    return JSON.parse(raw);
+  } catch {
+    return null;
+  }
+}
+
+function findDouyinItem(data) {
+  if (!data || typeof data !== 'object') return null;
+  const pages = data.loaderData && typeof data.loaderData === 'object' ? Object.values(data.loaderData) : [];
+  for (const page of pages) {
+    const list = page && page.videoInfoRes && page.videoInfoRes.item_list;
+    if (Array.isArray(list) && list.length && list[0]) return list[0];
+  }
+  const seen = new Set();
+  const walk = (node, depth) => {
+    if (!node || typeof node !== 'object' || depth > 7 || seen.has(node)) return null;
+    seen.add(node);
+    if (!Array.isArray(node) && Array.isArray(node.images) && node.aweme_id) return node;
+    const values = Array.isArray(node) ? node.slice(0, 20) : Object.values(node);
+    for (const value of values) {
+      const found = walk(value, depth + 1);
+      if (found) return found;
+    }
+    return null;
+  };
+  return walk(data, 0);
+}
+
+async function loadDouyinNoteItem(id) {
+  const urls = [
+    `https://www.iesdouyin.com/share/note/${id}/`,
+    `https://m.douyin.com/share/note/${id}`,
+  ];
+  const headers = {
+    'user-agent': IMPORT_UA,
+    'accept-language': 'zh-CN,zh;q=0.9',
+    accept: 'text/html,application/xhtml+xml,application/json;q=0.9,*/*;q=0.8',
+    referer: 'https://www.douyin.com/',
+  };
+  for (const url of urls) {
+    try {
+      const response = await fetchLimited(url, { headers, redirect: 'follow' }, 20000);
+      if (!response.ok) continue;
+      const html = await response.text();
+      const data = extractRouterData(html);
+      const item = data ? findDouyinItem(data) : null;
+      if (item) return item;
+    } catch {
+      // 换下一个入口再试
+    }
+  }
+  const error = new Error('这个抖音图文暂时打不开，可能被平台限制了，截图发我也能识别');
+  error.code = 'blocked';
+  throw error;
+}
+
+function pickDouyinImageUrls(entry) {
+  const urls = Array.isArray(entry && entry.url_list) ? entry.url_list.filter(Boolean) : [];
+  if (!urls.length) return [];
+  // 优先 jpeg，兼容性稳；其余镜像地址留着，前一个下载失败就换下一个。
+  const jpeg = urls.filter((url) => /\.jpe?g(\?|$)/i.test(url));
+  const rest = urls.filter((url) => !jpeg.includes(url));
+  return [...jpeg, ...rest];
+}
+
+function douyinImageSources(item) {
+  // item.images 是完整图集；img_bitrate 里有时会少图，不能拿它替。
+  let entries = Array.isArray(item.images) ? item.images : [];
+  if (!entries.length) {
+    const bitrates = Array.isArray(item.img_bitrate) ? item.img_bitrate : [];
+    const preferred =
+      bitrates.find((entry) => entry && entry.name === 'gear_960p') ||
+      bitrates.find((entry) => entry && entry.name === 'gear_480p');
+    if (preferred && Array.isArray(preferred.images)) entries = preferred.images;
+  }
+  return entries.map(pickDouyinImageUrls).filter((list) => list.length);
+}
+
+function douyinImageUrls(item) {
+  return douyinImageSources(item).map((list) => list[0]);
+}
+
+function douyinCaption(item) {
+  return String(item && item.desc ? item.desc : '')
+    .replace(/https?:\/\/\S+/g, '')
+    .trim()
+    .slice(0, 1200);
+}
+
+function douyinTags(item, caption) {
+  const tags = [];
+  if (Array.isArray(item && item.text_extra)) {
+    for (const extra of item.text_extra) {
+      if (extra && extra.type === 1 && extra.hashtag_name) tags.push(String(extra.hashtag_name));
+    }
+  }
+  for (const match of String(caption || '').matchAll(/#([^\s#@]+)/g)) tags.push(match[1]);
+  return [...new Set(tags.map((tag) => tag.trim()).filter(Boolean))]
+    .filter((tag) => !/抖音|上热门|dou\+|DOU/i.test(tag))
+    .slice(0, 6);
+}
+
+function guessNameFromCaption(caption, tags) {
+  const cleaned = String(caption || '')
+    .replace(/#[^\s#]+/g, '')
+    .replace(/@[^\s]+/g, '')
+    .trim();
+  const firstLine = cleaned.split(/\n/)[0].trim();
+  if (firstLine && firstLine.length >= 2 && firstLine.length <= 30) return firstLine;
+  if (tags && tags.length) return tags[0];
+  return '';
+}
+
+function bufferToBase64(buffer) {
+  const bytes = new Uint8Array(buffer);
+  let binary = '';
+  const chunk = 0x8000;
+  for (let index = 0; index < bytes.length; index += chunk) {
+    binary += String.fromCharCode.apply(null, bytes.subarray(index, index + chunk));
+  }
+  return btoa(binary);
+}
+
+async function downloadDouyinImageOnce(url) {
+  const parsed = new URL(url);
+  if (!isDouyinImageHost(parsed.hostname)) throw new Error('图片地址不在白名单里');
+  const response = await fetchLimited(
+    parsed.toString(),
+    {
+      headers: {
+        'user-agent': IMPORT_UA,
+        referer: 'https://www.iesdouyin.com/',
+        accept: 'image/avif,image/webp,image/apng,image/*,*/*;q=0.8',
+      },
+      redirect: 'follow',
+    },
+    10000,
+  );
+  if (!response.ok) throw new Error('图片下载失败');
+  const buffer = await response.arrayBuffer();
+  if (!buffer || buffer.byteLength < 1000) throw new Error('图片内容为空');
+  if (buffer.byteLength > 5 * 1024 * 1024) throw new Error('图片太大');
+  const contentType = String(response.headers.get('content-type') || '').split(';')[0].trim();
+  return {
+    mime: /^image\//i.test(contentType) ? contentType : 'image/jpeg',
+    data: bufferToBase64(buffer),
+  };
+}
+
+async function downloadDouyinImage(source) {
+  const urls = Array.isArray(source) ? source : [source];
+  if (!urls.length) throw new Error('图片没有地址');
+  // 抖音图床有好几个镜像域名，个别域名从 Cloudflare 访问会超时。
+  // 先用主地址 + 一个不同域名的备用地址并发抢，谁先回来用谁；
+  // 两个都失败再依次试剩下的，免得一张图卡三十秒。
+  const hostOf = (url) => {
+    try { return new URL(url).hostname; } catch { return ''; }
+  };
+  const first = urls[0];
+  const second = urls.find((url) => hostOf(url) !== hostOf(first)) || '';
+  const raced = [first, second].filter(Boolean);
+  if (raced.length > 1) {
+    try {
+      return await Promise.any(raced.map((url) => downloadDouyinImageOnce(url)));
+    } catch {
+      // 两个镜像都没成，下面继续兜底
+    }
+  }
+  let lastError;
+  for (const url of urls) {
+    if (raced.length > 1 && raced.includes(url)) continue;
+    try {
+      return await downloadDouyinImageOnce(url);
+    } catch (error) {
+      lastError = error;
+    }
+  }
+  if (raced.length === 1) {
+    try {
+      return await downloadDouyinImageOnce(first);
+    } catch (error) {
+      lastError = error;
+    }
+  }
+  throw lastError || new Error('图片下载失败');
+}
+
+function importScanPrompt(start, end, total, groupIndex, groupCount, caption) {
+  return [
+    '你是一个中餐菜谱整理助手。下面是从一个抖音图文帖里取出的连续图片（第 ' + start + '–' + end + ' 张，共 ' + total + ' 张；这是第 ' + (groupIndex + 1) + '/' + groupCount + ' 组），并附有原帖文案。',
+    '请把这几张图片里出现的菜谱信息提取出来。图片可能只包含食材图、步骤图或成品图的一部分，只提取本组图片里真实出现的内容；本组没有的字段就返回空数组或空字符串。',
+    '原帖文案：' + (caption ? '"""' + caption + '"""' : '（无）'),
+    '只输出一个 JSON 对象，不要任何解释文字、不要 markdown 代码块。',
+    'JSON 结构固定为：',
+    '{"name":"菜名（本组看不出就留空字符串）","desc":"一句话简介","serving":"份量，如 2人份","time":"耗时，如 30分钟","tags":["家常"],"ingredients":[{"name":"食材名","amount":"用量，如 200g"}],"steps":["步骤1","步骤2"]}',
+    '规则：',
+    '1. 图片里能读到的文字照抄，不要编造图片和文案里没有的用量；读不到用量就留空字符串。',
+    '2. 不要把图片上的水印、账号名、点赞数、团购信息、话题标签当成菜谱内容。',
+    '3. 如果文案里有菜名或要点，可以用于补全 name/desc/serving/time，但不要虚构用量。',
+    '4. 步骤按图片顺序整理，每步一句话，不要带「步骤1」「图一」这类前缀；重复的步骤合并。',
+    '5. 只输出 JSON。',
+  ].join('\n');
+}
+
+async function callArkImport(env, key, prompt, images, timeoutMs) {
+  const content = images.map((image) => ({
+    type: 'image_url',
+    image_url: { url: `data:${image.mime};base64,${image.data}` },
+  }));
+  content.push({ type: 'text', text: prompt });
+  const payload = {
+    model: ARK_MODEL,
+    messages: [{ role: 'user', content }],
+    temperature: 0.2,
+    max_tokens: 1600,
+    thinking: { type: 'disabled' },
+  };
+  let response;
+  try {
+    response = await fetchLimited(
+      ARK_URL,
+      {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', authorization: `Bearer ${key}` },
+        body: JSON.stringify(payload),
+      },
+      timeoutMs,
+    );
+  } catch (error) {
+    const aborted = error && (error.name === 'AbortError' || /abort/i.test(String(error.message || '')));
+    const failure = new Error(aborted ? 'AI 想太久了，再试一次' : '连不上 AI 识别服务，稍后再试');
+    failure.code = aborted ? 'timeout' : 'network';
+    failure.status = aborted ? 504 : 502;
+    throw failure;
+  }
+  if (!response.ok) {
+    const detail = (await response.text().catch(() => '')).slice(0, 300);
+    const expired =
+      response.status === 402 ||
+      response.status === 403 ||
+      /AccountOverdue|InsufficientBalance|ModelNotOpen|InvalidApiKey|AuthenticationError|QuotaExceeded|LimitExceeded/i.test(detail);
+    const failure = new Error(expired ? 'AI 识别到期啦，续上之后就能继续用' : 'AI 识别服务忙不过来，过一会儿再试');
+    failure.code = expired ? 'expired' : 'upstream';
+    failure.status = expired ? 402 : 502;
+    throw failure;
+  }
+  const data = await response.json().catch(() => null);
+  const messageContent =
+    data && data.choices && data.choices[0] && data.choices[0].message && data.choices[0].message.content;
+  if (!messageContent) {
+    const failure = new Error('识别服务没有返回内容');
+    failure.code = 'empty';
+    failure.status = 502;
+    throw failure;
+  }
+  const text =
+    typeof messageContent === 'string'
+      ? messageContent
+      : Array.isArray(messageContent)
+        ? messageContent.map((part) => part.text || '').join('')
+        : '';
+  const match = text.match(/\{[\s\S]*\}/);
+  if (!match) {
+    const failure = new Error('AI 整理结果格式不对，再试一次');
+    failure.code = 'parse';
+    failure.status = 502;
+    throw failure;
+  }
+  let recipe;
+  try {
+    recipe = JSON.parse(match[0]);
+  } catch (error) {
+    const failure = new Error('AI 整理结果格式不对，再试一次');
+    failure.code = 'parse';
+    failure.status = 502;
+    throw failure;
+  }
+  return { recipe, usage: (data && data.usage) || null };
+}
+
+function normalizeImportedRecipe(recipe) {
+  if (!recipe || typeof recipe !== 'object') return { name: '', desc: '', serving: '', time: '', tags: [], ingredients: [], steps: [] };
+  return {
+    name: String(recipe.name || '').trim().slice(0, 60),
+    desc: String(recipe.desc || '').trim().slice(0, 200),
+    serving: String(recipe.serving || '').trim().slice(0, 40),
+    time: String(recipe.time || '').trim().slice(0, 40),
+    tags: Array.isArray(recipe.tags) ? recipe.tags.slice(0, 6).map((tag) => String(tag).trim()).filter(Boolean) : [],
+    ingredients: Array.isArray(recipe.ingredients)
+      ? recipe.ingredients
+          .slice(0, 40)
+          .map((item) => ({
+            name: String((item && item.name) || '').trim().slice(0, 40),
+            amount: String((item && item.amount) || '').trim().slice(0, 40),
+          }))
+          .filter((item) => item.name)
+      : [],
+    steps: Array.isArray(recipe.steps)
+      ? recipe.steps.slice(0, 30).map((step) => String(step || '').trim()).filter(Boolean)
+      : [],
+  };
+}
+
+function mergeImportedRecipes(parts, caption, tags) {
+  const merged = { name: '', desc: '', serving: '', time: '', tags: [], ingredients: [], steps: [] };
+  for (const part of parts) {
+    if (!merged.name && part.name) merged.name = part.name;
+    if (!merged.desc && part.desc) merged.desc = part.desc;
+    if (!merged.serving && part.serving) merged.serving = part.serving;
+    if (!merged.time && part.time) merged.time = part.time;
+    for (const tag of part.tags || []) {
+      if (tag && !merged.tags.includes(tag)) merged.tags.push(tag);
+    }
+    for (const ingredient of part.ingredients || []) {
+      const name = String(ingredient.name || '').trim();
+      if (!name) continue;
+      const key = name.replace(/\s+/g, '');
+      const existing = merged.ingredients.find((item) => item.name.replace(/\s+/g, '') === key);
+      if (existing) {
+        if (!existing.amount && ingredient.amount) existing.amount = ingredient.amount;
+      } else {
+        merged.ingredients.push({ name: name.slice(0, 40), amount: String(ingredient.amount || '').trim().slice(0, 40) });
+      }
+    }
+    for (const step of part.steps || []) {
+      const cleaned = String(step || '')
+        .replace(/^(步骤|Step)\s*\d+[：:.、\s-]*/i, '')
+        .replace(/^[0-9一二三四五六七八九十]+[、.．)\s]+/, '')
+        .trim();
+      if (!cleaned) continue;
+      if (cleaned.length > 240) continue;
+      if (!merged.steps.includes(cleaned)) merged.steps.push(cleaned);
+    }
+  }
+  if (!merged.name) merged.name = guessNameFromCaption(caption, tags);
+  for (const tag of tags || []) {
+    if (tag && !merged.tags.includes(tag)) merged.tags.push(tag);
+  }
+  merged.tags = merged.tags.slice(0, 6);
+  merged.ingredients = merged.ingredients.slice(0, 40);
+  merged.steps = merged.steps.slice(0, 30);
+  return merged;
+}
+
+async function aiImportDouyin(request, env, user) {
+  const key = env.ARK_API_KEY;
+  if (!key) return json({ error: 'AI 识别到期啦', code: 'expired' }, 402);
+  const limits = await limitsOf(env);
+  const gate = await throttle(env, `ai:${user.id}`, limits.ai, LIMIT_WINDOWS.ai);
+  if (!gate.ok) return json({ error: '今天的识别次数用完了，明天再来', code: 'quota' }, 429);
+
+  const body = (await request.json().catch(() => null)) || {};
+  const rawText = str(body.text, 2000).trim();
+  if (!rawText) return json({ error: '把抖音分享链接或整段文案贴进来' }, 400);
+
+  let target;
+  try {
+    target = await resolveDouyinTarget(rawText);
+  } catch (error) {
+    return json({ error: (error && error.message) || '解析抖音链接失败', code: (error && error.code) || 'link' }, 400);
+  }
+  if (target.type !== 'note') {
+    return json(
+      { error: '这是视频帖，目前先支持抖音图文帖；视频可以先截图或拍照识别', code: 'video' },
+      400,
+    );
+  }
+
+  let item;
+  try {
+    item = await loadDouyinNoteItem(target.id);
+  } catch (error) {
+    return json({ error: (error && error.message) || '这个抖音图文暂时打不开', code: (error && error.code) || 'blocked' }, 400);
+  }
+
+  const allSources = douyinImageSources(item);
+  const allImageUrls = allSources.map((list) => list[0] || '');
+  if (!allImageUrls.length) {
+    return json({ error: '这篇内容看起来是视频，先支持抖音图文帖；可以截图或拍照识别', code: 'video' }, 400);
+  }
+  const imageUrls = allImageUrls.slice(0, IMPORT_MAX_IMAGES);
+  const imageSources = allSources.slice(0, IMPORT_MAX_IMAGES);
+  const warnings = [];
+  if (allImageUrls.length > IMPORT_MAX_IMAGES) {
+    warnings.push(`这篇图文共 ${allImageUrls.length} 张，先整理了前 ${IMPORT_MAX_IMAGES} 张`);
+  }
+
+  const downloads = await Promise.allSettled(imageSources.map((source) => downloadDouyinImage(source)));
+  const images = [];
+  downloads.forEach((result) => {
+    if (result.status === 'fulfilled' && result.value) images.push(result.value);
+  });
+  if (!images.length) {
+    return json({ error: '图文里的图片没下载下来，稍后再试，或者截图发我识别', code: 'images' }, 502);
+  }
+  if (images.length < imageUrls.length) {
+    warnings.push(`有 ${imageUrls.length - images.length} 张图没下载下来，检查一下食材和步骤是否完整`);
+  }
+
+  const caption = douyinCaption(item);
+  const tags = douyinTags(item, caption);
+  const author = String((item.author && item.author.nickname) || '').trim().slice(0, 40);
+  const groups = [];
+  for (let index = 0; index < images.length; index += IMPORT_BATCH_SIZE) {
+    groups.push({ start: index, images: images.slice(index, index + IMPORT_BATCH_SIZE) });
+  }
+
+  const settled = await Promise.allSettled(
+    groups.map((group, groupIndex) => {
+      const start = group.start + 1;
+      const end = group.start + group.images.length;
+      const prompt = importScanPrompt(start, end, images.length, groupIndex, groups.length, caption);
+      return callArkImport(env, key, prompt, group.images, 90000).then((result) => ({
+        ...result,
+        index: groupIndex,
+      }));
+    }),
+  );
+
+  const parts = [];
+  const totalUsage = { prompt_tokens: 0, completion_tokens: 0, total_tokens: 0 };
+  const failures = [];
+  settled.forEach((result) => {
+    if (result.status === 'fulfilled' && result.value) {
+      parts.push(normalizeImportedRecipe(result.value.recipe));
+      const usage = result.value.usage || {};
+      totalUsage.prompt_tokens += Number(usage.prompt_tokens || 0);
+      totalUsage.completion_tokens += Number(usage.completion_tokens || 0);
+      totalUsage.total_tokens +=
+        Number(usage.total_tokens || Number(usage.prompt_tokens || 0) + Number(usage.completion_tokens || 0));
+    } else if (result.status === 'rejected') {
+      failures.push(result.reason || new Error('识别失败'));
+    }
+  });
+
+  if (!parts.length) {
+    const failure = failures[0] || new Error('识别失败');
+    const code = failure.code || 'upstream';
+    const status = failure.status || (code === 'timeout' ? 504 : code === 'expired' ? 402 : 502);
+    return json({ error: failure.message || '识别失败', code }, status);
+  }
+  if (failures.length) {
+    warnings.push(`有 ${failures.length} 组图片没读出来，检查一下步骤是否完整`);
+  }
+
+  const merged = mergeImportedRecipes(parts, caption, tags);
+  if (!merged.name && !merged.ingredients.length && !merged.steps.length) {
+    return json({ error: '这篇图文里没认出菜谱内容，换一篇试试', code: 'empty' }, 422);
+  }
+
+  await recordAiUsage(env, user, totalUsage);
+  await audit(
+    env,
+    request,
+    user,
+    'ai.import',
+    '',
+    `抖音图文 ${images.length} 张 / ${groups.length} 组 / 输入 ${totalUsage.prompt_tokens} 输出 ${totalUsage.completion_tokens} token`,
+  );
+
+  return json({
+    ok: true,
+    model: ARK_MODEL,
+    usage: totalUsage,
+    recipe: merged,
+    warnings,
+    source: {
+      platform: 'douyin',
+      author,
+      noteId: target.id,
+      url: `https://www.douyin.com/note/${target.id}`,
+      imageCount: allImageUrls.length,
+      caption,
+    },
+  });
+}
+
 // ── 豆包（火山方舟）额度 ───────────────────────────────
 // 方舟的 API Key 只能调模型、查不了余额；真实余额要走火山引擎账单接口，
 // 需要账号级的一对 AK/SK（给 BillingReadOnlyAccess 就够）。签名是火山自家的
@@ -1453,6 +2060,10 @@ async function handle(request, env) {
       if (path === '/api/ai/scan' && request.method === 'POST') {
         if (!user) return unauthorized();
         return aiScan(request, env, user);
+      }
+      if (path === '/api/ai/import' && request.method === 'POST') {
+        if (!user) return unauthorized();
+        return aiImportDouyin(request, env, user);
       }
       if (path === '/api/auth/profile' && request.method === 'POST') {
         if (!user) return unauthorized();
