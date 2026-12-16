@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import Icon from '../components/Icons.jsx';
 import { preparePhoto } from '../lib/image.js';
 import { mergePages, parseRecipe } from '../lib/parse.js';
-import { aiScanPhoto, aiStatusInfo } from '../lib/cloud.js';
+import { aiImportDouyin, aiScanPhoto, aiStatusInfo } from '../lib/cloud.js';
 
 const SAMPLE = `红烧肉（3人份）
 
@@ -41,6 +41,13 @@ export default function Scan({ onParsed, onBack, leaveGuard, onBusy }) {
   // 今天还能认几次；接口没网或者没开 AI 时是 null，界面上就不显示。
   const [remaining, setRemaining] = useState(null);
   const [text, setText] = useState('');
+  // 抖音图文链接导入：和照片/文字识别放在同一个入口里。
+  const [linkMode, setLinkMode] = useState(false);
+  const [linkText, setLinkText] = useState('');
+  const [linkError, setLinkError] = useState('');
+  // 这一轮是照片识别还是链接导入：识别中页和失败页按它换文案。
+  const [runMode, setRunMode] = useState('photo');
+  const [failMode, setFailMode] = useState('photo');
   const [queue, setQueue] = useState({ index: 0, total: 0 });
   const camera = useRef(null);
   const gallery = useRef(null);
@@ -112,6 +119,10 @@ export default function Scan({ onParsed, onBack, leaveGuard, onBusy }) {
     const mine = () => alive.current && runId.current === myRun;
 
     setError('');
+    setRunMode('photo');
+    setFailMode('photo');
+    setLinkMode(false);
+    setLinkError('');
     setPhase('preparing');
     setQueue({ index: 0, total: list.length });
     startedAt.current = Date.now();
@@ -201,6 +212,7 @@ export default function Scan({ onParsed, onBack, leaveGuard, onBusy }) {
         },
         rawTexts.join('\n\n'),
         merged.warnings,
+        '已从照片识别，请核对',
       );
       // 照片还要拿去存，这些地址留着别回收。
       objectUrls.length = 0;
@@ -251,6 +263,80 @@ export default function Scan({ onParsed, onBack, leaveGuard, onBusy }) {
     setShots([]);
     setElapsed(0);
     setError('');
+    setRunMode('photo');
+    setFailMode('photo');
+  };
+
+  // 抖音图文帖：把整段分享文案发给后端解析图集，再由 AI 逐组读图整理。
+  const startLink = async () => {
+    const raw = linkText.trim();
+    if (!raw) return;
+    if (!/douyin\.com/i.test(raw)) {
+      setLinkError('没找到抖音链接，把整段分享文案粘进来试试');
+      return;
+    }
+    const myRun = (runId.current += 1);
+    const mine = () => alive.current && runId.current === myRun;
+
+    setError('');
+    setLinkError('');
+    setRunMode('link');
+    setFailMode('link');
+    setPhase('running');
+    setQueue({ index: 0, total: 0 });
+    startedAt.current = Date.now();
+    setElapsed(0);
+    setPreview('');
+    setShots([]);
+
+    try {
+      const result = await aiImportDouyin(raw);
+      if (!mine()) return;
+      const r = result && result.recipe;
+      if (!r || (!r.name && !(r.ingredients && r.ingredients.length) && !(r.steps && r.steps.length))) {
+        throw new Error('这篇图文里没认出菜谱内容，换一篇试试');
+      }
+      const source = (result && result.source) || {};
+      const sourceLine = source.author ? `来源：抖音 @${source.author}` : '来源：抖音图文';
+      const draft = {
+        title: r.name || '',
+        servings: r.serving || '',
+        time: r.time || '',
+        tags: r.tags || [],
+        notes: [r.desc, sourceLine].filter(Boolean).join('\n'),
+        ingredients: (r.ingredients || []).map((item) => ({ name: item.name, amount: item.amount || '' })),
+        steps: r.steps || [],
+        photos: [],
+      };
+      const original = [source.author ? `抖音 @${source.author}` : '抖音图文', source.caption || '']
+        .filter(Boolean)
+        .join('\n');
+      onParsed(draft, original, (result && result.warnings) || [], '已从抖音图文整理，请核对');
+    } catch (failure) {
+      if (!mine()) return;
+      const code = (failure && failure.code) || '';
+      const status = (failure && failure.status) || 0;
+      let message;
+      if (code === 'expired' || status === 402) {
+        message = 'AI 识别到期啦，续上之后就能继续用';
+      } else if (code === 'timeout' || status === 504) {
+        message = 'AI 想太久了，再试一次';
+      } else if (status === 401) {
+        message = '登录过期了，重新登录再试';
+      } else if (status === 0 || code === 'network' || code === 'offline') {
+        message = '连不上 AI 识别服务，检查一下网络再试';
+      } else if (status === 429) {
+        message = (failure && failure.message) || '今天的识别次数用完了，明天再来';
+      } else if (status === 400 || status === 422) {
+        message = (failure && failure.message) || '这篇图文没认出菜谱，换一篇试试';
+      } else if (code === 'upstream') {
+        message = 'AI 识别服务忙不过来，过一会儿再试';
+      } else {
+        message = (failure && failure.message) || '识别失败';
+      }
+      setError(message);
+      setPhase('error');
+    }
   };
 
   const usePastedText = () => {
@@ -273,6 +359,7 @@ export default function Scan({ onParsed, onBack, leaveGuard, onBusy }) {
       },
       text,
       parsed.warnings,
+      '已整理成菜谱，请核对',
     );
   };
 
@@ -293,21 +380,32 @@ export default function Scan({ onParsed, onBack, leaveGuard, onBusy }) {
       {busy ? (
         <div className="live" aria-live="polite">
           <div className="live-top">
-            <h2>正在识别菜谱</h2>
+            <h2>{runMode === 'link' ? '正在整理抖音图文' : '正在识别菜谱'}</h2>
             <p className="live-sub">
               <i className="live-dot" />
-              {multi ? `共 ${queue.total} 张 · 会拼成同一道菜` : 'AI 读图 · 一般在几秒内'}
+              {runMode === 'link'
+                ? '解析分享链接并读图 · 一般要半分钟到一分钟'
+                : multi
+                  ? `共 ${queue.total} 张 · 会拼成同一道菜`
+                  : 'AI 读图 · 一般在几秒内'}
             </p>
           </div>
 
           {/* 识别中途拿不到任何真内容（接口一次返回），所以不放占位卡片；
               只摆正在读的那张照片，多张时下方带上三张缩略图，其余让位给底部的真实进度。 */}
           <div className="live-canvas">
-            <div className="live-shot">
-              {preview ? <img src={preview} alt="正在识别的配方照片" /> : <Icon name="image" size={22} />}
-            </div>
+            {runMode === 'link' ? (
+              <div className="live-shot link-live-shot">
+                <Icon name="share" size={28} />
+                <span>抖音图文</span>
+              </div>
+            ) : (
+              <div className="live-shot">
+                {preview ? <img src={preview} alt="正在识别的配方照片" /> : <Icon name="image" size={22} />}
+              </div>
+            )}
 
-            {multi ? (
+            {runMode !== 'link' && multi ? (
               <div className="live-pages">
                 {shots.map((url, index) => (
                   <span key={url} className={`live-pg${index < queue.index ? ' done' : index === queue.index ? ' on' : ''}`}>
@@ -324,11 +422,23 @@ export default function Scan({ onParsed, onBack, leaveGuard, onBusy }) {
 
           <div className="live-bottom">
             <div className="live-meta">
-              <b>{multi ? `第 ${queue.index + 1} 张正在认` : '正在读照片里的字'}</b>
-              <span>{multi ? `已读完 ${donePages} / ${queue.total} 张` : `已用 ${elapsed} 秒`}</span>
+              <b>
+                {runMode === 'link'
+                  ? 'AI 正在读图整理'
+                  : multi
+                    ? `第 ${queue.index + 1} 张正在认`
+                    : '正在读照片里的字'}
+              </b>
+              <span>
+                {runMode === 'link'
+                  ? `已用 ${elapsed} 秒`
+                  : multi
+                    ? `已读完 ${donePages} / ${queue.total} 张`
+                    : `已用 ${elapsed} 秒`}
+              </span>
             </div>
-            {/* 单张没有真实百分比可报，走不确定式的流动；多张按读完的张数走真进度。 */}
-            {multi ? (
+            {/* 没有真实百分比可报的走不确定式流动；多张按读完的张数走真进度。 */}
+            {runMode !== 'link' && multi ? (
               <div className="live-track">
                 <i style={{ width: `${Math.round((donePages / Math.max(1, queue.total)) * 100)}%` }} />
               </div>
@@ -342,7 +452,7 @@ export default function Scan({ onParsed, onBack, leaveGuard, onBusy }) {
             </button>
             <p className="live-foot">
               <Icon name="check" size={13} />
-              照片只用来识别，认完不留存。
+              {runMode === 'link' ? '链接只用来读取图文，不保存原图。' : '照片只用来识别，认完不留存。'}
             </p>
           </div>
         </div>
@@ -352,21 +462,43 @@ export default function Scan({ onParsed, onBack, leaveGuard, onBusy }) {
             <span className="fail-mark" aria-hidden="true">
               !
             </span>
-            <h2>这张没认清楚</h2>
-            <p>{error || '换一张清楚一点的再试一次。'}</p>
+            <h2>{failMode === 'link' ? '这个链接没认出来' : '这张没认清楚'}</h2>
+            <p>{error || (failMode === 'link' ? '换个链接，或者把图文截图发我识别。' : '换一张清楚一点的再试一次。')}</p>
           </div>
-          <div className="fail-actions">
-            <button className="btn primary" onClick={() => camera.current && camera.current.click()}>
-              重新拍一张
-            </button>
-            <button className="btn ghost" onClick={() => gallery.current && gallery.current.click()}>
-              从相册换一张
-            </button>
-            <button className="fail-cancel" onClick={stop}>
-              取消
-            </button>
-          </div>
-          <p className="fail-foot">这张照片已经丢掉了，没有留在服务器上。</p>
+          {failMode === 'link' ? (
+            <div className="fail-actions">
+              <button
+                className="btn primary"
+                onClick={() => {
+                  stop();
+                  setLinkMode(true);
+                }}
+              >
+                重新贴链接
+              </button>
+              <button className="btn ghost" onClick={() => camera.current && camera.current.click()}>
+                改用拍照识别
+              </button>
+              <button className="fail-cancel" onClick={stop}>
+                取消
+              </button>
+            </div>
+          ) : (
+            <div className="fail-actions">
+              <button className="btn primary" onClick={() => camera.current && camera.current.click()}>
+                重新拍一张
+              </button>
+              <button className="btn ghost" onClick={() => gallery.current && gallery.current.click()}>
+                从相册换一张
+              </button>
+              <button className="fail-cancel" onClick={stop}>
+                取消
+              </button>
+            </div>
+          )}
+          <p className="fail-foot">
+            {failMode === 'link' ? '没有读取到菜谱内容，换个链接或截图试试。' : '这张照片已经丢掉了，没有留在服务器上。'}
+          </p>
         </div>
       ) : (
         <>
@@ -377,70 +509,128 @@ export default function Scan({ onParsed, onBack, leaveGuard, onBusy }) {
             </span>
             {remaining != null ? <span className="scan-remain">今日还剩 {remaining} 次</span> : null}
             <h1>
-              拍一张照片，
+              拍张照片或贴个链接，
               <br />
               我来整理成菜谱
             </h1>
             <p>
-              手写配方、印刷菜单、拍下做好的菜都行。AI 会填好菜名、食材和步骤，
-              存之前可以逐条改。
+              手写配方、印刷菜单、拍下做好的菜都行；抖音图文帖直接贴分享链接。
+              AI 会填好菜名、食材和步骤，存之前可以逐条改。
             </p>
           </div>
 
           <div className="scan-actions">
-            <button className="shot camera" onClick={() => camera.current && camera.current.click()} disabled={pasting}>
+            <button
+              className="shot camera"
+              onClick={() => camera.current && camera.current.click()}
+              disabled={pasting}
+            >
               <Icon name="camera" size={24} />
               <span>拍照识别</span>
               <small>对着配方卡拍一张</small>
             </button>
-            <button className="shot album" onClick={() => gallery.current && gallery.current.click()} disabled={pasting}>
+            <button
+              className="shot album"
+              onClick={() => gallery.current && gallery.current.click()}
+              disabled={pasting}
+            >
               <Icon name="image" size={24} />
               <span>从相册选</span>
               <small>可多选，最多 {MAX_PAGES} 张</small>
             </button>
           </div>
 
-          <div className="or">
-            <span>或者</span>
-          </div>
-
-          {pasting ? (
-            <div className="paste">
+          {linkMode ? (
+            <div className="paste link-paste">
               <textarea
-                value={text}
-                onChange={(event) => setText(event.target.value)}
-                placeholder={`把配方文字粘在这里，例如：\n\n${SAMPLE}`}
-                rows={10}
+                value={linkText}
+                onChange={(event) => {
+                  setLinkText(event.target.value);
+                  if (linkError) setLinkError('');
+                }}
+                placeholder={'把抖音分享链接或整段分享文案粘在这里，例如：\n\n7.43 复制打开抖音，看看【xxx】… https://v.douyin.com/xxxx/'}
+                rows={5}
                 spellCheck={false}
               />
+              {linkError ? <p className="link-error">{linkError}</p> : null}
               <div className="paste-actions">
-                <button className="btn ghost" onClick={() => setPasting(false)}>
+                <button
+                  className="btn ghost"
+                  onClick={() => {
+                    setLinkMode(false);
+                    setLinkError('');
+                  }}
+                >
                   取消
                 </button>
-                <button className="btn primary" onClick={usePastedText} disabled={!text.trim()}>
-                  整理成菜谱
+                <button className="btn primary" onClick={startLink} disabled={!linkText.trim()}>
+                  解析成菜谱
                 </button>
               </div>
-              <p className="hint">不用排版，认出「食材」「做法」这样的词就够了。</p>
+              <p className="hint">目前支持抖音图文帖（多图帖子）；视频帖可以先截图或拍照识别。</p>
             </div>
           ) : (
-            <div className="paste-entry">
-              <button className="link-row" onClick={() => setPasting(true)}>
-                <Icon name="edit" size={18} />
-                <span>粘贴文字整理</span>
+            <>
+              <button
+                className="shot link-shot-card"
+                onClick={() => {
+                  setLinkMode(true);
+                  setPasting(false);
+                  setLinkError('');
+                }}
+                disabled={pasting}
+              >
+                <Icon name="share" size={22} />
+                <span className="link-shot-body">
+                  <b>抖音图文链接</b>
+                  <small>复制分享文案粘进来，AI 读图整理成菜谱</small>
+                </span>
                 <Icon name="chevron" size={16} />
               </button>
-              <button className="link-row" onClick={onBack}>
-                <Icon name="plus" size={18} />
-                <span>直接手动录入</span>
-                <Icon name="chevron" size={16} />
-              </button>
-            </div>
+
+              <div className="or">
+                <span>或者</span>
+              </div>
+
+              {pasting ? (
+                <div className="paste">
+                  <textarea
+                    value={text}
+                    onChange={(event) => setText(event.target.value)}
+                    placeholder={`把配方文字粘在这里，例如：\n\n${SAMPLE}`}
+                    rows={10}
+                    spellCheck={false}
+                  />
+                  <div className="paste-actions">
+                    <button className="btn ghost" onClick={() => setPasting(false)}>
+                      取消
+                    </button>
+                    <button className="btn primary" onClick={usePastedText} disabled={!text.trim()}>
+                      整理成菜谱
+                    </button>
+                  </div>
+                  <p className="hint">不用排版，认出「食材」「做法」这样的词就够了。</p>
+                </div>
+              ) : (
+                <div className="paste-entry">
+                  <button className="link-row" onClick={() => { setPasting(true); setLinkMode(false); }}>
+                    <Icon name="edit" size={18} />
+                    <span>粘贴文字整理</span>
+                    <Icon name="chevron" size={16} />
+                  </button>
+                  <button className="link-row" onClick={onBack}>
+                    <Icon name="plus" size={18} />
+                    <span>直接手动录入</span>
+                    <Icon name="chevron" size={16} />
+                  </button>
+                </div>
+              )}
+            </>
           )}
 
           <p className="scan-foot">
             <Icon name="check" size={14} />
-            {error ? '' : '照片会送到后端由 AI 识别，用完即弃、不存档。'}
+            {error ? '' : '照片和链接内容只用于 AI 识别，用完即弃、不存档。'}
             {' '}手写字迹容易认错，存之前可以逐条改。
           </p>
         </>
