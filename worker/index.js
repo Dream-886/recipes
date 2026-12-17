@@ -334,6 +334,9 @@ async function adminClearNotice(request, env, me) {
 const ARK_URL = 'https://ark.cn-beijing.volces.com/api/v3/chat/completions';
 const ARK_MODEL = 'doubao-seed-2-1-pro-260915';
 const ARK_ENDPOINT = 'ep-20261204221254-44w7h';
+// 复核模型：只吃结构化标签数据、不读图，用免费额度最便宜的一档。
+const LITE_MODEL = 'doubao-seed-2-1-lite-260915';
+const LITE_PRICE = { input: 0.8, output: 2.7 };
 
 const SCAN_PROMPT = [
   '你是一个中餐菜谱识别助手。用户会给你一张照片，可能是手写菜谱、印刷菜谱、笔记本一页、菜单，也可能只是做好的菜的成品照。',
@@ -1069,6 +1072,315 @@ async function aiImportDouyin(request, env, user) {
   });
 }
 
+
+// ── 配料表反推料汁 ─────────────────────────────────────
+// 第一步：豆包 Pro 读两张照片（配料表 + 营养成分表），只做结构化提取；
+// 第二步：豆包 Lite 拿提取结果做配方反推和复核，不读图，省额度。
+// 最后把结果整理成普通菜谱结构，交给前端编辑器核对保存。
+const LABEL_EXTRACT_PROMPT = [
+  '你是食品标签识别助手。照片是调味料/料汁瓶身标签，可能包含配料表、营养成分表、产品名称和净含量。',
+  '请准确提取标签上的公开信息，只输出一个 JSON 对象，不要任何解释文字、不要 markdown 代码块。',
+  'JSON 结构固定为：',
+  '{"product":{"name":"产品名称","netContent":"净含量","manufacturer":"生产商，可不填"},"ingredients":["按标签从上到下/从多到少顺序列出每个配料，复合配料保留括号内容"],"additives":["从配料表里单独挑出的食品添加剂，如谷氨酸钠、5\'-呈味核苷酸二钠、黄原胶、苯甲酸钠、山梨酸钾、焦糖色、食用香精等"],"allergens":["过敏原提示"],"nutrition":{"basis":"每100g / 每100ml / 每份（带克数）","energyKj":null,"proteinG":null,"fatG":null,"carbsG":null,"sodiumMg":null,"sugarG":null},"claims":["零添加等宣传语"],"rawText":"配料表和营养成分表的原始文字，尽量逐字照抄"}',
+  '规则：',
+  '1. 照实抄标签，不要推测标签上没有的配料或数值；看不清的字段留空字符串或 null。',
+  '2. ingredients 必须保持标签上的排列顺序；additives 可以是 ingredients 里挑出来的子集，不要重复创造标签上没有的添加剂。',
+  '3. 营养成分表务必看清基准，按标签原样记下并在 basis 里写明是每100g、每100ml还是每份多少克/毫升；数值不要自己换算。',
+  '4. 只输出 JSON。',
+].join('\n');
+
+function formulaReviewPrompt(label) {
+  return [
+    '你是中餐与调味品配方研发顾问。用户拍了一款市售调味料/料汁的瓶身标签，下面是从标签识别出的配料表和营养成分表（有些数据可能缺失）。',
+    '请根据配料表、营养数据和家庭厨房常识，反推一版适合家庭复刻的近似配方，并认真核对营养约束。',
+    '原始标签数据：',
+    JSON.stringify(label),
+    '只输出一个 JSON 对象，不要任何解释文字、不要 markdown 代码块。',
+    'JSON 结构固定为：',
+    '{"name":"料汁/菜谱名称（如：蒜蓉辣酱（复刻版））","desc":"一句话简介","serving":"成品约 XX 克 / XX 毫升","time":"制作耗时","tags":["复刻料汁","凉拌"],"ingredients":[{"name":"食材/调料名","amount":"用量，如 25g 或 2勺"}],"steps":["步骤1","步骤2"],"additivePlan":[{"name":"食品添加剂名","role":"作用","homeAlternative":"家庭版处理方式"}],"nutritionCheck":{"labelBasis":"每100g","labelSodiumMg":3200,"saltEquivalentG":8.1,"note":"按配方估算的钠/糖与标签的对照说明"},"confidence":"high|medium|low","caveats":["需要用户注意的点"]}',
+    '规则：',
+    '1. 配料表顺序按加入量从多到少，前几位可作大致依据；但低于2%的配料不一定按顺序，不要机械照搬比例，要结合菜的常识调整。',
+    '2. 尽量让配方符合标签营养：钠 mg × 2.54 ÷ 1000 = 盐的克数；同时参考糖/碳水、脂肪和能量，不要做出钠或糖明显离谱的配方。',
+    '3. 水、酱油、糖、醋、盐、油、蒜、辣椒等主料尽量给出克数，家庭也可用勺/杯辅助；总重量和成品份量要合理。',
+    '4. 食品添加剂单独放进 additivePlan，说明它在原标签里的作用；家庭版不推荐使用防腐剂（苯甲酸钠、山梨酸钾等），改用冷藏、尽快吃完等办法；增稠剂可用淀粉等家庭食材替代。不要给出防腐剂的具体添加剂量，也不要建议超量或非法添加。',
+    '5. 如果标签缺配料表或营养信息太少，confidence 标 low 并在 caveats 里说明；不要编造标签上没有的配料，可以用常见家庭调料补全，但要说明这是近似复刻，不是原厂配方。',
+    '6. 只输出 JSON。',
+  ].join('\n');
+}
+
+function parseModelJson(content) {
+  const text = typeof content === 'string' ? content : (Array.isArray(content) ? content.map((part) => part.text || '').join('') : '');
+  const match = text.match(/\{[\s\S]*\}/);
+  if (!match) return null;
+  try {
+    return JSON.parse(match[0]);
+  } catch {
+    return null;
+  }
+}
+
+async function callArkChat(env, key, model, prompt, images, options = {}) {
+  const content = [];
+  for (const image of images || []) content.push({ type: 'image_url', image_url: { url: image } });
+  content.push({ type: 'text', text: prompt });
+  const payload = {
+    model,
+    messages: [{ role: 'user', content }],
+    temperature: options.temperature == null ? 0.1 : options.temperature,
+    max_tokens: options.maxTokens || 2200,
+    thinking: { type: 'disabled' },
+  };
+  let response;
+  try {
+    response = await fetchLimited(
+      ARK_URL,
+      {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', authorization: `Bearer ${key}` },
+        body: JSON.stringify(payload),
+      },
+      options.timeoutMs || 70000,
+    );
+  } catch (error) {
+    const aborted = error && (error.name === 'AbortError' || /abort/i.test(String(error.message || '')));
+    const failure = new Error(aborted ? 'AI 想太久了，再试一次' : '连不上 AI 识别服务，稍后再试');
+    failure.code = aborted ? 'timeout' : 'network';
+    failure.status = aborted ? 504 : 502;
+    throw failure;
+  }
+  if (!response.ok) {
+    const detail = (await response.text().catch(() => '')).slice(0, 300);
+    const expired =
+      response.status === 402 ||
+      response.status === 403 ||
+      /AccountOverdue|InsufficientBalance|ModelNotOpen|InvalidApiKey|AuthenticationError|QuotaExceeded|LimitExceeded/i.test(detail);
+    const failure = new Error(expired ? 'AI 识别到期啦，续上之后就能继续用' : 'AI 识别服务忙不过来，过一会儿再试');
+    failure.code = expired ? 'expired' : 'upstream';
+    failure.status = expired ? 402 : 502;
+    throw failure;
+  }
+  const data = await response.json().catch(() => null);
+  const messageContent = data && data.choices && data.choices[0] && data.choices[0].message && data.choices[0].message.content;
+  if (!messageContent) {
+    const failure = new Error('识别服务没有返回内容');
+    failure.code = 'empty';
+    failure.status = 502;
+    throw failure;
+  }
+  const parsed = parseModelJson(messageContent);
+  if (!parsed) {
+    const failure = new Error('AI 整理结果格式不对，再试一次');
+    failure.code = 'parse';
+    failure.status = 502;
+    throw failure;
+  }
+  return { data: parsed, usage: (data && data.usage) || null };
+}
+
+const textOrEmpty = (value, max = 300) => (typeof value === 'string' ? value.trim().slice(0, max) : '');
+const numberOrNull = (value) => {
+  const num = typeof value === 'number' ? value : Number(String(value == null ? '' : value).replace(/[^\d.-]/g, ''));
+  return Number.isFinite(num) ? num : null;
+};
+
+function normalizeLabel(raw) {
+  const source = raw && typeof raw === 'object' ? raw : {};
+  const product = source.product && typeof source.product === 'object' ? source.product : {};
+  const nutrition = source.nutrition && typeof source.nutrition === 'object' ? source.nutrition : {};
+  const list = (value, max = 60) =>
+    Array.isArray(value) ? value.map((item) => textOrEmpty(String(item == null ? '' : item), 120)).filter(Boolean).slice(0, max) : [];
+  return {
+    product: {
+      name: textOrEmpty(product.name, 60),
+      netContent: textOrEmpty(product.netContent, 40),
+      manufacturer: textOrEmpty(product.manufacturer, 80),
+    },
+    ingredients: list(source.ingredients, 60),
+    additives: list(source.additives, 40),
+    allergens: list(source.allergens, 20),
+    nutrition: {
+      basis: textOrEmpty(nutrition.basis, 40),
+      energyKj: numberOrNull(nutrition.energyKj),
+      proteinG: numberOrNull(nutrition.proteinG),
+      fatG: numberOrNull(nutrition.fatG),
+      carbsG: numberOrNull(nutrition.carbsG),
+      sodiumMg: numberOrNull(nutrition.sodiumMg),
+      sugarG: numberOrNull(nutrition.sugarG),
+    },
+    claims: list(source.claims, 10),
+    rawText: textOrEmpty(source.rawText, 3000),
+  };
+}
+
+function normalizeFormula(raw) {
+  const source = raw && typeof raw === 'object' ? raw : {};
+  const ingredients = Array.isArray(source.ingredients)
+    ? source.ingredients
+        .slice(0, 40)
+        .map((item) => ({
+          name: textOrEmpty(item && item.name, 40),
+          amount: textOrEmpty(item && item.amount, 40),
+        }))
+        .filter((item) => item.name)
+    : [];
+  const steps = Array.isArray(source.steps)
+    ? source.steps.map((step) => textOrEmpty(String(step == null ? '' : step), 300)).filter(Boolean).slice(0, 30)
+    : [];
+  const additivePlan = Array.isArray(source.additivePlan)
+    ? source.additivePlan
+        .slice(0, 20)
+        .map((item) => ({
+          name: textOrEmpty(item && item.name, 60),
+          role: textOrEmpty(item && item.role, 80),
+          homeAlternative: textOrEmpty(item && item.homeAlternative, 140),
+        }))
+        .filter((item) => item.name)
+    : [];
+  const check = source.nutritionCheck && typeof source.nutritionCheck === 'object' ? source.nutritionCheck : null;
+  const caveats = Array.isArray(source.caveats)
+    ? source.caveats.map((item) => textOrEmpty(String(item == null ? '' : item), 160)).filter(Boolean).slice(0, 10)
+    : [];
+  const tags = Array.isArray(source.tags)
+    ? source.tags.map((tag) => textOrEmpty(String(tag == null ? '' : tag), 20)).filter(Boolean).slice(0, 6)
+    : [];
+  return {
+    name: textOrEmpty(source.name, 60),
+    desc: textOrEmpty(source.desc, 200),
+    serving: textOrEmpty(source.serving, 40),
+    time: textOrEmpty(source.time, 40),
+    tags,
+    ingredients,
+    steps,
+    additivePlan,
+    nutritionCheck: check
+      ? {
+          labelBasis: textOrEmpty(check.labelBasis, 40),
+          labelSodiumMg: numberOrNull(check.labelSodiumMg),
+          saltEquivalentG: numberOrNull(check.saltEquivalentG),
+          note: textOrEmpty(check.note, 400),
+        }
+      : null,
+    confidence: ['high', 'medium', 'low'].includes(source.confidence) ? source.confidence : 'medium',
+    caveats,
+  };
+}
+
+async function aiFormula(request, env, user) {
+  const key = env.ARK_API_KEY;
+  if (!key) return json({ error: 'AI 识别到期啦', code: 'expired' }, 402);
+  const limits = await limitsOf(env);
+  const gate = await throttle(env, `ai:${user.id}`, limits.ai, LIMIT_WINDOWS.ai);
+  if (!gate.ok) return json({ error: '今天的识别次数用完了，明天再来', code: 'quota' }, 429);
+
+  const body = (await request.json().catch(() => null)) || {};
+  const rawImages = Array.isArray(body.images) ? body.images : [];
+  if (!rawImages.length) return json({ error: '先拍一张配料表照片' }, 400);
+  if (rawImages.length > 2) return json({ error: '最多 2 张照片：配料表和营养成分表' }, 400);
+  const images = [];
+  for (const item of rawImages) {
+    const data = stripDataUrl(typeof item === 'string' ? item : item && item.image);
+    if (!data || data.length < 200) return json({ error: '照片内容为空' }, 400);
+    if (data.length > 6 * 1024 * 1024) return json({ error: '照片太大，请换一张' }, 413);
+    const mime = item && item.mime && /^image\//.test(item.mime) ? item.mime : 'image/jpeg';
+    images.push(`data:${mime};base64,${data}`);
+  }
+
+  let labelRaw;
+  let proUsage = null;
+  try {
+    const pro = await callArkChat(env, key, ARK_MODEL, LABEL_EXTRACT_PROMPT, images, {
+      timeoutMs: 70000,
+      maxTokens: 2200,
+      temperature: 0.1,
+    });
+    labelRaw = pro.data;
+    proUsage = pro.usage;
+  } catch (error) {
+    const code = (error && error.code) || 'upstream';
+    const status = (error && error.status) || (code === 'timeout' ? 504 : code === 'expired' ? 402 : 502);
+    return json({ error: (error && error.message) || '标签识别失败', code }, status);
+  }
+  await recordAiUsage(env, user, proUsage, ARK_MODEL);
+  const label = normalizeLabel(labelRaw);
+  if (!label.ingredients.length && !label.rawText && !label.nutrition.basis && !label.product.name) {
+    return json({ error: '这张照片里没认出配料表或营养成分表，换一张清楚点的试试', code: 'empty' }, 422);
+  }
+
+  let formulaRaw;
+  let liteUsage = null;
+  try {
+    const lite = await callArkChat(env, key, LITE_MODEL, formulaReviewPrompt(label), [], {
+      timeoutMs: 55000,
+      maxTokens: 2200,
+      temperature: 0.2,
+    });
+    formulaRaw = lite.data;
+    liteUsage = lite.usage;
+  } catch (error) {
+    const code = (error && error.code) || 'upstream';
+    const status = (error && error.status) || (code === 'timeout' ? 504 : code === 'expired' ? 402 : 502);
+    return json({ error: (error && error.message) || '复核模型没给出结果，稍后再试', code }, status);
+  }
+  await recordAiUsage(env, user, liteUsage, LITE_MODEL);
+
+  const formula = normalizeFormula(formulaRaw);
+  if (!formula.name) {
+    formula.name = label.product.name ? `${label.product.name}（复刻版）` : '复刻料汁';
+  }
+  if (label.nutrition.sodiumMg != null) {
+    const salt = Math.round((label.nutrition.sodiumMg * 2.54 / 1000) * 10) / 10;
+    if (!formula.nutritionCheck) {
+      formula.nutritionCheck = { labelBasis: label.nutrition.basis, labelSodiumMg: label.nutrition.sodiumMg, saltEquivalentG: salt, note: '' };
+    } else {
+      // 标签上的钠是权威值，复核模型转述容易抄错，统一用识别出的原始数值。
+      formula.nutritionCheck.labelSodiumMg = label.nutrition.sodiumMg;
+      formula.nutritionCheck.saltEquivalentG = salt;
+      if (!formula.nutritionCheck.labelBasis) formula.nutritionCheck.labelBasis = label.nutrition.basis;
+    }
+  }
+  if (!formula.name && !formula.ingredients.length && !formula.steps.length) {
+    return json({ error: '没整理出可用配方，换一张清楚点的标签照片试试', code: 'empty' }, 422);
+  }
+
+  const sumUsage = (a, b) => ({
+    prompt_tokens: Number((a && a.prompt_tokens) || 0) + Number((b && b.prompt_tokens) || 0),
+    completion_tokens: Number((a && a.completion_tokens) || 0) + Number((b && b.completion_tokens) || 0),
+    total_tokens: Number((a && a.total_tokens) || 0) + Number((b && b.total_tokens) || 0),
+  });
+  const totalUsage = sumUsage(proUsage, liteUsage);
+  await audit(
+    env,
+    request,
+    user,
+    'ai.formula',
+    '',
+    `Pro ${Number((proUsage && proUsage.total_tokens) || 0)} + Lite ${Number((liteUsage && liteUsage.total_tokens) || 0)} token`,
+  );
+
+  return json({
+    ok: true,
+    model: { pro: ARK_MODEL, lite: LITE_MODEL },
+    usage: { pro: proUsage, lite: liteUsage, total: totalUsage },
+    label,
+    recipe: {
+      name: formula.name,
+      desc: formula.desc,
+      serving: formula.serving,
+      time: formula.time,
+      tags: formula.tags,
+      ingredients: formula.ingredients,
+      steps: formula.steps,
+    },
+    formula: {
+      additivePlan: formula.additivePlan,
+      nutritionCheck: formula.nutritionCheck,
+      confidence: formula.confidence,
+      caveats: formula.caveats,
+    },
+    warnings: formula.caveats,
+  });
+}
+
 // ── 豆包（火山方舟）额度 ───────────────────────────────
 // 方舟的 API Key 只能调模型、查不了余额；真实余额要走火山引擎账单接口，
 // 需要账号级的一对 AK/SK（给 BillingReadOnlyAccess 就够）。签名是火山自家的
@@ -1161,7 +1473,7 @@ async function queryBalance(env) {
   };
 }
 
-async function recordAiUsage(env, user, usage) {
+async function recordAiUsage(env, user, usage, model = ARK_MODEL) {
   if (!usage) return;
   const prompt = Number(usage.prompt_tokens || 0);
   const completion = Number(usage.completion_tokens || 0);
@@ -1171,37 +1483,53 @@ async function recordAiUsage(env, user, usage) {
     await env.DB.prepare(
       'INSERT INTO ai_usage (id, user_id, model, prompt_tokens, completion_tokens, total_tokens, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)',
     )
-      .bind(crypto.randomUUID(), user.id, ARK_MODEL, prompt, completion, total, Date.now())
+      .bind(crypto.randomUUID(), user.id, model, prompt, completion, total, Date.now())
       .run();
   } catch (error) {
     // 记账失败不能连带识别失败，吞掉就是了。
   }
 }
 
-async function usageSince(env, since) {
-  const row = await env.DB.prepare(
-    `SELECT COUNT(*) AS calls,
-            COALESCE(SUM(prompt_tokens), 0) AS prompt,
-            COALESCE(SUM(completion_tokens), 0) AS completion,
-            COALESCE(SUM(total_tokens), 0) AS total
-     FROM ai_usage WHERE created_at >= ?1`,
-  )
-    .bind(since)
-    .first();
+async function usageSince(env, since, model = '') {
+  const sql = model
+    ? `SELECT COUNT(*) AS calls,
+              COALESCE(SUM(prompt_tokens), 0) AS prompt,
+              COALESCE(SUM(completion_tokens), 0) AS completion,
+              COALESCE(SUM(total_tokens), 0) AS total
+       FROM ai_usage WHERE created_at >= ?1 AND model = ?2`
+    : `SELECT COUNT(*) AS calls,
+              COALESCE(SUM(prompt_tokens), 0) AS prompt,
+              COALESCE(SUM(completion_tokens), 0) AS completion,
+              COALESCE(SUM(total_tokens), 0) AS total
+       FROM ai_usage WHERE created_at >= ?1`;
+  const stmt = model ? env.DB.prepare(sql).bind(since, model) : env.DB.prepare(sql).bind(since);
+  const row = await stmt.first();
   const n = (value) => Number(value || 0);
   return { calls: n(row && row.calls), prompt: n(row && row.prompt), completion: n(row && row.completion), total: n(row && row.total) };
 }
 
 // 方舟每个模型给 50 万 token 免费额度，控制台「开通管理」能看剩多少。
 // 接口层拿不到这个数，所以由管理员在设置里写一条基线；之后每次识别从里面扣。
-async function readAiBaseline(env) {
+async function readAiBaseline(env, key = 'ai_baseline') {
   try {
-    const row = await env.DB.prepare("SELECT value FROM settings WHERE key = 'ai_baseline'").first();
+    const row = await env.DB.prepare('SELECT value FROM settings WHERE key = ?1').bind(key).first();
     const parsed = row ? JSON.parse(row.value) : null;
     return parsed && typeof parsed === 'object' ? parsed : {};
   } catch (error) {
     return {};
   }
+}
+
+// 某个模型的免费额度：基线里记的历史已用 + ai_usage 里按模型逐条累计的用量。
+async function aiFreeQuota(env, model, baselineKey) {
+  const [baseline, all] = await Promise.all([readAiBaseline(env, baselineKey), usageSince(env, 0, model)]);
+  const total = Number(baseline.freeTotal || 0);
+  const used = Number(baseline.freeUsed || 0) + all.total;
+  return {
+    baseline,
+    all,
+    free: total ? { total, used, remaining: Math.max(0, total - used), at: Number(baseline.at || 0) } : null,
+  };
 }
 
 async function aiQuota(env) {
@@ -1211,12 +1539,17 @@ async function aiQuota(env) {
   const dayStart = Date.UTC(local.getUTCFullYear(), local.getUTCMonth(), local.getUTCDate()) - BEIJING_OFFSET;
   const monthStart = Date.UTC(local.getUTCFullYear(), local.getUTCMonth(), 1) - BEIJING_OFFSET;
 
-  const [today, month, recentRows] = await Promise.all([
-    usageSince(env, dayStart),
-    usageSince(env, monthStart),
+  const [today, month, liteToday, liteMonth, recentRows, limits, proQuota, liteQuota] = await Promise.all([
+    usageSince(env, dayStart, ARK_MODEL),
+    usageSince(env, monthStart, ARK_MODEL),
+    usageSince(env, dayStart, LITE_MODEL),
+    usageSince(env, monthStart, LITE_MODEL),
     env.DB.prepare(
-      'SELECT prompt_tokens, completion_tokens, total_tokens, created_at FROM ai_usage ORDER BY created_at DESC LIMIT 10',
-    ).all(),
+      'SELECT prompt_tokens, completion_tokens, total_tokens, created_at FROM ai_usage WHERE model = ?1 ORDER BY created_at DESC LIMIT 10',
+    ).bind(ARK_MODEL).all(),
+    limitsOf(env),
+    aiFreeQuota(env, ARK_MODEL, 'ai_baseline'),
+    aiFreeQuota(env, LITE_MODEL, 'ai_baseline_lite'),
   ]);
   const recent = (recentRows.results || []).map((row) => ({
     at: Number(row.created_at || 0),
@@ -1224,16 +1557,6 @@ async function aiQuota(env) {
     completion: Number(row.completion_tokens || 0),
     total: Number(row.total_tokens || 0),
   }));
-  const limits = await limitsOf(env);
-
-  const baseline = await readAiBaseline(env);
-  const allRow = await usageSince(env, 0);
-  const freeTotal = Number(baseline.freeTotal || 0);
-  const freeUsedAt = Number(baseline.freeUsed || 0);
-  const freeUsed = freeUsedAt + allRow.total;
-  const free = freeTotal
-    ? { total: freeTotal, used: freeUsed, remaining: Math.max(0, freeTotal - freeUsed), at: Number(baseline.at || 0) }
-    : null;
 
   const configured = Boolean(env.VOLC_AK && env.VOLC_SK);
   let balance = null;
@@ -1254,8 +1577,20 @@ async function aiQuota(env) {
     akHint: configured ? `${String(env.VOLC_AK).slice(0, 4)}****${String(env.VOLC_AK).slice(-4)}` : '',
     balance,
     usage: { today, month },
-    baseline,
-    free,
+    baseline: proQuota.baseline,
+    free: proQuota.free,
+    lite: {
+      model: LITE_MODEL,
+      enabled: true,
+      free: liteQuota.free,
+      baseline: liteQuota.baseline,
+      usage: { today: liteToday, month: liteMonth },
+      pricing: LITE_PRICE,
+    },
+    models: {
+      pro: { model: ARK_MODEL, free: proQuota.free, usage: { today, month } },
+      lite: { model: LITE_MODEL, free: liteQuota.free, usage: { today: liteToday, month: liteMonth }, pricing: LITE_PRICE },
+    },
     recent,
     dailyLimit: limits.ai,
     error,
@@ -1274,13 +1609,21 @@ async function aiStatus(env, user) {
     try {
       const local = new Date(Date.now() + BEIJING_OFFSET);
       const dayStart = Date.UTC(local.getUTCFullYear(), local.getUTCMonth(), local.getUTCDate()) - BEIJING_OFFSET;
-      const row = await env.DB.prepare('SELECT COUNT(*) AS n FROM ai_usage WHERE user_id = ?1 AND created_at >= ?2')
-        .bind(user.id, dayStart)
+      // 一次操作算一次：只数负责主调用的 Pro 记录，别把复核模型的记录也算进去。
+      const row = await env.DB.prepare('SELECT COUNT(*) AS n FROM ai_usage WHERE user_id = ?1 AND created_at >= ?2 AND model = ?3')
+        .bind(user.id, dayStart, ARK_MODEL)
         .first();
       usedToday = Number((row && row.n) || 0);
     } catch (error) {
       // 数不出来就当没用过，别把状态接口弄成 500。
     }
+  }
+  let liteFree = null;
+  try {
+    const lite = await aiFreeQuota(env, LITE_MODEL, 'ai_baseline_lite');
+    liteFree = lite.free;
+  } catch (error) {
+    liteFree = null;
   }
   return json({
     enabled: true,
@@ -1288,6 +1631,7 @@ async function aiStatus(env, user) {
     dailyLimit,
     usedToday,
     remaining: dailyLimit > 0 ? Math.max(0, dailyLimit - usedToday) : null,
+    lite: { model: LITE_MODEL, free: liteFree },
   });
 }
 
@@ -1517,9 +1861,14 @@ async function adminOverview(env) {
     one('SELECT COUNT(*) AS n FROM users WHERE last_login_at >= ?1', weekStart),
     one('SELECT COUNT(*) AS n FROM users WHERE approved = 0'),
     one('SELECT COUNT(*) AS n FROM recipes WHERE deleted = 1'),
-    usageSince(env, dayStart),
-    usageSince(env, monthStart),
-    env.DB.prepare('SELECT created_at FROM ai_usage WHERE created_at >= ?1').bind(weekStart).all(),
+    usageSince(env, dayStart, ARK_MODEL),
+    usageSince(env, monthStart, ARK_MODEL),
+    env.DB.prepare('SELECT created_at FROM ai_usage WHERE created_at >= ?1 AND model = ?2').bind(weekStart, ARK_MODEL).all(),
+  ]);
+  const [liteQuota, liteToday, liteMonth] = await Promise.all([
+    aiFreeQuota(env, LITE_MODEL, 'ai_baseline_lite'),
+    usageSince(env, dayStart, LITE_MODEL),
+    usageSince(env, monthStart, LITE_MODEL),
   ]);
 
   // 最近 7 天按天分桶；前端按顺序画柱子。
@@ -1545,6 +1894,12 @@ async function adminOverview(env) {
     month: { calls: monthUsage.calls, tokens: monthUsage.total },
     pending: { users: n(pending), hidden: n(hidden) },
     storage: { photos: n(photoRow), bytes: Number((photoRow && photoRow.bytes) || 0) },
+    aiLite: {
+      model: LITE_MODEL,
+      free: liteQuota.free,
+      usage: { today: liteToday, month: liteMonth },
+      pricing: LITE_PRICE,
+    },
   };
 }
 
@@ -2064,6 +2419,10 @@ async function handle(request, env) {
       if (path === '/api/ai/import' && request.method === 'POST') {
         if (!user) return unauthorized();
         return aiImportDouyin(request, env, user);
+      }
+      if (path === '/api/ai/formula' && request.method === 'POST') {
+        if (!user) return unauthorized();
+        return aiFormula(request, env, user);
       }
       if (path === '/api/auth/profile' && request.method === 'POST') {
         if (!user) return unauthorized();

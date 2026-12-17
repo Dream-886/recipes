@@ -88,6 +88,8 @@ const ACTIONS = {
   'auth.login': '登录',
   'auth.recover': '恢复码重设密码',
   'ai.scan': '拍照识别',
+  'ai.import': '抖音图文导入',
+  'ai.formula': '配料表反推',
   'recipe.add': '新加菜谱',
   'recipe.edit': '编辑菜谱',
   'recipe.copy': '收藏菜谱',
@@ -512,6 +514,58 @@ export default function Admin({ user, onBack }) {
               </div>
             </div>
           </section>
+
+          <section className="set-sec">
+            <h2>
+              <Icon name="sparkle" size={15} />
+              复核模型额度
+            </h2>
+            <div className="set-panel">
+              <div className="set-row col">
+                <div className="ai-free-top">
+                  <span className="set-label nowrap">Lite 免费额度</span>
+                  <span className="set-value">
+                    {dash && dash.aiLite && dash.aiLite.free
+                      ? `剩 ${wan(dash.aiLite.free.remaining)} / 共 ${wan(dash.aiLite.free.total)} token`
+                      : '—'}
+                  </span>
+                </div>
+                {dash && dash.aiLite && dash.aiLite.free && dash.aiLite.free.total ? (
+                  <div className="ai-free-bar">
+                    <i
+                      style={{
+                        width: `${Math.min(100, Math.round((dash.aiLite.free.remaining / dash.aiLite.free.total) * 100))}%`,
+                      }}
+                    />
+                  </div>
+                ) : null}
+              </div>
+              <div className="set-row">
+                <span className="set-label">已用额度</span>
+                <span className="set-value">
+                  {dash && dash.aiLite && dash.aiLite.free ? `${wan(dash.aiLite.free.used)} token` : '—'}
+                </span>
+              </div>
+              <div className="set-row">
+                <span className="set-label">本月复核</span>
+                <span className="set-value">
+                  {dash && dash.aiLite && dash.aiLite.usage
+                    ? `${dash.aiLite.usage.month.calls} 次 · ${wan(dash.aiLite.usage.month.total)} token`
+                    : '—'}
+                </span>
+              </div>
+              <div className="set-row">
+                <span className="set-label">今天复核</span>
+                <span className="set-value">
+                  {dash && dash.aiLite && dash.aiLite.usage ? `${dash.aiLite.usage.today.calls} 次` : '—'}
+                </span>
+              </div>
+              <div className="set-row">
+                <span className="set-label">模型</span>
+                <span className="set-value">{dash && dash.aiLite && dash.aiLite.model ? dash.aiLite.model : '—'}</span>
+              </div>
+            </div>
+          </section>
         </>
       ) : null}
 
@@ -921,6 +975,7 @@ export default function Admin({ user, onBack }) {
                     <i style={{ width: `${Math.min(100, Math.round((quota.free.remaining / quota.free.total) * 100))}%` }} />
                   </div>
                 ) : null}
+                {quota && quota.free ? <p className="set-note">已用 {wan(quota.free.used)} token</p> : null}
               </div>
               <div className="set-row">
                 <span className="set-label">模型</span>
@@ -932,6 +987,61 @@ export default function Admin({ user, onBack }) {
                   余额取自火山引擎账单接口，就是费用中心里那个数。免费额度是方舟给每个模型的（这一个是 50 万 token），
                   接口查不到，所以按控制台「开通管理」里的余量起了一条基线，之后每次识别从里面扣。本月次数和 token 里含了
                   这条基线（也就是从控制台补进来的历史），从这一版往后才是逐条记的。
+                </p>
+              </div>
+            </div>
+          </section>
+
+          <section className="set-sec">
+            <h2>
+              <Icon name="sparkle" size={15} />
+              复核模型额度
+            </h2>
+            <div className="set-panel">
+              <div className="set-row col">
+                <div className="ai-free-top">
+                  <span className="set-label nowrap">免费额度</span>
+                  <span className="set-value">
+                    {quota && quota.lite && quota.lite.free
+                      ? `剩 ${wan(quota.lite.free.remaining)} / 共 ${wan(quota.lite.free.total)} token`
+                      : '—'}
+                  </span>
+                </div>
+                {quota && quota.lite && quota.lite.free && quota.lite.free.total ? (
+                  <div className="ai-free-bar">
+                    <i
+                      style={{
+                        width: `${Math.min(100, Math.round((quota.lite.free.remaining / quota.lite.free.total) * 100))}%`,
+                      }}
+                    />
+                  </div>
+                ) : null}
+                {quota && quota.lite && quota.lite.free ? (
+                  <p className="set-note">已用 {wan(quota.lite.free.used)} token</p>
+                ) : null}
+              </div>
+              <div className="set-row">
+                <span className="set-label">本月复核</span>
+                <span className="set-value">
+                  {quota && quota.lite && quota.lite.usage
+                    ? `${quota.lite.usage.month.calls} 次 · ${wan(quota.lite.usage.month.total)} token`
+                    : '—'}
+                </span>
+              </div>
+              <div className="set-row">
+                <span className="set-label">今天</span>
+                <span className="set-value">
+                  {quota && quota.lite && quota.lite.usage ? `${quota.lite.usage.today.calls} 次` : '—'}
+                </span>
+              </div>
+              <div className="set-row">
+                <span className="set-label">模型</span>
+                <span className="set-value">{quota && quota.lite && quota.lite.model ? quota.lite.model : '—'}</span>
+              </div>
+              <div className="set-row col">
+                <p className="set-note">
+                  复核模型用 Lite，只在「配料表反推料汁」里读标签结构化数据做配方复核，不读图。它也有 50 万 token 免费额度，
+                  超出后输入 0.8 / 输出 2.7 元每百万 token 计费；这里记的是它单独消耗的 token。
                 </p>
               </div>
             </div>
