@@ -115,9 +115,6 @@ export default function Settings({ recipes, onBack }) {
                 把本机菜谱重新上传
               </button>
             </div>
-            <p className="set-note">
-              云端那份要是缺了照片，点这个会把本机这版连照片一起传上去，覆盖云端同一条。
-            </p>
           </div>
         </div>
       </section>
@@ -134,9 +131,6 @@ export default function Settings({ recipes, onBack }) {
                 {refreshing ? '正在刷新…' : '检查并获取最新版本'}
               </button>
             </div>
-            <p className="set-note">
-              清掉旧缓存、重新载入页面，装到主屏幕之后也能拿到新版本。菜谱数据不受影响。
-            </p>
           </div>
         </div>
       </section>

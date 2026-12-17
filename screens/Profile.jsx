@@ -73,9 +73,6 @@ export default function Profile({ user, stats, recipes, onOpen, onEditProfile, o
           <button type="button" className="set-row prof-row" onClick={onPoints}>
             <span className="row-ic"><Icon name="star" size={16} /></span>
             <span className="set-label">积分明细</span>
-            <span className="prof-row-note">
-              {user.nextAt ? `还差 ${Math.max(0, user.nextAt - user.points)} 分到${user.nextName}` : '已经到顶了'}
-            </span>
           </button>
           <button type="button" className="set-row prof-row" onClick={onNotifications}>
             <span className="row-ic"><Icon name="bell" size={16} /></span>

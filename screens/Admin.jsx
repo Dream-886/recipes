@@ -673,7 +673,6 @@ export default function Admin({ user, onBack }) {
                 </div>
               );
             })}
-            {!users.length && !busy ? <p className="set-note">还没有账号。</p> : null}
           </div>
         </section>
       ) : null}
@@ -712,7 +711,6 @@ export default function Admin({ user, onBack }) {
                 </div>
               </div>
             ))}
-            {!recipes.length && !busy ? <p className="set-note">还没有菜谱。</p> : null}
           </div>
         </section>
       ) : null}
@@ -751,9 +749,6 @@ export default function Admin({ user, onBack }) {
                 </div>
               </div>
             ))}
-            {!visibleLogs.length && !busy ? (
-              <p className="set-note">{logs.length ? '这一类还没有记录。' : '还没有操作记录。'}</p>
-            ) : null}
           </div>
         </section>
       ) : null}
@@ -768,7 +763,6 @@ export default function Admin({ user, onBack }) {
                 </span>
                 <span className="admin-nav-text">
                   <b>{item.label}</b>
-                  <em>{item.note}</em>
                 </span>
                 <Icon name="chevron" size={15} className="admin-nav-arrow" />
               </button>
@@ -803,13 +797,11 @@ export default function Admin({ user, onBack }) {
                   />
                   <span className="skin-copy">
                     <b>{item.label}</b>
-                    <em>{item.hint}</em>
                   </span>
                   <span className="skin-check">{skin === item.id ? '当前' : '换这套'}</span>
                 </button>
               ))}
             </div>
-            <p className="set-note">切换后全站所有用户都用这一套界面，不只是你自己；别人下次打开或切回应用时会自动更新。</p>
           </section>
         </>
       ) : null}
@@ -836,9 +828,6 @@ export default function Admin({ user, onBack }) {
                     </button>
                   ))}
                 </div>
-              </div>
-              <div className="set-row col">
-                <p className="set-note">{MODES.find((mode) => mode.id === site.regMode)?.note}</p>
               </div>
 
               {site.regMode === 'code' ? (
@@ -1150,17 +1139,11 @@ export default function Admin({ user, onBack }) {
               公告通知
             </h2>
             <div className="set-panel">
-              <div className="set-row col">
-                <p className="set-note">
-                  发出后所有人下次打开软件会弹公告，点「知道了」关闭；显示方式在下面选，默认只弹一次，发新公告才会再弹。
-                </p>
-              </div>
               {notice ? (
                 <div className="set-row col notice-live">
                   <span className="set-label">正在生效</span>
                   <p className="notice-live-title">{notice.title || '（无标题）'}</p>
                   <p className="notice-live-body">{notice.body}</p>
-                  <p className="set-note">{notice.once === false ? '每次打开都显示' : '只显示一次'}</p>
                   <div className="set-actions">
                     <button className="btn danger" onClick={withdrawNotice} disabled={busy}>
                       撤回这条公告
@@ -1207,11 +1190,6 @@ export default function Admin({ user, onBack }) {
                     每次打开都显示
                   </button>
                 </div>
-                <p className="set-note">
-                  {noticeRepeat
-                    ? '每次打开软件都会弹，点「知道了」只关掉这一次。'
-                    : '用户点过「知道了」就不再弹，直到你发新公告。'}
-                </p>
               </div>
               <div className="set-row col">
                 <div className="set-actions">
@@ -1229,11 +1207,6 @@ export default function Admin({ user, onBack }) {
               首页运营配置
             </h2>
             <div className="set-panel">
-              <div className="set-row col">
-                <p className="set-note">
-                  下发到前端首页的运营配置，存 settings 表的 site_config 键。推荐位显示为首页横幅，活动显示为弹窗；按起止时间自动生效和失效，到期后不再显示。
-                </p>
-              </div>
 
               {siteConfigBusy ? (
                 <div className="set-row col">
@@ -1473,11 +1446,6 @@ export default function Admin({ user, onBack }) {
                         每次打开都显示
                       </button>
                     </div>
-                    <p className="set-note">
-                      {siteConfigDraft.activity.once === false
-                        ? '每次打开软件都会弹，点按钮只关掉这一次。'
-                        : '用户点过按钮后就不再弹，改内容或换一条活动才会再弹。'}
-                    </p>
                   </div>
 
                   <div className="set-row col">

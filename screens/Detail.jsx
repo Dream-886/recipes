@@ -253,16 +253,10 @@ export default function Detail({ recipe, onBack, onEdit, onDelete, onCopy, onSta
       {!ingredients.length && !steps.length ? (
         <div className="empty small">
           <h2>这条菜谱还没有内容</h2>
-          <p>在右上角的 ··· 里点「编辑」，把食材和做法补上。</p>
         </div>
       ) : null}
 
       <footer className="detail-foot">
-        {square ? (
-          <p className="cook-line">来自 @{recipe.authorName || '未署名'} 的菜谱</p>
-        ) : (
-          <p>最后编辑于 {relativeTime(recipe.updatedAt)}</p>
-        )}
         {square ? null : (
           <button
             className={`btn danger${sure ? ' sure' : ''}`}

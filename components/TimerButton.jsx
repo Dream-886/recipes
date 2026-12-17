@@ -117,7 +117,6 @@ export function TimerSheet({ open, onClose, pending, onReplace }) {
             </button>
           )}
         </div>
-        <p className="timer-hint">关了面板计时也继续，顶部有小指示。</p>
       </div>
     </Portal>
   );

@@ -609,7 +609,6 @@ export default function App() {
         <div className="auth-brand">
           <span className="auth-mark">灼</span>
           <h1>等管理员通过</h1>
-          <p>账号建好了，管理员点了通过就能进灼记</p>
         </div>
         <button type="button" className="btn primary auth-submit" onClick={() => refreshAuth()}>
           看看通过了没

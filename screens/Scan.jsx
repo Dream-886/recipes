@@ -586,16 +586,6 @@ export default function Scan({ onParsed, onBack, leaveGuard, onBusy }) {
                   ? '正在整理抖音图文'
                   : '正在识别菜谱'}
             </h2>
-            <p className="live-sub">
-              <i className="live-dot" />
-              {runMode === 'formula'
-                ? '豆包 Pro 读标签 · Lite 复核配比 · 约半分钟'
-                : runMode === 'link'
-                  ? '解析分享链接并读图 · 一般要半分钟到一分钟'
-                  : multi
-                    ? `共 ${queue.total} 张 · 会拼成同一道菜`
-                    : 'AI 读图 · 一般在几秒内'}
-            </p>
           </div>
 
           {/* 识别中途拿不到任何真内容（接口一次返回），所以不放占位卡片；
@@ -672,14 +662,6 @@ export default function Scan({ onParsed, onBack, leaveGuard, onBusy }) {
             <button className="btn ghost live-cancel" onClick={stop}>
               取消
             </button>
-            <p className="live-foot">
-              <Icon name="check" size={13} />
-              {runMode === 'link'
-                ? '链接只用来读取图文，不保存原图。'
-                : runMode === 'formula'
-                  ? '照片只用来识别标签，用完即弃、不存档。'
-                  : '照片只用来识别，认完不留存。'}
-            </p>
           </div>
         </div>
       ) : phase === 'error' ? (
@@ -753,13 +735,6 @@ export default function Scan({ onParsed, onBack, leaveGuard, onBusy }) {
               </button>
             </div>
           )}
-          <p className="fail-foot">
-            {failMode === 'formula'
-              ? '照片只用于识别，用完即弃、不存档；换一张清楚点的标签再试。'
-              : failMode === 'link'
-                ? '没有读取到菜谱内容，换个链接或截图试试。'
-                : '这张照片已经丢掉了，没有留在服务器上。'}
-          </p>
         </div>
       ) : (
         <>
@@ -768,22 +743,11 @@ export default function Scan({ onParsed, onBack, leaveGuard, onBusy }) {
               <Icon name="sparkle" size={16} />
               AI 识别
             </span>
-            {remaining != null ? <span className="scan-remain">今日还剩 {remaining} 次</span> : null}
             <h1>
               拍张照片或贴个链接，
               <br />
               我来整理成菜谱
             </h1>
-            <p>
-              手写配方、印刷菜单、拍下做好的菜都行；抖音图文帖直接贴分享链接，拍瓶身配料表也能反推料汁。
-              AI 会填好菜名、食材和步骤，存之前可以逐条改。
-            </p>
-            {liteQuota ? (
-              <p className="scan-quota">
-                复核模型 Lite 免费额度：剩 {wan(liteQuota.remaining)} / 已用 {wan(liteQuota.used)} / 共{' '}
-                {wan(liteQuota.total)} token
-              </p>
-            ) : null}
           </div>
 
           <div className="scan-actions">
@@ -822,9 +786,7 @@ export default function Scan({ onParsed, onBack, leaveGuard, onBusy }) {
                     </div>
                   ))}
                 </div>
-              ) : (
-                <p className="hint">先拍瓶身背面的配料表；有营养成分表的话再拍一张，最多 2 张。</p>
-              )}
+              ) : null}
               {formulaError ? <p className="link-error">{formulaError}</p> : null}
               <div className="formula-add">
                 <button
@@ -852,15 +814,6 @@ export default function Scan({ onParsed, onBack, leaveGuard, onBusy }) {
                   开始反推
                 </button>
               </div>
-              <p className="hint">
-                第一张配料表、第二张营养成分表；只有配料表也能试，但会标置信度较低。反推结果是近似配方，非原厂配方。
-              </p>
-              {liteQuota ? (
-                <p className="formula-quota">
-                  复核模型 Lite 免费额度：剩 {wan(liteQuota.remaining)} / 已用 {wan(liteQuota.used)} / 共{' '}
-                  {wan(liteQuota.total)} token
-                </p>
-              ) : null}
             </div>
           ) : linkMode ? (
             <div className="paste link-paste">
@@ -889,7 +842,6 @@ export default function Scan({ onParsed, onBack, leaveGuard, onBusy }) {
                   解析成菜谱
                 </button>
               </div>
-              <p className="hint">目前支持抖音图文帖（多图帖子）；视频帖可以先截图或拍照识别。</p>
             </div>
           ) : (
             <>
@@ -922,9 +874,7 @@ export default function Scan({ onParsed, onBack, leaveGuard, onBusy }) {
                 <Icon name="chevron" size={16} />
               </button>
 
-              <div className="or">
-                <span>或者</span>
-              </div>
+              <div className="or" />
 
               {pasting ? (
                 <div className="paste">
@@ -943,7 +893,6 @@ export default function Scan({ onParsed, onBack, leaveGuard, onBusy }) {
                       整理成菜谱
                     </button>
                   </div>
-                  <p className="hint">不用排版，认出「食材」「做法」这样的词就够了。</p>
                 </div>
               ) : (
                 <div className="paste-entry">
@@ -969,11 +918,6 @@ export default function Scan({ onParsed, onBack, leaveGuard, onBusy }) {
             </>
           )}
 
-          <p className="scan-foot">
-            <Icon name="check" size={14} />
-            {error ? '' : '照片和链接内容只用于 AI 识别，用完即弃、不存档。'}
-            {' '}手写字迹容易认错，存之前可以逐条改。
-          </p>
         </>
       )}
 

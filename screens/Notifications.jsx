@@ -131,7 +131,6 @@ export default function Notifications({ onBack, onUnread }) {
               <Icon name="bell" size={38} width={1.6} />
             </span>
             <h2>还没有通知</h2>
-            <p>管理员发公告、账号有变化，都会出现在这里。</p>
           </div>
         ) : null}
       </PullToRefresh>

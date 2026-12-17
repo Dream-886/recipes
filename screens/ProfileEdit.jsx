@@ -116,14 +116,10 @@ export default function ProfileEdit({ user, onBack, onSaved }) {
                 enterKeyHint="done"
               />
             </label>
-            <p className="set-note">昵称会显示在菜谱作者上，改了之后你已经加的菜谱也跟着变。</p>
           </div>
           <div className="set-row">
             <span className="set-label">用户名</span>
             <span className="set-value">@{user ? user.username : ''}</span>
-          </div>
-          <div className="set-row col">
-            <p className="set-note">用户名是登录用的，建好之后不能改。</p>
           </div>
         </div>
       </section>
@@ -150,7 +146,6 @@ export default function ProfileEdit({ user, onBack, onSaved }) {
                 </button>
               ))}
             </div>
-            <p className="set-note">称号会显示在名字后面。带「仅管理员」的只有管理员能戴。</p>
           </div>
         </div>
       </section>

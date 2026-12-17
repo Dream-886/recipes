@@ -66,7 +66,6 @@ export default function Points({ onBack }) {
               </span>
             </div>
           ))}
-          {!list.length && !error ? <p className="set-note">还没有积分记录。</p> : null}
         </div>
       </section>
     </div>

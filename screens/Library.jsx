@@ -287,9 +287,6 @@ export default function Library({ recipes, query, onQuery, tag, onTag, onOpen, o
       <header className="lib-head">
         <div>
           <h1>我的菜谱</h1>
-          <p className="lib-sub">
-            {recipes.length ? `已收好 ${recipes.length} 道配方` : '把配方一张张收进来'}
-          </p>
         </div>
         {actions}
       </header>
@@ -379,7 +376,6 @@ export default function Library({ recipes, query, onQuery, tag, onTag, onOpen, o
             <Icon name="bowl" size={44} width={1.6} />
           </span>
           <h2>你还没有加过菜谱</h2>
-          <p>拍一张配方照片，我会把菜名、食材和步骤整理好存进来；也可以手动写一条。</p>
           <div className="empty-actions">
             <button className="btn primary" onClick={onScan}>
               <Icon name="sparkle" size={18} />
@@ -393,7 +389,6 @@ export default function Library({ recipes, query, onQuery, tag, onTag, onOpen, o
       ) : (
         <div className="empty small">
           <h2>没有找到{query ? `「${query}」` : '这个分类'}的菜谱</h2>
-          <p>换个词试试，菜名、食材、做法都能搜。</p>
           <div className="empty-actions">
             <button className="btn ghost" onClick={() => { onQuery(''); onTag(''); }}>
               看全部菜谱
@@ -452,9 +447,6 @@ export default function Library({ recipes, query, onQuery, tag, onTag, onOpen, o
 
             {searching ? (
               <>
-                <p className="result-count">
-                  {scope === 'square' ? '广场里' : ''}找到 <b>{results.length}</b> 道菜谱
-                </p>
                 {results.length ? (
                   <div className="wx-list search-list">
                     {results.map(({ recipe, hint }) => (
@@ -472,7 +464,6 @@ export default function Library({ recipes, query, onQuery, tag, onTag, onOpen, o
                 ) : (
                   <div className="empty small">
                     <h2>没有搜到「{query}」</h2>
-                    <p>换个词试试，菜名、食材、做法都能搜。</p>
                     {squareHits ? (
                       <div className="empty-actions">
                         <button className="btn ghost" onClick={() => setScope('square')}>
@@ -485,10 +476,8 @@ export default function Library({ recipes, query, onQuery, tag, onTag, onOpen, o
               </>
             ) : (
               <>
-                <p className="search-hint">菜名、食材、做法都能搜</p>
                 {searchTags.length ? (
                   <>
-                    <p className="search-sub">试试搜这些</p>
                     <div className="chips search-chips">
                       {searchTags.map((name) => (
                         <button key={name} className="chip" onClick={() => onQuery(name)}>
@@ -498,15 +487,6 @@ export default function Library({ recipes, query, onQuery, tag, onTag, onOpen, o
                     </div>
                   </>
                 ) : null}
-                <p className="search-count">
-                  {scope === 'square'
-                    ? square.length
-                      ? `广场里现在有 ${square.length} 道菜谱`
-                      : '广场还空着，等别人加菜'
-                    : recipes.length
-                      ? `库里现在有 ${recipes.length} 道菜谱`
-                      : '库还是空的，先去加一道'}
-                </p>
               </>
             )}
           </div>

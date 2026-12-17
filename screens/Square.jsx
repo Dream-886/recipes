@@ -129,9 +129,6 @@ export default function Square({ recipes, myId, onOpen, user, onProfile, addedFr
       <header className="lib-head">
         <div>
           <h1>菜谱广场</h1>
-          <p className="lib-sub">
-            {recipes.length ? `大家一共做了 ${recipes.length} 道菜` : '等有人加了菜，这里就会热闹起来'}
-          </p>
         </div>
         <div className="lib-head-actions">
           {onProfile ? (
@@ -176,7 +173,6 @@ export default function Square({ recipes, myId, onOpen, user, onProfile, addedFr
             <Icon name="grid" size={40} width={1.6} />
           </span>
           <h2>广场还空着</h2>
-          <p>这里放别人加的菜谱。你去加一道，别人也能在这儿看到。</p>
         </div>
       )}
     </div>

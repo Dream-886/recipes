@@ -202,9 +202,7 @@ export default function Editor({ initial, banner, warnings, rawText, onSave, onC
                     <li key={word}>{word}</li>
                   ))}
                 </ul>
-              ) : (
-                <p>检查一下食材和步骤，改好再保存。</p>
-              )}
+              ) : null}
             </div>
           </div>
         ) : null}

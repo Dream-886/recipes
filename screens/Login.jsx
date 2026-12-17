@@ -81,7 +81,6 @@ export default function Login({ onDone, notice }) {
       <div className="auth-brand">
           <span className="auth-mark">灼</span>
           <h1>账号建好了</h1>
-          <p>把下面这串记在备忘录里，忘了密码就靠它</p>
         </div>
         <div className="auth-recover">
           <span>恢复码</span>
@@ -111,7 +110,6 @@ export default function Login({ onDone, notice }) {
       <div className="auth-brand">
         <span className="auth-mark">灼</span>
         <h1>灼记</h1>
-        <p>一家人加的菜，谁打开都看得见</p>
       </div>
 
       <div className="set-seg auth-seg" role="tablist">
