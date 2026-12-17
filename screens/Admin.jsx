@@ -1317,8 +1317,8 @@ export default function Admin({ user, onBack }) {
             </h2>
             <div className="set-panel">
               <div className="set-row col">
-                <span className="set-label">配图模型</span>
-                <div className="set-seg wide">
+                <span className="set-label">配图模型 · Seedream</span>
+                <div className="set-seg wide model-seg">
                   {(covers && covers.models
                     ? covers.models
                     : [
@@ -1334,7 +1334,7 @@ export default function Admin({ user, onBack }) {
                       onClick={() => saveImageModel(item.id)}
                       disabled={busy || coverBusy || (site.imageModel || '4.0') === item.id}
                     >
-                      {item.label}
+                      {item.id}
                     </button>
                   ))}
                 </div>

@@ -1577,15 +1577,20 @@ button:focus-visible, input:focus-visible, textarea:focus-visible {
   padding: 3px;
   border-radius: 12px;
   background: var(--paper-2);
+  min-width: 0;
+  max-width: 100%;
 }
 .set-seg button {
   min-height: 34px;
+  min-width: 0;
   padding: 0 11px;
   border-radius: 9px;
   font-size: 13px;
   font-weight: 500;
   color: var(--muted);
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
   transition: background 0.18s ease, color 0.18s ease;
 }
 .set-seg button.on {
@@ -1596,6 +1601,7 @@ button:focus-visible, input:focus-visible, textarea:focus-visible {
 }
 .set-seg.wide { width: 100%; }
 .set-seg.wide button { min-height: 38px; font-size: 13.5px; }
+.set-seg.model-seg button { padding: 0 6px; font-size: 13px; }
 
 .set-swatches { display: flex; gap: 13px; padding-right: 2px; }
 .set-swatch { position: relative; width: 36px; height: 36px; border-radius: 50%; }
