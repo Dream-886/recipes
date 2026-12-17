@@ -4,6 +4,7 @@ import { pushLocalToCloud } from '../lib/cloud.js';
 import { THEMES, setTheme, useTheme } from '../lib/theme.js';
 import { useSkin } from '../lib/skin.js';
 import { checkVersion, currentVersion, refreshApp } from '../lib/version.js';
+import { APP_VERSION, CHANGELOG } from '../lib/changelog.js';
 
 function readFileText(file) {
   if (typeof file.text === 'function') return file.text();
@@ -22,6 +23,7 @@ export default function Settings({ recipes, onBack }) {
   const [refreshing, setRefreshing] = useState(false);
   const [buildVersion] = useState(() => currentVersion());
   const [status, setStatus] = useState('');
+  const [showChangelog, setShowChangelog] = useState(false);
 
   useEffect(() => {
     if (!status) return undefined;
@@ -63,6 +65,38 @@ export default function Settings({ recipes, onBack }) {
     }
   };
 
+
+  if (showChangelog) {
+    return (
+      <div className="settings screen-enter">
+        <header className="bar">
+          <button className="round plain" onClick={() => setShowChangelog(false)} aria-label="返回">
+            <Icon name="back" size={20} />
+          </button>
+          <strong>更新日志</strong>
+          <span className="bar-spacer" />
+        </header>
+        <div className="changelog-list">
+          {CHANGELOG.map((entry, index) => (
+            <article className="changelog-item" key={entry.version}>
+              <div className="changelog-head">
+                <b>
+                  {entry.version}
+                  {index === 0 ? <span className="changelog-current">当前版本</span> : null}
+                </b>
+                <span>{entry.time}</span>
+              </div>
+              <ul>
+                {entry.items.map((item) => (
+                  <li key={item}>{item}</li>
+                ))}
+              </ul>
+            </article>
+          ))}
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="settings screen-enter">
@@ -143,7 +177,7 @@ export default function Settings({ recipes, onBack }) {
         <div className="set-panel">
           <div className="set-row">
             <span className="set-label">版本</span>
-            <span className="set-value">1.5</span>
+            <span className="set-value">{APP_VERSION}</span>
           </div>
           {buildVersion ? (
             <div className="set-row">
@@ -151,6 +185,13 @@ export default function Settings({ recipes, onBack }) {
               <span className="set-value">{buildVersion}</span>
             </div>
           ) : null}
+          <button type="button" className="set-row set-row-btn" onClick={() => setShowChangelog(true)}>
+            <span className="set-label">更新日志</span>
+            <span className="set-value changelog-link">
+              {CHANGELOG.length} 个版本
+              <Icon name="chevron" size={15} />
+            </span>
+          </button>
         </div>
       </section>
 

@@ -1897,3 +1897,41 @@ button:focus-visible, input:focus-visible, textarea:focus-visible {
   color: var(--muted);
   font-variant-numeric: tabular-nums;
 }
+
+/* ── 设置 · 更新日志 ─────────────────────────────────── */
+.set-row-btn { width: 100%; text-align: left; cursor: pointer; }
+.set-row-btn:active { background: var(--paper-2); }
+.changelog-link { display: flex; align-items: center; gap: 4px; }
+.changelog-list { display: flex; flex-direction: column; gap: 12px; padding: 8px 16px 110px; }
+.changelog-item {
+  padding: 14px 16px;
+  border-radius: 18px;
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.changelog-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 8px;
+}
+.changelog-head b {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 17px;
+  font-weight: 700;
+  color: var(--ink);
+}
+.changelog-head > span { font-size: 11.5px; color: var(--muted); white-space: nowrap; }
+.changelog-current {
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: var(--accent-soft, var(--paper-2));
+  color: var(--accent, var(--ink));
+  font-size: 10.5px;
+  font-weight: 600;
+}
+.changelog-item ul { margin: 0; padding-left: 16px; display: flex; flex-direction: column; gap: 6px; }
+.changelog-item li { font-size: 13.5px; line-height: 1.6; color: var(--ink); }
