@@ -1618,6 +1618,31 @@ async function generateRecipeCover(request, env, user, recipeId, options = {}) {
   return json({ ok: true, recipe: toRecipe(updated), model: model.id, label: model.label });
 }
 
+// 前端把 AI 封面压成小图后传回来，替换原图并换一个新 key：
+// 新 key 既避开旧响应可能存在的长期缓存，也让列表和详情共用同一张优化后的图。
+async function optimizeRecipeCover(request, env, user, recipeId) {
+  const row = await env.DB.prepare('SELECT * FROM recipes WHERE id = ?1 AND deleted = 0').bind(recipeId).first();
+  if (!row) return json({ error: '没有这道菜' }, 404);
+  if (!isAdmin(user) && row.author_id && row.author_id !== user.id) return json({ error: '只有作者能处理配图' }, 403);
+  const oldMatch = String(row.ai_cover || '').match(/\/api\/photos\/([a-zA-Z0-9]+)/);
+  if (!oldMatch) return json({ error: '没有可优化的配图' }, 400);
+  const buffer = await request.arrayBuffer();
+  if (!buffer.byteLength || buffer.byteLength > 2 * 1024 * 1024) return json({ error: '图片太大' }, 413);
+  const type = request.headers.get('content-type') || 'image/jpeg';
+  const key = `ai${newKey()}`;
+  await storeGeneratedPhoto(env, key, buffer, type);
+  const origin = new URL(request.url).origin;
+  const coverUrl = `${origin}/api/photos/${key}`;
+  const oldKey = oldMatch[1];
+  await env.DB.batch([
+    env.DB.prepare('UPDATE recipes SET ai_cover = ?2 WHERE id = ?1').bind(recipeId, coverUrl),
+    env.DB.prepare('DELETE FROM photo_chunks WHERE key = ?1').bind(oldKey),
+    env.DB.prepare('DELETE FROM photo_meta WHERE key = ?1').bind(oldKey),
+  ]);
+  const updated = await env.DB.prepare('SELECT * FROM recipes WHERE id = ?1').bind(recipeId).first();
+  return json({ ok: true, recipe: toRecipe(updated) });
+}
+
 async function aiImageQuota(env) {
   let counts = {};
   try {
@@ -2960,6 +2985,14 @@ async function handle(request, env) {
         const gate = pendingGate(user);
         if (gate) return gate;
         return generateRecipeCover(request, env, user, decodeURIComponent(coverMatch[1]), { admin: false });
+      }
+
+      const coverOptMatch = path.match(/^\/api\/recipes\/([^/]+)\/ai-cover\/optimized$/);
+      if (coverOptMatch && request.method === 'POST') {
+        if (!user) return unauthorized();
+        const gate = pendingGate(user);
+        if (gate) return gate;
+        return optimizeRecipeCover(request, env, user, decodeURIComponent(coverOptMatch[1]));
       }
 
       if (path === '/api/recipes') {

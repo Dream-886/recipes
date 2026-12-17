@@ -7,9 +7,13 @@ const urls = new Map();
 const pending = new Map();
 
 // 云端的照片直接就是一个地址，大图和缩略图共用 key，靠 ?k=thumb 区分。
+// AI 封面只存一份压缩后的图，列表和详情共用同一个地址，浏览器只下载一次。
 const isRemote = (id) => typeof id === 'string' && /^https?:\/\//.test(id);
-const remoteUrl = (id, kind) =>
-  kind === 'thumb' ? `${id}${id.includes('?') ? '&' : '?'}k=thumb` : id;
+const isAiCover = (id) => typeof id === 'string' && /\/api\/photos\/ai[0-9a-zA-Z]+/.test(id);
+const remoteUrl = (id, kind) => {
+  if (isAiCover(id)) return id;
+  return kind === 'thumb' ? `${id}${id.includes('?') ? '&' : '?'}k=thumb` : id;
+};
 
 function loadUrl(id, kind) {
   if (isRemote(id)) return Promise.resolve(remoteUrl(id, kind));

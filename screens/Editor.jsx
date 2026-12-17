@@ -242,6 +242,12 @@ export default function Editor({ initial, banner, warnings, rawText, onSave, onC
               </button>
             </div>
           ))}
+          {!photos.length && initial.aiCover ? (
+            <div className="photo-tile ai-cover-tile" key="ai-cover">
+              <Photo id={initial.aiCover} kind="thumb" title={title} />
+              <span className="photo-badge">AI 封面</span>
+            </div>
+          ) : null}
           {photos.length < MAX_PHOTOS ? (
             <button className="photo-add" onClick={() => fileInput.current && fileInput.current.click()} disabled={reading}>
               <Icon name={reading ? 'clock' : 'plus'} size={22} />
