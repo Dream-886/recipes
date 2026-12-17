@@ -14,7 +14,6 @@ export default function Detail({ recipe, onBack, onEdit, onDelete, onCopy, onSta
   const images = realImages.length ? realImages : (recipe.aiCover ? [recipe.aiCover] : []);
   const [page, setPage] = useState(0);
   const [viewing, setViewing] = useState(false);
-  const [sure, setSure] = useState(false);
   const [more, setMore] = useState(false);
   const [moreSure, setMoreSure] = useState(false);
   const gallery = useRef(null);
@@ -258,23 +257,6 @@ export default function Detail({ recipe, onBack, onEdit, onDelete, onCopy, onSta
           <h2>这条菜谱还没有内容</h2>
         </div>
       ) : null}
-
-      <footer className="detail-foot">
-        {square ? null : (
-          <button
-            className={`btn danger${sure ? ' sure' : ''}`}
-            onClick={() => {
-              if (sure) onDelete();
-              else {
-                setSure(true);
-                setTimeout(() => setSure(false), 3200);
-              }
-            }}
-          >
-            {sure ? '再点一次，删除这条菜谱' : '删除这条菜谱'}
-          </button>
-        )}
-      </footer>
 
       {more ? (
         <Portal>
