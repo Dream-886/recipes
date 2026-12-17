@@ -1129,11 +1129,12 @@ function formulaReviewPrompt(label, version = 'home') {
         '6. 步骤按现制做法写清楚（可含后厨批量操作要点：投料顺序、火候与时间、冷却分装、冷藏 3–5 天或按份冷冻）；标签缺配料表或营养信息太少时 confidence 标 low 并在 caveats 里说明，不要虚构与产品明显无关的配料，但可用常见厨房食材补全并说明是近似复刻、不是原厂配方。',
       ];
   const schema = mode.id === 'factory'
-    ? `{"name":"料汁/菜谱名称（如：蒜蓉辣酱（工厂复刻版））","desc":"一句话简介","serving":"成品约（按标签净含量，如 200ml / 150g）","time":"约 XX 分钟（含杀菌灌装）","tags":["复刻料汁","凉拌"],"ingredients":[{"name":"配料名","amount":"如 30g / 15%"}],"steps":["步骤1","步骤2"],"additivePlan":[{"name":"食品添加剂名","role":"功能类别与作用","homeAlternative":"${mode.altField}"}],"nutritionCheck":{"labelBasis":"每100g","labelSodiumMg":3200,"saltEquivalentG":8.1,"note":"按配方估算的钠/糖与标签的对照说明"},"confidence":"high|medium|low","caveats":["需要用户注意的点"]}`
-    : `{"name":"料汁/菜谱名称（如：蒜蓉辣酱（家庭厨房复刻版））","desc":"一句话简介","serving":"成品约 300–500g（可等比放大）","time":"制作耗时","tags":["复刻料汁","凉拌"],"ingredients":[{"name":"配料名","amount":"如 25g 或 2勺"}],"steps":["步骤1","步骤2"],"additivePlan":[],"nutritionCheck":{"labelBasis":"每100g","labelSodiumMg":3200,"saltEquivalentG":8.1,"note":"按配方估算的钠/糖与标签的对照说明"},"confidence":"high|medium|low","caveats":["需要用户注意的点"]}`;
+    ? `{"name":"料汁/菜谱名称（如：蒜蓉辣酱（AI反推复刻））","desc":"一句话简介","serving":"成品约（按标签净含量，如 200ml / 150g）","time":"约 XX 分钟（含杀菌灌装）","tags":["复刻料汁","凉拌"],"ingredients":[{"name":"配料名","amount":"如 30g / 15%"}],"steps":["步骤1","步骤2"],"additivePlan":[{"name":"食品添加剂名","role":"功能类别与作用","homeAlternative":"${mode.altField}"}],"nutritionCheck":{"labelBasis":"每100g","labelSodiumMg":3200,"saltEquivalentG":8.1,"note":"按配方估算的钠/糖与标签的对照说明"},"confidence":"high|medium|low","caveats":["需要用户注意的点"]}`
+    : `{"name":"料汁/菜谱名称（如：蒜蓉辣酱（AI反推复刻））","desc":"一句话简介","serving":"成品约 300–500g（可等比放大）","time":"制作耗时","tags":["复刻料汁","凉拌"],"ingredients":[{"name":"配料名","amount":"如 25g 或 2勺"}],"steps":["步骤1","步骤2"],"additivePlan":[],"nutritionCheck":{"labelBasis":"每100g","labelSodiumMg":3200,"saltEquivalentG":8.1,"note":"按配方估算的钠/糖与标签的对照说明"},"confidence":"high|medium|low","caveats":["需要用户注意的点"]}`;
   return [
     '你是中餐与调味品配方研发顾问。用户拍了一款市售调味料/料汁的瓶身标签，下面是从标签识别出的配料表和营养成分表（有些数据可能缺失）。',
     `本次要出的版本：${mode.label} —— ${mode.brief}。请按这个版本的要求反推配方，并认真核对营养约束。`,
+    '菜名 name 末尾括号里的字统一写「（AI反推复刻）」，不要在菜名里写“家庭厨房版”或“工厂版”。',
     '原始标签数据：',
     JSON.stringify(label),
     '只输出一个 JSON 对象，不要任何解释文字、不要 markdown 代码块。',
@@ -1364,9 +1365,11 @@ async function aiFormula(request, env, user) {
   await recordAiUsage(env, user, liteUsage, LITE_MODEL);
 
   const formula = normalizeFormula(formulaRaw);
-  if (!formula.name) {
-    formula.name = label.product.name ? `${label.product.name}（复刻版）` : '复刻料汁';
-  }
+  // 菜名统一以「（AI反推复刻）」结尾：模型可能还是按旧写法带了「家庭厨房复刻版 / 工厂复刻版 / 复刻版」，
+  // 这里统一剥掉旧的复刻后缀再补上标准后缀，括号里只留 AI反推复刻。
+  const stripSuffix = (name) => String(name || '').replace(/（[^（）]*(?:复刻|AI反推)[^（）]*）\s*$/, '').trim();
+  const baseName = stripSuffix(formula.name) || stripSuffix(label.product.name) || (label.product.name ? String(label.product.name).trim() : '料汁');
+  formula.name = `${baseName || '料汁'}（AI反推复刻）`;
   if (label.nutrition.sodiumMg != null) {
     const salt = Math.round((label.nutrition.sodiumMg * 2.54 / 1000) * 10) / 10;
     if (!formula.nutritionCheck) {

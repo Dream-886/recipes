@@ -510,7 +510,7 @@ export default function Scan({ onParsed, onBack, leaveGuard, onBusy }) {
           .join('\n');
       onParsed(
         {
-          title: recipe.name || (productName ? `${productName}（复刻版）` : '复刻料汁'),
+          title: recipe.name || (productName ? `${productName}（AI反推复刻）` : '料汁（AI反推复刻）'),
           servings: recipe.serving || '',
           time: recipe.time || '',
           tags: Array.from(new Set(['复刻料汁', versionLabel, ...(recipe.tags || [])])).slice(0, 8),
