@@ -21,6 +21,12 @@ const SAMPLE = `红烧肉（3人份）
 
 const MAX_PAGES = 6;
 const FORMULA_MAX = 2;
+// 配料表反推的三个版本：家庭版（默认）/ 厨房版 / 工厂版。
+const FORMULA_VERSIONS = [
+  { id: 'home', label: '家庭版' },
+  { id: 'kitchen', label: '厨房版' },
+  { id: 'factory', label: '工厂版' },
+];
 const wan = (value) => {
   const n = Number(value || 0);
   if (n >= 10000) return `${(n / 10000).toFixed(1)} 万`;
@@ -56,6 +62,7 @@ export default function Scan({ onParsed, onBack, leaveGuard, onBusy }) {
   // 配料表反推料汁：先选 1-2 张照片，再提交给 Pro 读标签 + Lite 复核。
   const [formulaMode, setFormulaMode] = useState(false);
   const [formulaShots, setFormulaShots] = useState([]);
+  const [formulaVersion, setFormulaVersion] = useState('home');
   const [formulaError, setFormulaError] = useState('');
   // 这一轮是照片识别、链接导入还是配料表反推：识别中页和失败页按它换文案。
   const [runMode, setRunMode] = useState('photo');
@@ -319,6 +326,7 @@ export default function Scan({ onParsed, onBack, leaveGuard, onBusy }) {
     setPasting(false);
     setLinkError('');
     setFormulaError('');
+    setFormulaVersion('home');
     setFormulaMode(true);
   };
 
@@ -406,6 +414,8 @@ export default function Scan({ onParsed, onBack, leaveGuard, onBusy }) {
   const startFormula = async () => {
     const files = formulaShots.map((shot) => shot.file).slice(0, FORMULA_MAX);
     if (!files.length) return;
+    const version = formulaVersion;
+    const versionLabel = (FORMULA_VERSIONS.find((item) => item.id === version) || FORMULA_VERSIONS[0]).label;
     const myRun = (runId.current += 1);
     const mine = () => alive.current && runId.current === myRun;
 
@@ -444,7 +454,7 @@ export default function Scan({ onParsed, onBack, leaveGuard, onBusy }) {
       }
       if (!mine()) return;
       setPhase('running');
-      const result = await aiFormula(images);
+      const result = await aiFormula(images, version);
       if (!mine()) return;
 
       const recipe = result && result.recipe;
@@ -456,7 +466,8 @@ export default function Scan({ onParsed, onBack, leaveGuard, onBusy }) {
       const productName = (label.product && label.product.name) || '';
       const additive = (formula.additivePlan || []).map((item) => {
         const role = item.role ? `（${item.role}）` : '';
-        const alt = item.homeAlternative ? ` → 家庭版：${item.homeAlternative}` : '';
+        const altLabel = version === 'factory' ? '工厂工艺/合规' : version === 'kitchen' ? '厨房处理' : '家庭版';
+        const alt = item.homeAlternative ? ` → ${altLabel}：${item.homeAlternative}` : '';
         return `${item.name}${role}${alt}`;
       });
       const check = formula.nutritionCheck;
@@ -471,11 +482,24 @@ export default function Scan({ onParsed, onBack, leaveGuard, onBusy }) {
         if (check.note) checkLines.push(check.note);
       }
       const confidenceText = { high: '高', medium: '中', low: '低' }[formula.confidence] || '中';
+      const disclaimer =
+        version === 'factory'
+          ? '按瓶身配料表反推的工厂量产参考配方，非原厂配方；食品添加剂须符合 GB 2760 及当地法规，正式生产前请做合规审核与小试、稳定性、微生物验证。'
+          : version === 'kitchen'
+            ? '按瓶身配料表反推的厨房批量现制参考配方，非原厂配方，仅供参考。'
+            : '按瓶身配料表反推的近似配方，非原厂配方，仅供参考。';
+      const additiveTitle =
+        version === 'factory'
+          ? '食品添加剂与工厂工艺：'
+          : version === 'kitchen'
+            ? '食品添加剂与厨房处理：'
+            : '原标签里的食品添加剂与家庭替代：';
       const notes = [
         recipe.desc,
-        '按瓶身配料表反推的近似配方，非原厂配方，仅供参考。',
+        disclaimer,
+        `反推版本：${versionLabel}`,
         `反推置信度：${confidenceText}`,
-        additive.length ? `原标签里的食品添加剂与家庭替代：\n${additive.join('\n')}` : '',
+        additive.length ? `${additiveTitle}\n${additive.join('\n')}` : '',
         checkLines.length ? `营养核对：\n${checkLines.join('\n')}` : '',
         productName ? `来源：${productName} 瓶身配料表` : '来源：瓶身配料表',
       ]
@@ -495,7 +519,7 @@ export default function Scan({ onParsed, onBack, leaveGuard, onBusy }) {
           title: recipe.name || (productName ? `${productName}（复刻版）` : '复刻料汁'),
           servings: recipe.serving || '',
           time: recipe.time || '',
-          tags: Array.from(new Set(['复刻料汁', ...(recipe.tags || [])])).slice(0, 8),
+          tags: Array.from(new Set(['复刻料汁', versionLabel, ...(recipe.tags || [])])).slice(0, 8),
           notes,
           ingredients: (recipe.ingredients || []).map((item) => ({ name: item.name, amount: item.amount || '' })),
           steps: recipe.steps || [],
@@ -503,7 +527,7 @@ export default function Scan({ onParsed, onBack, leaveGuard, onBusy }) {
         },
         rawText,
         formula.caveats || (result && result.warnings) || [],
-        '已按配料表反推，请核对',
+        `已按配料表反推（${versionLabel}），请核对`,
       );
     } catch (failure) {
       if (!mine()) return;
@@ -785,6 +809,25 @@ export default function Scan({ onParsed, onBack, leaveGuard, onBusy }) {
                       </button>
                     </div>
                   ))}
+                </div>
+              ) : null}
+              {formulaShots.length ? (
+                <div className="formula-version">
+                  <span className="formula-version-title">选择版本</span>
+                  <div className="set-seg wide" role="tablist" aria-label="选择配方版本">
+                    {FORMULA_VERSIONS.map((item) => (
+                      <button
+                        key={item.id}
+                        type="button"
+                        className={formulaVersion === item.id ? 'on' : ''}
+                        onClick={() => setFormulaVersion(item.id)}
+                        role="tab"
+                        aria-selected={formulaVersion === item.id}
+                      >
+                        {item.label}
+                      </button>
+                    ))}
+                  </div>
                 </div>
               ) : null}
               {formulaError ? <p className="link-error">{formulaError}</p> : null}

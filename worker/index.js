@@ -1095,22 +1095,66 @@ const LABEL_EXTRACT_PROMPT = [
   '4. 只输出 JSON。',
 ].join('\n');
 
-function formulaReviewPrompt(label) {
+const FORMULA_VERSIONS = {
+  home: {
+    id: 'home',
+    label: '家庭版',
+    brief: '普通家庭厨房复刻，小份制作，用家里能买到的调料',
+    altField: '家庭替代/处理方式',
+  },
+  kitchen: {
+    id: 'kitchen',
+    label: '厨房版',
+    brief: '餐厅后厨/私房菜批量现制，1kg 左右批次，用厨房常见商用调料',
+    altField: '厨房可执行的替代/处理方式',
+  },
+  factory: {
+    id: 'factory',
+    label: '工厂版',
+    brief: '食品工厂量产参考配方，10kg 批次、百分比配料表、工艺与食品添加剂方案',
+    altField: '工厂工艺与合规提示（加入顺序、溶解、后段添加、按 GB 2760 及当地法规允许范围使用等）',
+  },
+};
+
+function formulaReviewPrompt(label, version = 'home') {
+  const mode = FORMULA_VERSIONS[version] || FORMULA_VERSIONS.home;
+  const rules = {
+    home: [
+      '1. 配料表顺序按加入量从多到少，前几位可作大致依据；但低于2%的配料不一定按顺序，不要机械照搬比例，要结合菜的常识调整。',
+      '2. 尽量让配方符合标签营养：钠 mg × 2.54 ÷ 1000 = 盐的克数；同时参考糖/碳水、脂肪和能量，不要做出钠或糖明显离谱的配方。',
+      '3. 水、酱油、糖、醋、盐、油、蒜、辣椒等主料尽量给出克数，家庭也可用勺/杯辅助；总重量和成品份量要合理。',
+      '4. 食品添加剂单独放进 additivePlan，说明它在原标签里的作用；家庭版不推荐使用防腐剂（苯甲酸钠、山梨酸钾等），改用冷藏、尽快吃完等办法；增稠剂可用淀粉等家庭食材替代。不要给出防腐剂的具体添加剂量，也不要建议超量或非法添加。',
+      '5. 做法按家庭厨房步骤写清楚，成品份量和保存方式写进 serving/time 或 caveats。',
+      '6. 如果标签缺配料表或营养信息太少，confidence 标 low 并在 caveats 里说明；不要编造标签上没有的配料，可以用常见家庭调料补全，但要说明这是近似复刻，不是原厂配方。',
+    ],
+    kitchen: [
+      '1. 配料表顺序按加入量从多到少，前几位可作大致依据；但低于2%的配料不一定按顺序，不要机械照搬比例，要结合菜的常识调整。',
+      '2. 尽量让配方符合标签营养：钠 mg × 2.54 ÷ 1000 = 盐的克数；同时参考糖/碳水、脂肪和能量，不要做出钠或糖明显离谱的配方。',
+      '3. 按 1kg 左右（或 500g–2kg）一个后厨批次给配方，所有主料给出克数和百分比；可以使用厨房常见的商用调味料（如鸡精、浓缩鸡汁、蚝油、鱼露、酵母抽提物等），总重量和成品份量要合理。',
+      '4. 食品添加剂单独放进 additivePlan，说明它原标签里的作用和在厨房里可执行的替代/处理方式（例如增稠用淀粉、防腐靠冷藏或当天用完、增鲜用鸡精/高汤等）；厨房现制版不推荐直接使用防腐剂，不要给出防腐剂添加量，也不要建议超量或非法添加。',
+      '5. 步骤写出后厨批量操作要点：预处理/打碎、投料顺序、火候与时间、冷却分装、冷藏保存天数（如 3–5 天）和适用场景。',
+      '6. 如果标签缺配料表或营养信息太少，confidence 标 low 并在 caveats 里说明；不要编造标签上没有的配料，可以用常见厨房调料补全，但要说明这是近似复刻，不是原厂配方。',
+    ],
+    factory: [
+      '1. 以食品工厂量产为背景，按 10kg 批次给配方；所有配料都给出克/千克用量和百分比（%），百分比合计约 100%，总量与成品份量要合理。',
+      '2. 配料表顺序按标签原顺序，低于2%的配料要明确标注为估算；结合标签营养做平衡：钠 mg × 2.54 ÷ 1000 = 盐的克数，同时参考糖/碳水、脂肪和能量。',
+      '3. 保留标签上能合理推断的食品添加剂，并补全实现该风味和货架期通常需要的添加剂功能类别（如增味剂、增稠剂、乳化剂、防腐剂、酸度调节剂、着色剂、食用香精等）。在 additivePlan 的 homeAlternative 字段里写工厂工艺与合规提示（加入顺序、先溶解后加入、后段添加、杀菌/灌装配合、按 GB 2760 及当地法规允许范围使用，具体限量以国标和工艺试验为准）。绝对不要给出违法或超限量用法。',
+      '4. 步骤要写清生产工艺：原料预处理、称量、混合/胶体磨/均质、加热或杀菌（温度与时间）、灌装、冷却、检验；写出关键控制点（如 pH、糖度/盐度、固形物、杀菌条件）和保质期估算。',
+      '5. caveats 必须明确提醒：这是按公开标签反推的参考配方，不是原厂配方；食品添加剂使用与标签标识须符合 GB 2760、GB 7718 及当地食品生产许可法规；正式生产前要做小试、稳定性和微生物验证。',
+      '6. 如果标签缺配料表或营养信息太少，confidence 标 low 并在 caveats 里说明；无法从标签确认的工艺参数要标成估算/需要小试确认，不要编造标签上没有的配料。',
+    ],
+  }[version] || [];
   return [
     '你是中餐与调味品配方研发顾问。用户拍了一款市售调味料/料汁的瓶身标签，下面是从标签识别出的配料表和营养成分表（有些数据可能缺失）。',
-    '请根据配料表、营养数据和家庭厨房常识，反推一版适合家庭复刻的近似配方，并认真核对营养约束。',
+    `本次要出的版本：${mode.label} —— ${mode.brief}。请按这个版本的要求反推近似配方，并认真核对营养约束。`,
     '原始标签数据：',
     JSON.stringify(label),
     '只输出一个 JSON 对象，不要任何解释文字、不要 markdown 代码块。',
     'JSON 结构固定为：',
-    '{"name":"料汁/菜谱名称（如：蒜蓉辣酱（复刻版））","desc":"一句话简介","serving":"成品约 XX 克 / XX 毫升","time":"制作耗时","tags":["复刻料汁","凉拌"],"ingredients":[{"name":"食材/调料名","amount":"用量，如 25g 或 2勺"}],"steps":["步骤1","步骤2"],"additivePlan":[{"name":"食品添加剂名","role":"作用","homeAlternative":"家庭版处理方式"}],"nutritionCheck":{"labelBasis":"每100g","labelSodiumMg":3200,"saltEquivalentG":8.1,"note":"按配方估算的钠/糖与标签的对照说明"},"confidence":"high|medium|low","caveats":["需要用户注意的点"]}',
+    `{"name":"料汁/菜谱名称（如：蒜蓉辣酱（${mode.label}复刻））","desc":"一句话简介","serving":"成品约 XX 克 / XX 毫升","time":"制作耗时","tags":["复刻料汁","凉拌"],"ingredients":[{"name":"食材/调料名","amount":"用量（${version === 'factory' ? '如 500g / 5%' : '如 25g 或 2勺'}）"}],"steps":["步骤1","步骤2"],"additivePlan":[{"name":"食品添加剂名","role":"作用","homeAlternative":"${mode.altField}"}],"nutritionCheck":{"labelBasis":"每100g","labelSodiumMg":3200,"saltEquivalentG":8.1,"note":"按配方估算的钠/糖与标签的对照说明"},"confidence":"high|medium|low","caveats":["需要用户注意的点"]}`,
     '规则：',
-    '1. 配料表顺序按加入量从多到少，前几位可作大致依据；但低于2%的配料不一定按顺序，不要机械照搬比例，要结合菜的常识调整。',
-    '2. 尽量让配方符合标签营养：钠 mg × 2.54 ÷ 1000 = 盐的克数；同时参考糖/碳水、脂肪和能量，不要做出钠或糖明显离谱的配方。',
-    '3. 水、酱油、糖、醋、盐、油、蒜、辣椒等主料尽量给出克数，家庭也可用勺/杯辅助；总重量和成品份量要合理。',
-    '4. 食品添加剂单独放进 additivePlan，说明它在原标签里的作用；家庭版不推荐使用防腐剂（苯甲酸钠、山梨酸钾等），改用冷藏、尽快吃完等办法；增稠剂可用淀粉等家庭食材替代。不要给出防腐剂的具体添加剂量，也不要建议超量或非法添加。',
-    '5. 如果标签缺配料表或营养信息太少，confidence 标 low 并在 caveats 里说明；不要编造标签上没有的配料，可以用常见家庭调料补全，但要说明这是近似复刻，不是原厂配方。',
-    '6. 只输出 JSON。',
+    ...rules,
+    '7. 只输出 JSON。',
   ].join('\n');
 }
 
@@ -1279,6 +1323,9 @@ async function aiFormula(request, env, user) {
   if (!gate.ok) return json({ error: '今天的识别次数用完了，明天再来', code: 'quota' }, 429);
 
   const body = (await request.json().catch(() => null)) || {};
+  // 配方版本：home 家庭版 / kitchen 厨房版 / factory 工厂版；没传就按家庭版走。
+  const version = FORMULA_VERSIONS[body.version] ? body.version : 'home';
+  const versionInfo = FORMULA_VERSIONS[version];
   const rawImages = Array.isArray(body.images) ? body.images : [];
   if (!rawImages.length) return json({ error: '先拍一张配料表照片' }, 400);
   if (rawImages.length > 2) return json({ error: '最多 2 张照片：配料表和营养成分表' }, 400);
@@ -1315,9 +1362,9 @@ async function aiFormula(request, env, user) {
   let formulaRaw;
   let liteUsage = null;
   try {
-    const lite = await callArkChat(env, key, LITE_MODEL, formulaReviewPrompt(label), [], {
-      timeoutMs: 55000,
-      maxTokens: 2200,
+    const lite = await callArkChat(env, key, LITE_MODEL, formulaReviewPrompt(label, version), [], {
+      timeoutMs: 60000,
+      maxTokens: 2800,
       temperature: 0.2,
     });
     formulaRaw = lite.data;
@@ -1360,11 +1407,13 @@ async function aiFormula(request, env, user) {
     user,
     'ai.formula',
     '',
-    `Pro ${Number((proUsage && proUsage.total_tokens) || 0)} + Lite ${Number((liteUsage && liteUsage.total_tokens) || 0)} token`,
+    `${versionInfo.label} · Pro ${Number((proUsage && proUsage.total_tokens) || 0)} + Lite ${Number((liteUsage && liteUsage.total_tokens) || 0)} token`,
   );
 
   return json({
     ok: true,
+    version,
+    versionLabel: versionInfo.label,
     model: { pro: ARK_MODEL, lite: LITE_MODEL },
     usage: { pro: proUsage, lite: liteUsage, total: totalUsage },
     label,
