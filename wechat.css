@@ -2177,6 +2177,7 @@ html[data-layout] .prof-avatar-letter {
 }
 html[data-layout] .prof-avatar-edit { padding: 18px 0; display: flex; justify-content: center; }
 html[data-layout] .prof-avatar-btn {
+  position: relative;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -2184,6 +2185,16 @@ html[data-layout] .prof-avatar-btn {
   border: 0;
   background: none;
   padding: 0;
+  cursor: pointer;
+}
+html[data-layout] .prof-avatar-input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+  font-size: 0;
 }
 html[data-layout] .prof-avatar-btn img { width: 88px; height: 88px; border-radius: 50%; object-fit: cover; }
 html[data-layout] .prof-avatar-big {
@@ -2275,6 +2286,21 @@ html[data-layout] .admin-row-bottom {
 }
 html[data-layout] .admin-row-top { padding-top: 2px; }
 html[data-layout] .admin-row-bottom { margin-top: 6px; }
+html[data-layout] .admin-who { display: flex; align-items: center; gap: 10px; min-width: 0; flex: 1; }
+html[data-layout] .admin-avatar {
+  flex: none;
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  overflow: hidden;
+  display: grid;
+  place-items: center;
+  background: var(--wx-soft);
+  color: var(--wx-muted);
+  font-size: var(--fs-15);
+  font-weight: 600;
+}
+html[data-layout] .admin-avatar img { width: 100%; height: 100%; object-fit: cover; display: block; }
 html[data-layout] .admin-name { display: flex; align-items: center; gap: 6px; min-width: 0; flex-wrap: wrap; }
 html[data-layout] .admin-name b { font-size: var(--fs-15); font-weight: 600; color: var(--wx-ink); }
 html[data-layout] .admin-name em { font-style: normal; font-size: var(--fs-12); color: var(--wx-muted); }

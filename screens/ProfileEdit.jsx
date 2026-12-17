@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import Icon from '../components/Icons.jsx';
 import { preparePhoto } from '../lib/image.js';
 import { apiTitles, uploadPhoto } from '../lib/cloud.js';
@@ -26,11 +26,6 @@ export default function ProfileEdit({ user, onBack, onSaved }) {
   const [busy, setBusy] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState('');
-  const file = useRef(null);
-
-  const pick = () => {
-    if (file.current) file.current.click();
-  };
 
   const onFile = async (event) => {
     const picked = event.target.files && event.target.files[0];
@@ -82,7 +77,7 @@ export default function ProfileEdit({ user, onBack, onSaved }) {
 
       <section className="set-sec">
         <div className="set-panel prof-avatar-edit">
-          <button type="button" className="prof-avatar-btn" onClick={pick} aria-label="更换头像">
+          <label className="prof-avatar-btn" aria-label="更换头像">
             {avatar ? (
               <img src={avatar} alt="头像" />
             ) : (
@@ -94,8 +89,14 @@ export default function ProfileEdit({ user, onBack, onSaved }) {
               <Icon name="camera" size={13} />
               {uploading ? '正在上传…' : '换头像'}
             </span>
-          </button>
-          <input ref={file} type="file" accept="image/*" onChange={onFile} hidden />
+            <input
+              className="prof-avatar-input"
+              type="file"
+              accept="image/*"
+              onChange={onFile}
+              disabled={uploading}
+            />
+          </label>
         </div>
       </section>
 

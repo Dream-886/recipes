@@ -814,13 +814,22 @@ export default function Admin({ user, onBack }) {
               return (
                 <div className="set-row col admin-row" key={item.id}>
                   <div className="admin-row-top">
-                    <span className="admin-name">
-                      <b>{item.nick}</b>
-                      <em>@{item.username}</em>
-                      {item.title ? <span className="admin-tag title">{item.title}</span> : null}
-                      {item.role === 'admin' ? <span className="admin-tag">管理员</span> : null}
-                      {item.status ? null : <span className="admin-tag off">已停用</span>}
-                      {item.approved === 0 ? <span className="admin-tag wait">待审核</span> : null}
+                    <span className="admin-who">
+                      <span className="admin-avatar" aria-hidden="true">
+                        {item.avatar ? (
+                          <img src={item.avatar} alt="" loading="lazy" />
+                        ) : (
+                          <b>{String(item.nick || item.username || '?').slice(0, 1)}</b>
+                        )}
+                      </span>
+                      <span className="admin-name">
+                        <b>{item.nick}</b>
+                        <em>@{item.username}</em>
+                        {item.title ? <span className="admin-tag title">{item.title}</span> : null}
+                        {item.role === 'admin' ? <span className="admin-tag">管理员</span> : null}
+                        {item.status ? null : <span className="admin-tag off">已停用</span>}
+                        {item.approved === 0 ? <span className="admin-tag wait">待审核</span> : null}
+                      </span>
                     </span>
                     <span className="admin-meta">
                       {item.points} 分 · {item.recipe_count} 道菜
