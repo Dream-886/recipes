@@ -27,7 +27,7 @@ function Highlight({ text, tokens }) {
 
 function Card({ recipe, hint, tokens, onOpen, onLongPress }) {
   const tone = toneFor(recipe.title || '');
-  const cover = (recipe.imageIds || [])[0];
+  const cover = (recipe.imageIds || [])[0] || recipe.aiCover || '';
   const count = ingredientCount(recipe);
   const longPress = useLongPress(() => onLongPress && onLongPress(recipe));
   return (
@@ -68,7 +68,7 @@ function Card({ recipe, hint, tokens, onOpen, onLongPress }) {
 
 function WxRow({ recipe, hint, tokens, onOpen, onLongPress, who }) {
   const tone = toneFor(recipe.title || '');
-  const cover = (recipe.imageIds || [])[0];
+  const cover = (recipe.imageIds || [])[0] || recipe.aiCover || '';
   const stepCount = (recipe.steps || []).length;
   const longPress = useLongPress(() => onLongPress && onLongPress(recipe));
   return (

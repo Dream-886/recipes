@@ -9,7 +9,7 @@ const authorOf = (recipe, mine) => (mine ? '我的' : recipe.authorName ? `@${re
 // 广场里的一行：和别人家菜谱的区别就是把作者放在副标题最前面。
 function Row({ recipe, mine, added, onOpen, onAdd }) {
   const tone = toneFor(recipe.title || '');
-  const cover = (recipe.imageIds || [])[0];
+  const cover = (recipe.imageIds || [])[0] || recipe.aiCover || '';
   const stepCount = (recipe.steps || []).length;
   return (
     <button className="wx-row" onClick={() => onOpen(recipe.id)} style={{ '--tone-a': tone[0], '--tone-b': tone[1] }}>
@@ -58,7 +58,7 @@ function Row({ recipe, mine, added, onOpen, onAdd }) {
 // 区别只在右上是「收进我的菜谱」，副标题换成作者。
 function Card({ recipe, mine, added, onOpen, onAdd }) {
   const tone = toneFor(recipe.title || '');
-  const cover = (recipe.imageIds || [])[0];
+  const cover = (recipe.imageIds || [])[0] || recipe.aiCover || '';
   const stepCount = (recipe.steps || []).length;
   const open = () => onOpen && onOpen(recipe.id);
   return (

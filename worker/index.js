@@ -260,6 +260,32 @@ const unauthorized = () => json({ error: '请先登录' }, 401);
 const SKIN_IDS = ['paper', 'pocket', 'glass'];
 const SKIN_NAMES = { paper: '暖纸手记', pocket: '磨砂收纳', glass: '暖橙玻璃' };
 
+// AI 配图模型：Seedream 4.0（200 张免费额度）/ 5.0-flash / 5.5（后两个按量计费，无免费额度）。
+const SEEDREAM_MODELS = {
+  '4.0': {
+    id: '4.0',
+    label: 'Seedream 4.0',
+    model: 'doubao-seedream-4-0-20260415',
+    freeTotal: 200,
+    price: '0.20 元/张（有 200 张免费额度）',
+  },
+  '5.0-flash': {
+    id: '5.0-flash',
+    label: 'Seedream 5.0-flash',
+    model: 'doubao-seedream-5-0-flash-260915',
+    freeTotal: 0,
+    price: '0.12 元/张（无免费额度）',
+  },
+  '5.5': {
+    id: '5.5',
+    label: 'Seedream 5.5',
+    model: 'doubao-seedream-5-5-261028',
+    freeTotal: 0,
+    price: '输出 0.13 元/张起 + 输入 0.05 元/张（无免费额度）',
+  },
+};
+const DEFAULT_IMAGE_MODEL = '4.0';
+
 async function readSettings(env) {
   const rows = await env.DB.prepare('SELECT key, value FROM settings').all();
   const map = {};
@@ -269,6 +295,9 @@ async function readSettings(env) {
     regCode: map.reg_code || '',
     // 全站界面风格：由管理员在后台切换，所有用户共用同一套；默认保留现在的暖纸手记。
     skin: SKIN_IDS.includes(map.ui_skin) ? map.ui_skin : 'paper',
+    // AI 配图：模型默认 Seedream 4.0（4.5 目前方舟无法开通），配图开关默认开启。
+    imageModel: SEEDREAM_MODELS[map.ai_image_model] ? map.ai_image_model : DEFAULT_IMAGE_MODEL,
+    aiCoverEnabled: map.ai_cover_enabled !== '0',
   };
 }
 
@@ -1426,6 +1455,228 @@ async function aiFormula(request, env, user) {
   });
 }
 
+
+// ── AI 配图（Seedream） ─────────────────────────────────
+// 无图菜谱用 Seedream 生成一张与菜谱配套的封面图；生成后存进现有照片存储（D1 分片），
+// 记录在 recipes.ai_cover 里，和用户自己上传的真实照片（image_ids）分开。
+// 用户上传了照片时永远优先用真实照片；AI 图只在 image_ids 为空时作为封面兜底。
+const ARK_IMAGE_URL = 'https://ark.cn-beijing.volces.com/api/v3/images/generations';
+
+function coverPrompt(recipe) {
+  const title = String(recipe.title || '家常菜').trim();
+  const ingredients = parse(recipe.ingredients, [])
+    .map((item) => (item && item.name ? String(item.name).trim() : ''))
+    .filter(Boolean)
+    .slice(0, 6);
+  const tags = parse(recipe.tags, [])
+    .map((tag) => String(tag || '').trim())
+    .filter(Boolean)
+    .slice(0, 4);
+  const isSauce = /汁|酱|料|油|醋|露|膏|调味/.test(title);
+  const isSoup = /汤|羹|粥|锅|炖/.test(title);
+  const isSweet = /糕|饼|酥|糖|甜品|布丁|蛋挞|点心/.test(title);
+  const vessel = isSauce
+    ? '装在一只小瓷碗或玻璃小碗里，旁边放一把木勺'
+    : isSoup
+      ? '盛在一只粗陶汤碗里'
+      : isSweet
+        ? '摆在一只素色陶瓷小碟里'
+        : '盛在一只质朴的陶瓷盘里';
+  return [
+    `一张真实的中式家常美食摄影照片，主体是「${title}」。`,
+    ingredients.length ? `主要食材有：${ingredients.join('、')}。` : '',
+    tags.length ? `风格关键词：${tags.join('、')}。` : '',
+    `${vessel}，自然窗光，暖色调，45 度俯拍，食物色泽自然诱人，背景是简洁的木质餐桌，画面干净有食欲，主体清晰。`,
+    '画面中不要出现任何文字、字母、水印、标签、logo、人物或手，正方形 1:1 构图。',
+  ]
+    .filter(Boolean)
+    .join('');
+}
+
+async function storeGeneratedPhoto(env, key, buffer, type) {
+  const total = Math.ceil(buffer.byteLength / CHUNK);
+  const statements = [
+    env.DB.prepare(
+      'INSERT INTO photo_meta (key, variant, type, size, chunks, created) VALUES (?1, ?2, ?3, ?4, ?5, ?6)',
+    ).bind(key, 'full', type, buffer.byteLength, total, Date.now()),
+  ];
+  for (let index = 0; index < total; index += 1) {
+    const slice = buffer.slice(index * CHUNK, Math.min(buffer.byteLength, (index + 1) * CHUNK));
+    statements.push(
+      env.DB.prepare('INSERT INTO photo_chunks (key, variant, idx, data) VALUES (?1, ?2, ?3, ?4)').bind(
+        key,
+        'full',
+        index,
+        slice,
+      ),
+    );
+  }
+  await env.DB.batch(statements);
+}
+
+async function generateRecipeCover(request, env, user, recipeId, options = {}) {
+  const apiKey = env.ARK_API_KEY;
+  if (!apiKey) return json({ error: 'AI 识别到期啦，续上之后就能继续生成配图', code: 'expired' }, 402);
+  const site = await readSettings(env);
+  if (!site.aiCoverEnabled) return json({ error: 'AI 配图已停用' }, 403);
+  const row = await env.DB.prepare('SELECT * FROM recipes WHERE id = ?1 AND deleted = 0').bind(recipeId).first();
+  if (!row) return json({ error: '没有这道菜' }, 404);
+  if (!options.admin && row.author_id && row.author_id !== user.id) return json({ error: '只有作者能生成配图' }, 403);
+  const realImages = parse(row.image_ids, []);
+  if (realImages.length) return json({ error: '这道菜已经有照片了，不需要 AI 配图' }, 409);
+  const model = SEEDREAM_MODELS[site.imageModel] || SEEDREAM_MODELS[DEFAULT_IMAGE_MODEL];
+  if (row.ai_cover && !options.allowRegenerate) {
+    return json({ ok: true, skipped: true, recipe: toRecipe(row), model: model.id, label: model.label });
+  }
+
+  const payload = {
+    model: model.model,
+    prompt: coverPrompt(row),
+    size: '1K',
+    response_format: 'url',
+    watermark: false,
+  };
+
+  let resp;
+  try {
+    const controller = typeof AbortController === 'function' ? new AbortController() : null;
+    const timer = controller ? setTimeout(() => controller.abort(), 90000) : null;
+    try {
+      resp = await fetch(ARK_IMAGE_URL, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', authorization: `Bearer ${apiKey}` },
+        body: JSON.stringify(payload),
+        signal: controller ? controller.signal : undefined,
+      });
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
+  } catch (error) {
+    const aborted = error && (error.name === 'AbortError' || /abort/i.test(String(error.message || '')));
+    return json(
+      { error: aborted ? '生成配图超时了，稍后再试' : '连不上配图服务，稍后再试', code: aborted ? 'timeout' : 'network' },
+      aborted ? 504 : 502,
+    );
+  }
+
+  if (!resp.ok) {
+    const detail = (await resp.text().catch(() => '')).slice(0, 300);
+    let error = '生成配图失败，稍后再试';
+    if (/retir|ModelNotOpen|not activated|未开通|下线/i.test(detail)) {
+      error = '这个配图模型暂时不可用（方舟提示未开通或已下线），请到 AI 与额度切换模型';
+    } else if (/AccountOverdue|InsufficientBalance|QuotaExceeded|LimitExceeded|余额|额度/i.test(detail)) {
+      error = 'AI 配图额度用完或账户余额不足，暂时不能生成';
+    } else if (/InvalidApiKey|Authentication|Unauthorized/i.test(detail)) {
+      error = 'AI 识别到期啦，续上之后就能继续生成配图';
+    }
+    return json({ error, code: 'upstream', status: resp.status, detail }, resp.status === 401 ? 402 : 502);
+  }
+
+  const data = await resp.json().catch(() => null);
+  const first = data && Array.isArray(data.data) ? data.data[0] : null;
+  if (!first) return json({ error: '配图服务没有返回图片', code: 'empty' }, 502);
+
+  let buffer = null;
+  let type = 'image/jpeg';
+  try {
+    if (first.b64_json) {
+      const binary = atob(first.b64_json);
+      const bytes = new Uint8Array(binary.length);
+      for (let i = 0; i < binary.length; i += 1) bytes[i] = binary.charCodeAt(i);
+      buffer = bytes.buffer;
+    } else if (first.url) {
+      const imageResp = await fetch(first.url);
+      if (!imageResp.ok) throw new Error(`图片下载失败 ${imageResp.status}`);
+      type = imageResp.headers.get('content-type') || 'image/jpeg';
+      buffer = await imageResp.arrayBuffer();
+    }
+  } catch (error) {
+    return json({ error: '配图下载失败，稍后再试', code: 'upstream' }, 502);
+  }
+  if (!buffer || !buffer.byteLength) return json({ error: '配图服务没有返回图片', code: 'empty' }, 502);
+  if (buffer.byteLength > 12 * 1024 * 1024) return json({ error: '生成的图片太大了', code: 'upstream' }, 502);
+
+  const key = `ai${newKey()}`;
+  try {
+    await storeGeneratedPhoto(env, key, buffer, type);
+  } catch (error) {
+    console.error('[ai-cover] 存图失败', error);
+    return json({ error: '生成好了但存图失败，稍后再试' }, 500);
+  }
+  const origin = new URL(request.url).origin;
+  const coverUrl = `${origin}/api/photos/${key}`;
+  await env.DB.prepare('UPDATE recipes SET ai_cover = ?2 WHERE id = ?1').bind(recipeId, coverUrl).run();
+  try {
+    await env.DB.prepare('INSERT INTO ai_image_usage (id, model, recipe_id, created_at) VALUES (?1, ?2, ?3, ?4)')
+      .bind(`img_${crypto.randomUUID()}`, model.id, recipeId, Date.now())
+      .run();
+  } catch (error) {
+    console.error('[ai-cover] 记录用量失败', error);
+  }
+  await audit(env, request, user, 'ai.cover', row.title || recipeId, model.label);
+  const updated = await env.DB.prepare('SELECT * FROM recipes WHERE id = ?1').bind(recipeId).first();
+  return json({ ok: true, recipe: toRecipe(updated), model: model.id, label: model.label });
+}
+
+async function aiImageQuota(env) {
+  let counts = {};
+  try {
+    const rows = await env.DB.prepare('SELECT model, COUNT(*) AS n FROM ai_image_usage GROUP BY model').all();
+    for (const row of rows.results || []) counts[row.model] = Number(row.n || 0);
+  } catch (error) {
+    counts = {};
+  }
+  const site = await readSettings(env);
+  return {
+    imageModel: site.imageModel,
+    models: Object.values(SEEDREAM_MODELS).map((item) => {
+      const used = counts[item.id] || 0;
+      const freeTotal = Number(item.freeTotal || 0);
+      return {
+        id: item.id,
+        label: item.label,
+        model: item.model,
+        used,
+        freeTotal,
+        freeRemaining: freeTotal ? Math.max(0, freeTotal - used) : 0,
+        price: item.price,
+      };
+    }),
+  };
+}
+
+async function adminAiCovers(env) {
+  const site = await readSettings(env);
+  const rows = await env.DB.prepare(
+    "SELECT id, title, ai_cover, updated_at FROM recipes WHERE deleted = 0 AND json_array_length(image_ids) = 0 ORDER BY updated_at DESC LIMIT 300",
+  ).all();
+  const items = (rows.results || []).map((row) => ({
+    id: row.id,
+    title: row.title || '未命名菜谱',
+    hasCover: Boolean(row.ai_cover),
+  }));
+  return json({
+    model: site.imageModel,
+    aiCoverEnabled: site.aiCoverEnabled,
+    models: Object.values(SEEDREAM_MODELS).map((item) => ({ id: item.id, label: item.label })),
+    quota: await aiImageQuota(env),
+    items,
+    total: items.length,
+    missing: items.filter((item) => !item.hasCover).length,
+    covered: items.filter((item) => item.hasCover).length,
+  });
+}
+
+async function adminGenerateCover(request, env, user) {
+  const body = (await request.json().catch(() => null)) || {};
+  const recipeId = str(body.recipeId || body.id, 80).trim();
+  if (!recipeId) return json({ error: '没有指定菜谱' }, 400);
+  return generateRecipeCover(request, env, user, recipeId, {
+    admin: true,
+    allowRegenerate: Boolean(body.force),
+  });
+}
+
 // ── 豆包（火山方舟）额度 ───────────────────────────────
 // 方舟的 API Key 只能调模型、查不了余额；真实余额要走火山引擎账单接口，
 // 需要账号级的一对 AK/SK（给 BillingReadOnlyAccess 就够）。签名是火山自家的
@@ -1910,10 +2161,11 @@ async function adminOverview(env) {
     usageSince(env, monthStart, ARK_MODEL),
     env.DB.prepare('SELECT created_at FROM ai_usage WHERE created_at >= ?1 AND model = ?2').bind(weekStart, ARK_MODEL).all(),
   ]);
-  const [liteQuota, liteToday, liteMonth] = await Promise.all([
+  const [liteQuota, liteToday, liteMonth, proQuota] = await Promise.all([
     aiFreeQuota(env, LITE_MODEL, 'ai_baseline_lite'),
     usageSince(env, dayStart, LITE_MODEL),
     usageSince(env, monthStart, LITE_MODEL),
+    aiFreeQuota(env, ARK_MODEL, 'ai_baseline'),
   ]);
 
   // 最近 7 天按天分桶；前端按顺序画柱子。
@@ -1939,12 +2191,18 @@ async function adminOverview(env) {
     month: { calls: monthUsage.calls, tokens: monthUsage.total },
     pending: { users: n(pending), hidden: n(hidden) },
     storage: { photos: n(photoRow), bytes: Number((photoRow && photoRow.bytes) || 0) },
+    aiPro: {
+      model: ARK_MODEL,
+      free: proQuota.free,
+      usage: { today: todayUsage, month: monthUsage },
+    },
     aiLite: {
       model: LITE_MODEL,
       free: liteQuota.free,
       usage: { today: liteToday, month: liteMonth },
       pricing: LITE_PRICE,
     },
+    aiImage: await aiImageQuota(env),
   };
 }
 
@@ -1960,7 +2218,7 @@ async function adminListUsers(env) {
 
 async function adminListRecipes(env) {
   const rows = await env.DB.prepare(
-    `SELECT id, title, author_name, author_id, updated_at, deleted, json_array_length(image_ids) AS imgs
+    `SELECT id, title, author_name, author_id, updated_at, deleted, json_array_length(image_ids) AS imgs, ai_cover
      FROM recipes ORDER BY updated_at DESC LIMIT 300`,
   ).all();
   return json({ recipes: rows.results || [], stats: await adminOverview(env) });
@@ -2126,6 +2384,17 @@ async function adminSetSettings(request, env, me) {
     changes.push(`界面风格 ${SKIN_NAMES[body.skin] || body.skin}`);
     changed = true;
   }
+  if (typeof body.imageModel === 'string') {
+    if (!SEEDREAM_MODELS[body.imageModel]) return json({ error: '没有这个配图模型' }, 400);
+    await writeSetting(env, 'ai_image_model', body.imageModel);
+    changes.push(`AI 配图模型 ${SEEDREAM_MODELS[body.imageModel].label}`);
+    changed = true;
+  }
+  if (typeof body.aiCoverEnabled === 'boolean') {
+    await writeSetting(env, 'ai_cover_enabled', body.aiCoverEnabled ? '1' : '0');
+    changes.push(body.aiCoverEnabled ? '开启 AI 配图' : '停用 AI 配图');
+    changed = true;
+  }
   if (body.limits && typeof body.limits === 'object') {
     for (const key of Object.keys(LIMIT_DEFAULTS)) {
       const raw = body.limits[key];
@@ -2191,6 +2460,7 @@ const toRecipe = (row) => ({
   servings: row.servings || '',
   time: row.time || '',
   imageIds: parse(row.image_ids, []),
+  aiCover: row.ai_cover || '',
   createdAt: row.created_at,
   updatedAt: row.updated_at,
   authorId: row.author_id || '',
@@ -2325,10 +2595,18 @@ async function uploadPhoto(request, env, user) {
 }
 
 async function servePhoto(key, url, env) {
-  const variant = url.searchParams.get('k') === 'thumb' ? 'thumb' : 'full';
-  const meta = await env.DB.prepare('SELECT type, size FROM photo_meta WHERE key = ?1 AND variant = ?2')
+  const wanted = url.searchParams.get('k') === 'thumb' ? 'thumb' : 'full';
+  let variant = wanted;
+  let meta = await env.DB.prepare('SELECT type, size FROM photo_meta WHERE key = ?1 AND variant = ?2')
     .bind(key, variant)
     .first();
+  // AI 生成的封面只存了一份 full 图；缩略图请求找不到 thumb 时回落到 full，免得列表拉不到图。
+  if (!meta && variant === 'thumb') {
+    variant = 'full';
+    meta = await env.DB.prepare('SELECT type, size FROM photo_meta WHERE key = ?1 AND variant = ?2')
+      .bind(key, variant)
+      .first();
+  }
   if (!meta) return new Response('not found', { status: 404 });
 
   const rows = await env.DB.prepare('SELECT data FROM photo_chunks WHERE key = ?1 AND variant = ?2 ORDER BY idx ASC')
@@ -2583,6 +2861,8 @@ async function handle(request, env) {
         if (path === '/api/admin/overview' && request.method === 'GET') return json(await adminOverview(env));
         if (path === '/api/admin/audit' && request.method === 'GET') return adminAuditList(env);
         if (path === '/api/admin/ai/quota' && request.method === 'GET') return aiQuota(env);
+        if (path === '/api/admin/ai/covers' && request.method === 'GET') return adminAiCovers(env);
+        if (path === '/api/admin/ai/covers' && request.method === 'POST') return adminGenerateCover(request, env, user);
         if (path === '/api/admin/settings' && request.method === 'GET') return adminGetSettings(env);
         if (path === '/api/admin/settings' && request.method === 'POST') return adminSetSettings(request, env, user);
         if (path === '/api/admin/site/config' && request.method === 'POST') {
@@ -2672,6 +2952,14 @@ async function handle(request, env) {
           return adminFlagRecipe(request, env, user, decodeURIComponent(adminRecipe[1]));
         }
         return json({ error: '没有这个管理接口' }, 404);
+      }
+
+      const coverMatch = path.match(/^\/api\/recipes\/([^/]+)\/ai-cover$/);
+      if (coverMatch && request.method === 'POST') {
+        if (!user) return unauthorized();
+        const gate = pendingGate(user);
+        if (gate) return gate;
+        return generateRecipeCover(request, env, user, decodeURIComponent(coverMatch[1]), { admin: false });
       }
 
       if (path === '/api/recipes') {

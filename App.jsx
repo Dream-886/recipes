@@ -15,7 +15,7 @@ import Splash from './components/Splash.jsx';
 import { TimerIndicator, TimerSheet } from './components/TimerButton.jsx';
 import { asText, copyText } from './lib/format.js';
 import { allRecipes, deleteImages, deleteRecipe, putImage, putRecipe, uid } from './lib/db.js';
-import { cloudReady, fetchRecipes, pushLocalToCloud, pushRecipe, removeRecipe, unreadNotifications, uploadPhoto, fetchSiteConfig } from './lib/cloud.js';
+import { cloudReady, fetchRecipes, pushLocalToCloud, pushRecipe, removeRecipe, unreadNotifications, uploadPhoto, fetchSiteConfig, requestAiCover } from './lib/cloud.js';
 import { SEED_RECIPES } from './lib/seed.js';
 import { useLayout } from './lib/ui.js';
 import { refreshApp } from './lib/version.js';
@@ -487,18 +487,20 @@ export default function App() {
       recipe.fromId = prev.fromId;
       recipe.fromName = prev.fromName;
     }
+    if (prev && prev.aiCover) recipe.aiCover = prev.aiCover;
 
     // 先写云端——写不进去就告诉用户，别让人以为存好了。
+    let saved = recipe;
     if (cloudReady()) {
       try {
-        await pushRecipe(recipe);
+        saved = (await pushRecipe(recipe)) || recipe;
       } catch (error) {
         notify(error.message || '存到云端失败，请再试一次');
         return;
       }
     }
     try {
-      await putRecipe(recipe);
+      await putRecipe(saved);
     } catch (error) {
       console.warn('[storage]', error);
     }
@@ -518,18 +520,29 @@ export default function App() {
 
     const wasEdit = Boolean(draft.id);
     refreshAuth();
-    setRecipes((list) => [recipe, ...(list || []).filter((item) => item.id !== recipe.id)]);
+    setRecipes((list) => [saved, ...(list || []).filter((item) => item.id !== saved.id)]);
     // 存完回到详情，但「这次详情是从哪进来的」要接着记着（比如从搜索点进来的），
     // 否则返回键会把这条路忘掉，直接回菜谱库。
     const origin = view.from || { name: 'library' };
     const fromDetail = origin.name === 'detail';
     setView({
       name: 'detail',
-      id: recipe.id,
+      id: saved.id,
       from: fromDetail ? origin.from : (origin.name === 'square' ? 'square' : 'library'),
       square: fromDetail ? origin.square : (origin.name === 'square' ? true : undefined),
     });
     notify(wasEdit ? '已保存修改' : '已存进灼记');
+    // 新建/编辑的无图菜谱：后台自动生成一张 AI 封面，不阻塞保存；失败也不影响菜谱。
+    if (cloudReady() && !(saved.imageIds || []).length && !saved.aiCover) {
+      const coverId = saved.id;
+      requestAiCover(coverId)
+        .then((data) => {
+          const covered = data && data.recipe;
+          if (!covered || !covered.aiCover) return;
+          setRecipes((list) => (list || []).map((item) => (item.id === coverId ? { ...item, aiCover: covered.aiCover } : item)));
+        })
+        .catch(() => {});
+    }
   };
 
   const remove = async (recipe) => {

@@ -9,7 +9,9 @@ import { parseDurations } from '../lib/duration.js';
 import { forgetServings, lastServings, parseServings, rememberServings, scaleRecipe } from '../lib/scaling.js';
 
 export default function Detail({ recipe, onBack, onEdit, onDelete, onCopy, onStartTimer, onShare, square, onAddToMine, added, onNotify }) {
-  const images = recipe.imageIds || [];
+  // 有用户自己拍/传的照片时永远优先显示真实照片；没有时用 AI 配图兜底。
+  const realImages = recipe.imageIds || [];
+  const images = realImages.length ? realImages : (recipe.aiCover ? [recipe.aiCover] : []);
   const [page, setPage] = useState(0);
   const [viewing, setViewing] = useState(false);
   const [sure, setSure] = useState(false);

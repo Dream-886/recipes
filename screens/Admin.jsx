@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import Icon from '../components/Icons.jsx';
 import Portal from '../components/Portal.jsx';
 import {
@@ -17,6 +17,8 @@ import {
   adminSetSettings,
   adminSaveSiteConfig,
   adminUsers,
+  adminAiCovers,
+  adminGenerateCover,
   fetchSiteConfig,
 } from '../lib/cloud.js';
 import { haptic } from '../lib/haptic.js';
@@ -96,6 +98,7 @@ const ACTIONS = {
   'recipe.edit': '编辑菜谱',
   'recipe.copy': '收藏菜谱',
   'recipe.delete': '删除菜谱',
+  'ai.cover': 'AI 生成配图',
 };
 
 // 看板柱状图的星期标签（北京时间）。
@@ -118,7 +121,13 @@ export default function Admin({ user, onBack }) {
   const [logFilter, setLogFilter] = useState('all');
   // 顶部「用户 / 菜谱」数量：初始还不知道，显示省略号，等看板或列表接口回来再填。
   const [stats, setStats] = useState(null);
-  const [site, setSite] = useState({ regMode: 'open', regCode: '', titles: [] });
+  const [site, setSite] = useState({
+    regMode: 'open',
+    regCode: '',
+    titles: [],
+    imageModel: '4.0',
+    aiCoverEnabled: true,
+  });
   // 0 表示不限；单位固定，管理员只改数字。
   const [limits, setLimits] = useState({ register: 10, login: 30, recover: 8, ai: 30, photo: 120 });
   const [busy, setBusy] = useState(false);
@@ -141,6 +150,12 @@ export default function Admin({ user, onBack }) {
   const [siteConfigDraft, setSiteConfigDraft] = useState(null);
   const [editingSiteConfig, setEditingSiteConfig] = useState(false);
   const [siteConfigSaveBusy, setSiteConfigSaveBusy] = useState(false);
+  // AI 配图：无图菜谱清单、批量生成进度、停止标记。
+  const [covers, setCovers] = useState(null);
+  const [coverBusy, setCoverBusy] = useState(false);
+  const [coverJob, setCoverJob] = useState(null);
+  const [coverError, setCoverError] = useState('');
+  const coverStop = useRef(false);
   const skin = useSkin();
 
   const load = useCallback(async () => {
@@ -179,7 +194,14 @@ export default function Admin({ user, onBack }) {
       } else {
         const data = await adminSetSettings({});
         if (data) {
-          setSite({ regMode: data.regMode || 'open', regCode: data.regCode || '', titles: data.titles || [], skin: data.skin || 'paper' });
+          setSite({
+            regMode: data.regMode || 'open',
+            regCode: data.regCode || '',
+            titles: data.titles || [],
+            skin: data.skin || 'paper',
+            imageModel: data.imageModel || '4.0',
+            aiCoverEnabled: data.aiCoverEnabled !== false,
+          });
           if (data.limits) setLimits((current) => ({ ...current, ...data.limits }));
           if (data.skin) setSkin(data.skin);
         }
@@ -212,12 +234,44 @@ export default function Admin({ user, onBack }) {
     if (tab === 'site') loadQuota();
   }, [tab, loadQuota]);
 
+  // AI 配图：进入「AI 与额度」子页时拉一次无图菜谱清单和当前模型。
+  const loadCovers = useCallback(async () => {
+    try {
+      const data = await adminAiCovers();
+      if (data) {
+        setCovers(data);
+        setSite((prev) => ({
+          ...prev,
+          imageModel: data.model || prev.imageModel || '4.0',
+          aiCoverEnabled: data.aiCoverEnabled !== false,
+        }));
+      }
+    } catch (err) {
+      setCoverError((err && err.message) || '读不到无图菜谱');
+    }
+  }, []);
+
+  useEffect(() => {
+    if (tab === 'site' && sitePage === 'ai') {
+      setCoverError('');
+      loadCovers();
+    }
+  }, [tab, sitePage, loadCovers]);
+
   // 称号列表跟当前 tab 无关，用户页打开编辑弹层也要用得上，所以单独拉一次。
   useEffect(() => {
     let alive = true;
     adminSetSettings({})
       .then((data) => {
-        if (alive && data) setSite({ regMode: data.regMode || 'open', regCode: data.regCode || '', titles: data.titles || [] });
+        if (alive && data) {
+          setSite({
+            regMode: data.regMode || 'open',
+            regCode: data.regCode || '',
+            titles: data.titles || [],
+            imageModel: data.imageModel || '4.0',
+            aiCoverEnabled: data.aiCoverEnabled !== false,
+          });
+        }
       })
       .catch(() => {});
     return () => {
@@ -327,6 +381,85 @@ export default function Admin({ user, onBack }) {
       const data = await adminSetSettings({ skin: id });
       if (data && data.skin) setSkin(data.skin);
     }, '界面风格已切换，全站生效');
+
+  const saveImageModel = (model) =>
+    act(async () => {
+      const data = await adminSetSettings({ imageModel: model });
+      if (data) {
+        setSite((prev) => ({
+          ...prev,
+          imageModel: data.imageModel || model,
+          aiCoverEnabled: data.aiCoverEnabled !== false,
+        }));
+        setCovers((prev) =>
+          prev
+            ? {
+                ...prev,
+                model: data.imageModel || model,
+                quota: prev.quota ? { ...prev.quota, imageModel: data.imageModel || model } : prev.quota,
+              }
+            : prev,
+        );
+      }
+    }, 'AI 配图模型已切换');
+
+  const saveAiCoverEnabled = (enabled) =>
+    act(async () => {
+      const data = await adminSetSettings({ aiCoverEnabled: enabled });
+      if (data) {
+        setSite((prev) => ({
+          ...prev,
+          aiCoverEnabled: data.aiCoverEnabled !== false,
+          imageModel: data.imageModel || prev.imageModel,
+        }));
+        setCovers((prev) => (prev ? { ...prev, aiCoverEnabled: data.aiCoverEnabled !== false } : prev));
+      }
+    }, enabled ? 'AI 配图已开启' : 'AI 配图已停用');
+
+  // 按顺序一张一张生成；进度写在 coverJob 里，遇到额度/模型/权限类错误就停。
+  const runCoverJob = async (list, force = false) => {
+    if (!list.length || coverBusy) return;
+    coverStop.current = false;
+    setCoverError('');
+    setCoverBusy(true);
+    setCoverJob({ done: 0, total: list.length, title: list[0].title || '' });
+    let done = 0;
+    try {
+      for (let i = 0; i < list.length; i += 1) {
+        if (coverStop.current) break;
+        const item = list[i];
+        setCoverJob({ done, total: list.length, title: item.title || '' });
+        try {
+          await adminGenerateCover(item.id, Boolean(force));
+          done += 1;
+          setCoverJob({ done, total: list.length, title: item.title || '' });
+        } catch (err) {
+          const message = (err && err.message) || '生成失败';
+          setCoverError(message);
+          if (/额度|余额|开通|下线|retir|模型|到期|停用|权限|已有照片|没有这道菜/i.test(message)) {
+            coverStop.current = true;
+            break;
+          }
+        }
+      }
+    } finally {
+      setCoverBusy(false);
+      setCoverJob(null);
+    }
+    await loadCovers();
+    await load();
+  };
+
+  const fillMissingCovers = () => {
+    const list = ((covers && covers.items) || []).filter((item) => !item.hasCover);
+    if (list.length) runCoverJob(list, false);
+  };
+
+  const regenerateCover = (item) => runCoverJob([item], true);
+
+  const stopCoverJob = () => {
+    coverStop.current = true;
+  };
 
   const editSiteConfig = () => {
     setSiteConfigDraft({
@@ -541,6 +674,58 @@ export default function Admin({ user, onBack }) {
           <section className="set-sec">
             <h2>
               <Icon name="sparkle" size={15} />
+              豆包额度
+            </h2>
+            <div className="set-panel">
+              <div className="set-row col">
+                <div className="ai-free-top">
+                  <span className="set-label nowrap">免费额度</span>
+                  <span className="set-value">
+                    {dash && dash.aiPro && dash.aiPro.free
+                      ? `剩 ${wan(dash.aiPro.free.remaining)} / 共 ${wan(dash.aiPro.free.total)} token`
+                      : '—'}
+                  </span>
+                </div>
+                {dash && dash.aiPro && dash.aiPro.free && dash.aiPro.free.total ? (
+                  <div className="ai-free-bar">
+                    <i
+                      style={{
+                        width: `${Math.min(100, Math.round((dash.aiPro.free.remaining / dash.aiPro.free.total) * 100))}%`,
+                      }}
+                    />
+                  </div>
+                ) : null}
+              </div>
+              <div className="set-row">
+                <span className="set-label">已用额度</span>
+                <span className="set-value">
+                  {dash && dash.aiPro && dash.aiPro.free ? `${wan(dash.aiPro.free.used)} token` : '—'}
+                </span>
+              </div>
+              <div className="set-row">
+                <span className="set-label">本月识别</span>
+                <span className="set-value">
+                  {dash && dash.aiPro && dash.aiPro.usage
+                    ? `${dash.aiPro.usage.month.calls} 次 · ${wan(dash.aiPro.usage.month.total)} token`
+                    : '—'}
+                </span>
+              </div>
+              <div className="set-row">
+                <span className="set-label">今天识别</span>
+                <span className="set-value">
+                  {dash && dash.aiPro && dash.aiPro.usage ? `${dash.aiPro.usage.today.calls} 次` : '—'}
+                </span>
+              </div>
+              <div className="set-row">
+                <span className="set-label">模型</span>
+                <span className="set-value">{dash && dash.aiPro && dash.aiPro.model ? dash.aiPro.model : '—'}</span>
+              </div>
+            </div>
+          </section>
+
+          <section className="set-sec">
+            <h2>
+              <Icon name="sparkle" size={15} />
               复核模型额度
             </h2>
             <div className="set-panel">
@@ -586,6 +771,35 @@ export default function Admin({ user, onBack }) {
               <div className="set-row">
                 <span className="set-label">模型</span>
                 <span className="set-value">{dash && dash.aiLite && dash.aiLite.model ? dash.aiLite.model : '—'}</span>
+              </div>
+            </div>
+          </section>
+
+          <section className="set-sec">
+            <h2>
+              <Icon name="image" size={15} />
+              AI 配图额度
+            </h2>
+            <div className="set-panel">
+              {dash && dash.aiImage && Array.isArray(dash.aiImage.models)
+                ? dash.aiImage.models.map((item) => (
+                    <div className="set-row" key={item.id}>
+                      <span className="set-label">{item.label}</span>
+                      <span className="set-value">
+                        {item.freeTotal ? `剩 ${item.freeRemaining} / 共 ${item.freeTotal} 张` : '无免费额度 · 按量计费'}
+                        {item.used ? ` · 已用 ${item.used}` : ''}
+                      </span>
+                    </div>
+                  ))
+                : null}
+              <div className="set-row">
+                <span className="set-label">当前模型</span>
+                <span className="set-value">
+                  {dash && dash.aiImage
+                    ? ((dash.aiImage.models || []).find((item) => item.id === dash.aiImage.imageModel) || {}).label ||
+                      dash.aiImage.imageModel
+                    : '—'}
+                </span>
               </div>
             </div>
           </section>
@@ -1093,6 +1307,125 @@ export default function Admin({ user, onBack }) {
                   超出后输入 0.8 / 输出 2.7 元每百万 token 计费；这里记的是它单独消耗的 token。
                 </p>
               </div>
+            </div>
+          </section>
+
+          <section className="set-sec">
+            <h2>
+              <Icon name="image" size={15} />
+              AI 配图
+            </h2>
+            <div className="set-panel">
+              <div className="set-row col">
+                <span className="set-label">配图模型</span>
+                <div className="set-seg wide">
+                  {(covers && covers.models
+                    ? covers.models
+                    : [
+                        { id: '4.0', label: 'Seedream 4.0' },
+                        { id: '5.0-flash', label: 'Seedream 5.0-flash' },
+                        { id: '5.5', label: 'Seedream 5.5' },
+                      ]
+                  ).map((item) => (
+                    <button
+                      key={item.id}
+                      type="button"
+                      className={(site.imageModel || '4.0') === item.id ? 'on' : ''}
+                      onClick={() => saveImageModel(item.id)}
+                      disabled={busy || coverBusy || (site.imageModel || '4.0') === item.id}
+                    >
+                      {item.label}
+                    </button>
+                  ))}
+                </div>
+                <p className="set-note">
+                  4.0 有 200 张免费额度；5.0-flash（0.12 元/张）和 5.5（输出 0.13 元/张起 + 输入 0.05 元/张）没有免费额度，账户余额不足时无法调用。
+                </p>
+              </div>
+              <div className="set-row col">
+                <span className="set-label">AI 配图</span>
+                <div className="set-seg wide">
+                  <button
+                    type="button"
+                    className={site.aiCoverEnabled !== false ? 'on' : ''}
+                    onClick={() => saveAiCoverEnabled(true)}
+                    disabled={busy || coverBusy || site.aiCoverEnabled !== false}
+                  >
+                    开启
+                  </button>
+                  <button
+                    type="button"
+                    className={site.aiCoverEnabled === false ? 'on' : ''}
+                    onClick={() => saveAiCoverEnabled(false)}
+                    disabled={busy || coverBusy || site.aiCoverEnabled === false}
+                  >
+                    停用
+                  </button>
+                </div>
+              </div>
+              <div className="set-row">
+                <span className="set-label">无图菜谱</span>
+                <span className="set-value">{covers ? `${covers.total} 道` : '—'}</span>
+              </div>
+              <div className="set-row">
+                <span className="set-label">待生成</span>
+                <span className="set-value">{covers ? `${covers.missing} 道` : '—'}</span>
+              </div>
+              {covers && covers.quota && Array.isArray(covers.quota.models)
+                ? covers.quota.models.map((item) => (
+                    <div className="set-row" key={`quota-${item.id}`}>
+                      <span className="set-label">{item.label}</span>
+                      <span className="set-value">
+                        {item.freeTotal ? `剩 ${item.freeRemaining} / 共 ${item.freeTotal} 张` : '无免费额度 · 按量计费'}
+                        {item.used ? ` · 已用 ${item.used}` : ''}
+                      </span>
+                    </div>
+                  ))
+                : null}
+              <div className="set-row col">
+                <div className="set-actions">
+                  {coverBusy ? (
+                    <>
+                      <button type="button" className="btn ghost" onClick={stopCoverJob}>停止</button>
+                      <span className="set-value">
+                        {`正在生成 ${coverJob ? coverJob.done : 0}/${coverJob ? coverJob.total : 0}${coverJob && coverJob.title ? ` · ${coverJob.title}` : ''}`}
+                      </span>
+                    </>
+                  ) : (
+                    <button
+                      type="button"
+                      className="btn primary"
+                      onClick={fillMissingCovers}
+                      disabled={!covers || !covers.missing || site.aiCoverEnabled === false || busy}
+                    >
+                      一键补齐
+                    </button>
+                  )}
+                </div>
+                {coverError ? <p className="set-note auth-error">{coverError}</p> : null}
+              </div>
+              {covers && covers.items && covers.items.length ? (
+                <div className="admin-cover-list">
+                  {covers.items.map((item) => (
+                    <div className="set-row" key={item.id}>
+                      <span className="set-label">{item.title}</span>
+                      <span className="admin-actions">
+                        <span className={`admin-tag${item.hasCover ? '' : ' off'}`}>
+                          {item.hasCover ? '已有 AI 图' : '无图'}
+                        </span>
+                        <button
+                          type="button"
+                          className="admin-btn strong"
+                          onClick={() => regenerateCover(item)}
+                          disabled={coverBusy || site.aiCoverEnabled === false || busy}
+                        >
+                          {item.hasCover ? '重新生成' : '生成'}
+                        </button>
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              ) : null}
             </div>
           </section>
 

@@ -1873,3 +1873,12 @@ html[data-layout] textarea.ing-name-input {
   word-break: break-word;
 }
 html[data-layout] textarea.ing-name-input::placeholder { color: var(--wx-faint); }
+
+/* 管理员 · AI 配图无图菜谱清单 */
+html[data-layout] .admin-cover-list {
+  max-height: 340px;
+  overflow-y: auto;
+  border-top: 1px solid var(--wx-line);
+}
+html[data-layout] .admin-cover-list .set-row + .set-row { box-shadow: inset 0 1px 0 var(--wx-line); }
+html[data-layout] .admin-cover-list .set-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
