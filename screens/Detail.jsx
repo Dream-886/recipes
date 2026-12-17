@@ -16,6 +16,7 @@ export default function Detail({ recipe, onBack, onEdit, onDelete, onCopy, onSta
   const [viewing, setViewing] = useState(false);
   const [sure, setSure] = useState(false);
   const [more, setMore] = useState(false);
+  const [moreSure, setMoreSure] = useState(false);
   const gallery = useRef(null);
 
   const ingredients = (recipe.ingredients || []).filter((item) => item.name);
@@ -75,7 +76,7 @@ export default function Detail({ recipe, onBack, onEdit, onDelete, onCopy, onSta
           ) : null}
           <button
             className="round plain"
-            onClick={() => setMore(true)}
+            onClick={() => { setMore(true); setMoreSure(false); }}
             aria-label="更多操作"
             aria-expanded={more}
           >
@@ -277,7 +278,7 @@ export default function Detail({ recipe, onBack, onEdit, onDelete, onCopy, onSta
 
       {more ? (
         <Portal>
-        <div className="sheet-backdrop" onClick={() => setMore(false)}>
+        <div className="sheet-backdrop" onClick={() => { setMore(false); setMoreSure(false); }}>
           <div
             className="more-sheet"
             role="dialog"
@@ -295,8 +296,26 @@ export default function Detail({ recipe, onBack, onEdit, onDelete, onCopy, onSta
                   编辑
                 </button>
               )}
+              {square ? null : (
+                <button
+                  className={`more-item danger${moreSure ? ' sure' : ''}`}
+                  onClick={() => {
+                    if (moreSure) {
+                      setMoreSure(false);
+                      setMore(false);
+                      onDelete();
+                    } else {
+                      setMoreSure(true);
+                      setTimeout(() => setMoreSure(false), 3200);
+                    }
+                  }}
+                >
+                  <Icon name="trash" size={19} />
+                  {moreSure ? '再点一次，删除这条菜谱' : '删除'}
+                </button>
+              )}
             </div>
-            <button className="more-item cancel" onClick={() => setMore(false)}>取消</button>
+            <button className="more-item cancel" onClick={() => { setMore(false); setMoreSure(false); }}>取消</button>
           </div>
         </div>
         </Portal>

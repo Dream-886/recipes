@@ -9,25 +9,25 @@ import { preparePhoto } from '../lib/image.js';
 const MAX_PHOTOS = 6;
 const PRESET_TAGS = ['家常', '快手', '荤菜', '素菜', '汤羹', '主食', '甜品', '凉菜', '早餐', '宴客'];
 
-// 食材名可能很长（如「酿造酱油（含脱脂大豆、小麦、水、食用盐）」），
-// 用单行 input 会被截断看不全；这里改成随内容自动长高的 textarea，
-// 长名字自然换行成一到两行，完整显示。
-function IngredientNameField({ value, onChange }) {
+// 食材名和用量都可能很长（如「酿造酱油（含脱脂大豆、小麦、水、食用盐）」
+// 或反推配方里的一长串「非转基因黄豆、水、食用盐…」）。用单行 input 会被
+// 截断看不全；这里改成随内容自动长高的 textarea，长内容自然换行完整显示。
+function IngredientField({ value, onChange, className, placeholder, maxLength = 80 }) {
   const ref = useRef(null);
   useEffect(() => {
     const node = ref.current;
     if (!node) return;
     node.style.height = 'auto';
-    node.style.height = `${Math.max(22, node.scrollHeight)}px`;
+    node.style.height = `${Math.max(40, node.scrollHeight)}px`;
   }, [value]);
   return (
     <textarea
       ref={ref}
-      className="ing-name-input"
+      className={className}
       value={value}
       rows={1}
-      placeholder="食材"
-      maxLength={80}
+      placeholder={placeholder}
+      maxLength={maxLength}
       spellCheck={false}
       onChange={(event) => onChange(event.target.value)}
     />
@@ -319,19 +319,20 @@ export default function Editor({ initial, banner, warnings, rawText, onSave, onC
           <div className="ing-list">
             {ingredients.map((item, index) => (
               <div className="ing-row" key={index}>
-                <IngredientNameField
+                <IngredientField
+                  className="ing-name-input"
                   value={item.name}
+                  placeholder="食材"
                   onChange={(value) =>
                     setIngredients((current) => current.map((row, i) => (i === index ? { ...row, name: value } : row)))
                   }
                 />
-                <input
+                <IngredientField
                   className="ing-amount-input"
                   value={item.amount}
                   placeholder="用量"
-                  maxLength={16}
-                  onChange={(event) =>
-                    setIngredients((current) => current.map((row, i) => (i === index ? { ...row, amount: event.target.value } : row)))
+                  onChange={(value) =>
+                    setIngredients((current) => current.map((row, i) => (i === index ? { ...row, amount: value } : row)))
                   }
                 />
                 {ingredients.length > 1 ? (
