@@ -794,7 +794,6 @@ export default function Scan({ onParsed, onBack, leaveGuard, onBusy }) {
             >
               <Icon name="camera" size={24} />
               <span>拍照识别</span>
-              <small>对着配方卡拍一张</small>
             </button>
             <button
               className="shot album"
@@ -803,7 +802,6 @@ export default function Scan({ onParsed, onBack, leaveGuard, onBusy }) {
             >
               <Icon name="image" size={24} />
               <span>从相册选</span>
-              <small>可多选，最多 {MAX_PAGES} 张</small>
             </button>
           </div>
 
@@ -908,7 +906,6 @@ export default function Scan({ onParsed, onBack, leaveGuard, onBusy }) {
                 <Icon name="share" size={22} />
                 <span className="link-shot-body">
                   <b>抖音图文链接</b>
-                  <small>复制分享文案粘进来，AI 读图整理成菜谱</small>
                 </span>
                 <Icon name="chevron" size={16} />
               </button>
@@ -921,7 +918,6 @@ export default function Scan({ onParsed, onBack, leaveGuard, onBusy }) {
                 <Icon name="file" size={22} />
                 <span className="link-shot-body">
                   <b>拍配料表反推料汁</b>
-                  <small>拍瓶身配料表和营养表，Pro 读标签 + Lite 复核配方</small>
                 </span>
                 <Icon name="chevron" size={16} />
               </button>
