@@ -21,10 +21,9 @@ const SAMPLE = `红烧肉（3人份）
 
 const MAX_PAGES = 6;
 const FORMULA_MAX = 2;
-// 配料表反推的三个版本：家庭版（默认）/ 厨房版 / 工厂版。
+// 配料表反推的两个版本：家庭厨房版（默认，家庭和厨房二合一、不含添加剂）/ 工厂版（1:1 复刻含添加剂）。
 const FORMULA_VERSIONS = [
-  { id: 'home', label: '家庭版' },
-  { id: 'kitchen', label: '厨房版' },
+  { id: 'home', label: '家庭厨房版' },
   { id: 'factory', label: '工厂版' },
 ];
 const wan = (value) => {
@@ -464,12 +463,14 @@ export default function Scan({ onParsed, onBack, leaveGuard, onBusy }) {
       const formula = (result && result.formula) || {};
       const label = (result && result.label) || {};
       const productName = (label.product && label.product.name) || '';
-      const additive = (formula.additivePlan || []).map((item) => {
-        const role = item.role ? `（${item.role}）` : '';
-        const altLabel = version === 'factory' ? '工厂工艺/合规' : version === 'kitchen' ? '厨房处理' : '家庭版';
-        const alt = item.homeAlternative ? ` → ${altLabel}：${item.homeAlternative}` : '';
-        return `${item.name}${role}${alt}`;
-      });
+      // 只有工厂版展示食品添加剂；家庭厨房版不含添加剂，不展示 additivePlan。
+      const additive = version === 'factory'
+        ? (formula.additivePlan || []).map((item) => {
+            const role = item.role ? `（${item.role}）` : '';
+            const alt = item.homeAlternative ? ` → 工厂工艺/合规：${item.homeAlternative}` : '';
+            return `${item.name}${role}${alt}`;
+          })
+        : [];
       const check = formula.nutritionCheck;
       const checkLines = [];
       if (check) {
@@ -484,16 +485,9 @@ export default function Scan({ onParsed, onBack, leaveGuard, onBusy }) {
       const confidenceText = { high: '高', medium: '中', low: '低' }[formula.confidence] || '中';
       const disclaimer =
         version === 'factory'
-          ? '按瓶身配料表反推的工厂量产参考配方，非原厂配方；食品添加剂须符合 GB 2760 及当地法规，正式生产前请做合规审核与小试、稳定性、微生物验证。'
-          : version === 'kitchen'
-            ? '按瓶身配料表反推的厨房批量现制参考配方，非原厂配方，仅供参考。'
-            : '按瓶身配料表反推的近似配方，非原厂配方，仅供参考。';
-      const additiveTitle =
-        version === 'factory'
-          ? '食品添加剂与工厂工艺：'
-          : version === 'kitchen'
-            ? '食品添加剂与厨房处理：'
-            : '原标签里的食品添加剂与家庭替代：';
+          ? '按瓶身配料表 1:1 复刻推理的工厂量产参考配方，非原厂配方；食品添加剂须符合 GB 2760 及当地法规，正式生产前请做合规审核与小试、稳定性、微生物验证。'
+          : '按瓶身配料表反推的家庭厨房通用配方，不含食品添加剂，非原厂配方，仅供参考。';
+      const additiveTitle = '食品添加剂与工厂工艺：';
       const notes = [
         recipe.desc,
         disclaimer,
