@@ -22,7 +22,8 @@ import {
   fetchSiteConfig,
 } from '../lib/cloud.js';
 import { haptic } from '../lib/haptic.js';
-import { SKINS, setSkin, useSkin } from '../lib/skin.js';
+import { SKINS, setShareStyle, setSkin, useShareStyle, useSkin } from '../lib/skin.js';
+import { SHARE_STYLES } from '../lib/shareStyles.js';
 
 const when = (at) => {
   if (!at) return '还没登录过';
@@ -52,7 +53,7 @@ const wan = (value) => {
 
 // 「设置」里东西太多，一页铺下来又长又难找，拆成三个子页：先选一类，再进去改。
 const SITE_PAGES = [
-  { id: 'appearance', label: '界面风格', note: '全站统一：暖纸手记、磨砂收纳、暖橙玻璃', icon: 'palette' },
+  { id: 'appearance', label: '界面风格', note: '全站统一：界面风格、分享页风格', icon: 'palette' },
   { id: 'account', label: '账号', note: '注册方式、邀请码、称号', icon: 'user' },
   { id: 'ai', label: 'AI 与额度', note: '豆包额度、频率限制', icon: 'sparkle' },
   { id: 'content', label: '内容', note: '公告通知', icon: 'info' },
@@ -157,6 +158,7 @@ export default function Admin({ user, onBack }) {
   const [coverError, setCoverError] = useState('');
   const coverStop = useRef(false);
   const skin = useSkin();
+  const shareStyle = useShareStyle();
 
   const load = useCallback(async () => {
     setBusy(true);
@@ -199,11 +201,13 @@ export default function Admin({ user, onBack }) {
             regCode: data.regCode || '',
             titles: data.titles || [],
             skin: data.skin || 'paper',
+            shareStyle: data.shareStyle || 'j',
             imageModel: data.imageModel || '4.0',
             aiCoverEnabled: data.aiCoverEnabled !== false,
           });
           if (data.limits) setLimits((current) => ({ ...current, ...data.limits }));
           if (data.skin) setSkin(data.skin);
+          if (data.shareStyle) setShareStyle(data.shareStyle);
         }
       }
     } catch (err) {
@@ -381,6 +385,13 @@ export default function Admin({ user, onBack }) {
       const data = await adminSetSettings({ skin: id });
       if (data && data.skin) setSkin(data.skin);
     }, '界面风格已切换，全站生效');
+
+  // 切换全站分享页风格：写进 settings 的 share_style，所有用户共用。
+  const saveShareStyle = (id) =>
+    act(async () => {
+      const data = await adminSetSettings({ shareStyle: id });
+      if (data && data.shareStyle) setShareStyle(data.shareStyle);
+    }, '分享页风格已切换，全站生效');
 
   const saveImageModel = (model) =>
     act(async () => {
@@ -1034,6 +1045,37 @@ export default function Admin({ user, onBack }) {
                     <b>{item.label}</b>
                   </span>
                   <span className="skin-check">{skin === item.id ? '当前' : '换这套'}</span>
+                </button>
+              ))}
+            </div>
+          </section>
+          <section className="set-sec">
+            <h2>
+              <Icon name="share" size={15} />
+              全站分享页风格
+            </h2>
+            <div className="set-panel skin-picker">
+              {SHARE_STYLES.map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  className={`skin-option${shareStyle === item.id ? ' on' : ''}`}
+                  onClick={() => saveShareStyle(item.id)}
+                  disabled={busy || shareStyle === item.id}
+                  aria-pressed={shareStyle === item.id}
+                >
+                  <span
+                    className="skin-preview"
+                    aria-hidden="true"
+                    style={{
+                      background: `linear-gradient(135deg, ${item.swatch[0]} 0 52%, ${item.swatch[1]} 52% 100%)`,
+                    }}
+                  />
+                  <span className="skin-copy">
+                    <b>{item.label}</b>
+                    <em>{item.note}</em>
+                  </span>
+                  <span className="skin-check">{shareStyle === item.id ? '当前' : '换这款'}</span>
                 </button>
               ))}
             </div>

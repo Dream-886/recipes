@@ -3,6 +3,7 @@ import './style.css';
 import './wechat.css';
 import './transitions.css';
 import './skins.css';
+import './sharePages.css';
 import Icon from './components/Icons.jsx';
 import TabBar from './components/TabBar.jsx';
 import { forgetImage } from './components/Photo.jsx';
@@ -29,6 +30,7 @@ import Settings from './screens/Settings.jsx';
 import Profile from './screens/Profile.jsx';
 import Square from './screens/Square.jsx';
 import ProfileEdit from './screens/ProfileEdit.jsx';
+import Share from './screens/Share.jsx';
 import Admin from './screens/Admin.jsx';
 import Points from './screens/Points.jsx';
 import Notifications from './screens/Notifications.jsx';
@@ -285,13 +287,14 @@ export default function App() {
     if (view.name === 'admin') return go({ name: 'profile' }, 'pop');
     if (view.name === 'points') return go({ name: 'profile' }, 'pop');
     if (view.name === 'notifications') return go({ name: 'profile' }, 'pop');
+    if (view.name === 'share') return go({ name: 'profile' }, 'pop');
     if (view.name === 'settings') return go(view.from || { name: 'profile' }, 'pop');
     if (view.name === 'scan') return go(view.from || { name: 'library' }, 'pop');
     return go({ name: 'library' }, 'pop');
   };
 
   // 边缘右滑返回：起点在左侧 44px 内、位移以横向为主才认，不抢纵向滚动。
-  const canSwipeBack = () => ['detail', 'settings', 'scan', 'editor', 'profile-edit', 'admin', 'points', 'notifications'].includes(view.name);
+  const canSwipeBack = () => ['detail', 'settings', 'scan', 'editor', 'profile-edit', 'admin', 'points', 'notifications', 'share'].includes(view.name);
 
   const swipeBack = () => {
     if (!mayLeave()) return;
@@ -344,7 +347,7 @@ export default function App() {
     if (view.name === 'detail' && view.from === 'square') return 'square';
     if (view.name === 'library' || view.name === 'detail') return 'library';
     if (view.name === 'scan') return 'scan';
-    if (view.name === 'profile' || view.name === 'settings' || view.name === 'profile-edit' || view.name === 'admin' || view.name === 'points' || view.name === 'notifications') return 'me';
+    if (view.name === 'profile' || view.name === 'settings' || view.name === 'profile-edit' || view.name === 'admin' || view.name === 'points' || view.name === 'notifications' || view.name === 'share') return 'me';
     if (view.name === 'square') return 'square';
     if (view.name === 'editor') {
       const from = (view.from && view.from.name) || 'library';
@@ -812,6 +815,16 @@ export default function App() {
           />
         ) : null}
 
+        {view.name === 'share' ? (
+          <Share
+            user={auth.user}
+            stats={auth.stats}
+            recipes={recipes}
+            onBack={() => go({ name: 'profile' }, 'pop')}
+            notify={notify}
+          />
+        ) : null}
+
         {view.name === 'profile' ? (
           <Profile
             user={auth.user}
@@ -826,7 +839,7 @@ export default function App() {
             onNotifications={() => go({ name: 'notifications' }, 'push')}
             unread={unread}
             onSettings={() => go({ name: 'settings', from: { name: 'profile' } }, 'push')}
-            onShare={shareApp}
+            onShare={() => go({ name: 'share' }, 'push')}
             onSignOut={signOut}
             onBack={() => goTab('library')}
           />
@@ -841,7 +854,7 @@ export default function App() {
 
         </div>
 
-        {scanBusy ? null : <TabBar active={activeTab} onSelect={goTab} onSearch={openSearch} />}
+        {scanBusy || view.name === 'share' ? null : <TabBar active={activeTab} onSelect={goTab} onSearch={openSearch} />}
 
         <NoticeSheet enabled={Boolean(auth.user)} onSeen={refreshUnread} />
         {/* 活动弹窗：生效期内弹一次，id 变了才再弹；跳转复用详情/广场那套导航。 */}

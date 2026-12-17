@@ -260,6 +260,15 @@ const unauthorized = () => json({ error: '请先登录' }, 401);
 const SKIN_IDS = ['paper', 'pocket', 'glass'];
 const SKIN_NAMES = { paper: '暖纸手记', pocket: '磨砂收纳', glass: '暖橙玻璃' };
 
+// 全站「分享给朋友」页面的 19 套设计，管理员统一切换。
+const SHARE_STYLE_IDS = ['a','b','c','d','e','f','g','h','i','j','k','l','m','n','o','p','q','r','s'];
+const SHARE_STYLE_NAMES = {
+  j: '暖纸三卡', k: '雾紫玻璃', l: 'AI 终端', m: '灼记日报', n: '涂鸦贴纸', o: '三张明信片',
+  p: '全屏美食', q: '色块三栏', r: '森系便签', s: '居中留白',
+  a: '暖纸邀请函', b: '磨砂拼贴卡', c: '暖橙玻璃', d: '黑白报刊', e: '厨房小票',
+  f: '菜谱书封', g: '朱红请帖', h: '胶片暗房', i: '大字海报',
+};
+
 // AI 配图模型：Seedream 4.0（200 张免费额度）/ 5.0-flash / 5.5（后两个按量计费，无免费额度）。
 const SEEDREAM_MODELS = {
   '4.0': {
@@ -295,6 +304,8 @@ async function readSettings(env) {
     regCode: map.reg_code || '',
     // 全站界面风格：由管理员在后台切换，所有用户共用同一套；默认保留现在的暖纸手记。
     skin: SKIN_IDS.includes(map.ui_skin) ? map.ui_skin : 'paper',
+    // 全站分享页风格：19 套设计里选一套，默认暖纸三卡。
+    shareStyle: SHARE_STYLE_IDS.includes(map.share_style) ? map.share_style : 'j',
     // AI 配图：模型默认 Seedream 4.0（4.5 目前方舟无法开通），配图开关默认开启。
     imageModel: SEEDREAM_MODELS[map.ai_image_model] ? map.ai_image_model : DEFAULT_IMAGE_MODEL,
     aiCoverEnabled: map.ai_cover_enabled !== '0',
@@ -2409,6 +2420,12 @@ async function adminSetSettings(request, env, me) {
     changes.push(`界面风格 ${SKIN_NAMES[body.skin] || body.skin}`);
     changed = true;
   }
+  if (typeof body.shareStyle === 'string') {
+    if (!SHARE_STYLE_IDS.includes(body.shareStyle)) return json({ error: '没有这款分享页风格' }, 400);
+    await writeSetting(env, 'share_style', body.shareStyle);
+    changes.push(`分享页风格 ${SHARE_STYLE_NAMES[body.shareStyle] || body.shareStyle}`);
+    changed = true;
+  }
   if (typeof body.imageModel === 'string') {
     if (!SEEDREAM_MODELS[body.imageModel]) return json({ error: '没有这个配图模型' }, 400);
     await writeSetting(env, 'ai_image_model', body.imageModel);
@@ -2681,7 +2698,7 @@ async function handle(request, env) {
       // 全站界面风格：公开接口，没登录时登录页也要按管理员选的那套来显示。
       if (path === '/api/skin' && request.method === 'GET') {
         const site = await readSettings(env);
-        return json({ skin: site.skin });
+        return json({ skin: site.skin, shareStyle: site.shareStyle });
       }
       if (path === '/api/auth/register' && request.method === 'POST') return register(request, env);
       if (path === '/api/auth/login' && request.method === 'POST') return login(request, env);
