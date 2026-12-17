@@ -1852,13 +1852,15 @@ html[data-layout] .admin-btn { white-space: nowrap; flex: none; }
 /* 食材名可能很长（如「酿造酱油（含脱脂大豆、小麦、水、食用盐）」）：
    名称框随内容自动长高、自动换行，完整显示，不再被单行输入框截断。 */
 html[data-layout] .ing-row { padding-top: 8px; padding-bottom: 8px; }
-html[data-layout] textarea.ing-name-input,
-html[data-layout] textarea.ing-amount-input {
+html[data-layout] textarea.ing-name-input {
   display: block;
+  flex: 1 1 auto;
+  min-width: 0;
+  width: auto;
   height: auto;
   min-height: 22px;
   max-height: none;
-  padding: 9px 0;
+  padding: 0;
   border: 0;
   outline: none;
   background: transparent;
@@ -1872,18 +1874,7 @@ html[data-layout] textarea.ing-amount-input {
   overflow-wrap: anywhere;
   word-break: break-word;
 }
-html[data-layout] textarea.ing-name-input { flex: 1 1 auto; min-width: 0; width: auto; }
-html[data-layout] textarea.ing-amount-input {
-  flex: 0 1 40%;
-  width: 40%;
-  max-width: 140px;
-  min-width: 84px;
-  text-align: right;
-  color: var(--wx-muted);
-  font-size: 13.5px;
-}
-html[data-layout] textarea.ing-name-input::placeholder,
-html[data-layout] textarea.ing-amount-input::placeholder { color: var(--wx-faint); }
+html[data-layout] textarea.ing-name-input::placeholder { color: var(--wx-faint); }
 
 /* 管理员 · AI 配图无图菜谱清单 */
 html[data-layout] .admin-cover-list {

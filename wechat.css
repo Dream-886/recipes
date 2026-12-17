@@ -953,8 +953,7 @@ html[data-layout] .ing-row {
   border-radius: 0;
 }
 html[data-layout] .ing-row:last-child { border-bottom: 0; }
-html[data-layout] .ing-row input,
-html[data-layout] .ing-row textarea {
+html[data-layout] .ing-row input {
   border: 0;
   background: transparent;
   padding: 0;
@@ -962,17 +961,8 @@ html[data-layout] .ing-row textarea {
   color: var(--wx-ink);
 }
 html[data-layout] .ing-name-input { flex: 1; min-width: 0; }
-html[data-layout] .ing-amount-input {
-  flex: 0 1 40%;
-  width: 40%;
-  max-width: 140px;
-  min-width: 84px;
-  text-align: right;
-  color: var(--wx-muted);
-  font-size: 13.5px;
-}
-html[data-layout] .ing-row input::placeholder,
-html[data-layout] .ing-row textarea::placeholder { color: var(--wx-faint); }
+html[data-layout] .ing-amount-input { width: 80px; text-align: right; color: var(--wx-muted); font-size: 13.5px; }
+html[data-layout] .ing-row input::placeholder { color: var(--wx-faint); }
 html[data-layout] .row-remove { color: var(--wx-red); opacity: 0.75; }
 html[data-layout] .add-row { padding: 12px 16px; color: var(--wx-blue); font-size: var(--fs-15); font-weight: 500; border-top: 0; }
 
