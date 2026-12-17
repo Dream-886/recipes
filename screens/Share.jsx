@@ -6,7 +6,6 @@ import { copyText } from '../lib/format.js';
 import { downloadImage, renderInviteImage } from '../lib/share.js';
 
 const STYLE_CLASS = {
-  a: 'd1', b: 'd2', c: 'd3', d: 'd4', e: 'd5', f: 'd6', g: 'd7', h: 'd8', i: 'd9',
   j: 'dj', k: 'dk', l: 'dl', m: 'dm', n: 'dn', o: 'do', p: 'dp', q: 'dq', r: 'dr', s: 'ds',
 };
 const APP_URL = 'https://app.aiyz.cloud/';

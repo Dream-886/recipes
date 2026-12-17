@@ -261,12 +261,10 @@ const SKIN_IDS = ['paper', 'pocket', 'glass'];
 const SKIN_NAMES = { paper: '暖纸手记', pocket: '磨砂收纳', glass: '暖橙玻璃' };
 
 // 全站「分享给朋友」页面的 19 套设计，管理员统一切换。
-const SHARE_STYLE_IDS = ['a','b','c','d','e','f','g','h','i','j','k','l','m','n','o','p','q','r','s'];
+const SHARE_STYLE_IDS = ['j','k','l','m','n','o','p','q','r','s'];
 const SHARE_STYLE_NAMES = {
   j: '暖纸三卡', k: '雾紫玻璃', l: 'AI 终端', m: '灼记日报', n: '涂鸦贴纸', o: '三张明信片',
   p: '全屏美食', q: '色块三栏', r: '森系便签', s: '居中留白',
-  a: '暖纸邀请函', b: '磨砂拼贴卡', c: '暖橙玻璃', d: '黑白报刊', e: '厨房小票',
-  f: '菜谱书封', g: '朱红请帖', h: '胶片暗房', i: '大字海报',
 };
 
 // AI 配图模型：Seedream 4.0（200 张免费额度）/ 5.0-flash / 5.5（后两个按量计费，无免费额度）。
