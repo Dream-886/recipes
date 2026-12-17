@@ -20,6 +20,7 @@ import {
   fetchSiteConfig,
 } from '../lib/cloud.js';
 import { haptic } from '../lib/haptic.js';
+import { SKINS, setSkin, useSkin } from '../lib/skin.js';
 
 const when = (at) => {
   if (!at) return '还没登录过';
@@ -49,6 +50,7 @@ const wan = (value) => {
 
 // 「设置」里东西太多，一页铺下来又长又难找，拆成三个子页：先选一类，再进去改。
 const SITE_PAGES = [
+  { id: 'appearance', label: '界面风格', note: '全站统一：暖纸手记、磨砂收纳、暖橙玻璃', icon: 'palette' },
   { id: 'account', label: '账号', note: '注册方式、邀请码、称号', icon: 'user' },
   { id: 'ai', label: 'AI 与额度', note: '豆包额度、频率限制', icon: 'sparkle' },
   { id: 'content', label: '内容', note: '公告通知', icon: 'info' },
@@ -138,6 +140,7 @@ export default function Admin({ user, onBack }) {
   const [siteConfigDraft, setSiteConfigDraft] = useState(null);
   const [editingSiteConfig, setEditingSiteConfig] = useState(false);
   const [siteConfigSaveBusy, setSiteConfigSaveBusy] = useState(false);
+  const skin = useSkin();
 
   const load = useCallback(async () => {
     setBusy(true);
@@ -164,8 +167,9 @@ export default function Admin({ user, onBack }) {
       } else {
         const data = await adminSetSettings({});
         if (data) {
-          setSite({ regMode: data.regMode || 'open', regCode: data.regCode || '', titles: data.titles || [] });
+          setSite({ regMode: data.regMode || 'open', regCode: data.regCode || '', titles: data.titles || [], skin: data.skin || 'paper' });
           if (data.limits) setLimits((current) => ({ ...current, ...data.limits }));
+          if (data.skin) setSkin(data.skin);
         }
       }
     } catch (err) {
@@ -304,6 +308,13 @@ export default function Admin({ user, onBack }) {
       const data = await adminSetSettings({ limits });
       if (data && data.limits) setLimits(data.limits);
     }, '频率限制已保存');
+
+  // 切换全站界面风格：写进 settings 的 ui_skin，所有用户共用；自己这边立刻换上。
+  const saveSkin = (id) =>
+    act(async () => {
+      const data = await adminSetSettings({ skin: id });
+      if (data && data.skin) setSkin(data.skin);
+    }, '界面风格已切换，全站生效');
 
   const editSiteConfig = () => {
     setSiteConfigDraft({
@@ -764,6 +775,43 @@ export default function Admin({ user, onBack }) {
             ))}
           </div>
         </section>
+      ) : null}
+
+      {tab === 'site' && sitePage === 'appearance' ? (
+        <>
+          <section className="set-sec">
+            <h2>
+              <Icon name="palette" size={15} />
+              全站界面风格
+            </h2>
+            <div className="set-panel skin-picker">
+              {SKINS.map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  className={`skin-option${skin === item.id ? ' on' : ''}`}
+                  onClick={() => saveSkin(item.id)}
+                  disabled={busy || skin === item.id}
+                  aria-pressed={skin === item.id}
+                >
+                  <span
+                    className="skin-preview"
+                    aria-hidden="true"
+                    style={{
+                      background: `linear-gradient(135deg, ${item.swatch[0]} 0 52%, ${item.swatch[1]} 52% 100%)`,
+                    }}
+                  />
+                  <span className="skin-copy">
+                    <b>{item.label}</b>
+                    <em>{item.hint}</em>
+                  </span>
+                  <span className="skin-check">{skin === item.id ? '当前' : '换这套'}</span>
+                </button>
+              ))}
+            </div>
+            <p className="set-note">切换后全站所有用户都用这一套界面，不只是你自己；别人下次打开或切回应用时会自动更新。</p>
+          </section>
+        </>
       ) : null}
 
       {tab === 'site' && sitePage === 'account' ? (

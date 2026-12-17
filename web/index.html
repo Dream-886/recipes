@@ -1,6 +1,6 @@
 <!doctype html>
   <!-- data-layout 必须写在首屏 HTML 里：整套样式挂在它下面，等 JS 执行后再加，首帧会是一张没样式的白纸。 -->
-<html lang="zh-CN" data-layout="list">
+<html lang="zh-CN" data-layout="grid" data-skin="paper">
   <head>
     <meta charset="utf-8" />
     <meta
@@ -13,6 +13,14 @@
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="default" />
     <meta name="apple-mobile-web-app-title" content="灼记" />
+    <!-- 首屏先按上次缓存的全局界面风格挂上属性，避免先闪一下暖纸再切过去；
+         真正的风格以服务端 /api/skin 为准，启动后会立刻再拉一次。 -->
+    <script>
+      try {
+        var cachedSkin = localStorage.getItem('recipes.skin');
+        if (cachedSkin === 'pocket' || cachedSkin === 'glass') document.documentElement.dataset.skin = cachedSkin;
+      } catch (e) {}
+    </script>
     <link rel="icon" href="./icon.png" sizes="180x180" />
     <link rel="apple-touch-icon" href="./icon.png" sizes="180x180" />
     <link rel="manifest" href="./manifest.webmanifest" />

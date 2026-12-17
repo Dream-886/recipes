@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
 import Icon from '../components/Icons.jsx';
 import { pushLocalToCloud } from '../lib/cloud.js';
-import { LAYOUTS, setLayout, useLayout } from '../lib/ui.js';
 import { THEMES, setTheme, useTheme } from '../lib/theme.js';
+import { useSkin } from '../lib/skin.js';
 import { checkVersion, currentVersion, refreshApp } from '../lib/version.js';
 
 function readFileText(file) {
@@ -16,8 +16,8 @@ function readFileText(file) {
 }
 
 export default function Settings({ recipes, onBack }) {
-  const layout = useLayout();
   const theme = useTheme();
+  const skin = useSkin();
   const [busy, setBusy] = useState(null);
   const [refreshing, setRefreshing] = useState(false);
   const [buildVersion] = useState(() => currentVersion());
@@ -74,32 +74,7 @@ export default function Settings({ recipes, onBack }) {
         <span className="bar-spacer" />
       </header>
 
-      <section className="set-sec">
-        <h2>
-          <Icon name="palette" size={15} />
-          界面风格
-        </h2>
-        <div className="set-panel">
-          {LAYOUTS.map((item) => (
-            <button
-              key={item.id}
-              type="button"
-              className="wx-style-row"
-              onClick={() => setLayout(item.id)}
-              aria-pressed={layout === item.id}
-            >
-              <span className={`wx-style-dot wx-dot-${item.id}`} aria-hidden="true" />
-              <span className="wx-style-copy">
-                <b>{item.label}</b>
-                <small>{item.hint}</small>
-              </span>
-              <span className="wx-style-check" aria-hidden="true">{layout === item.id ? '✓' : ''}</span>
-            </button>
-          ))}
-        </div>
-        <p className="set-note">只决定列表怎么排；深浅色跟随手机系统，菜谱和照片不受影响。</p>
-      </section>
-
+      {skin === 'paper' ? (
       <section className="set-sec">
         <h2>
           <Icon name="palette" size={15} />
@@ -126,6 +101,7 @@ export default function Settings({ recipes, onBack }) {
           </div>
         </div>
       </section>
+      ) : null}
 
       <section className="set-sec">
         <h2>

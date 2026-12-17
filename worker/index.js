@@ -256,6 +256,10 @@ const unauthorized = () => json({ error: '请先登录' }, 401);
 // ── 站点设置 ──────────────────────────────────────────
 // 现在只有注册模式：open（谁都行）/ code（要邀请码）/ review（要管理员批）。
 
+// 全站三套界面：暖纸手记（现有）、磨砂收纳、暖橙玻璃。
+const SKIN_IDS = ['paper', 'pocket', 'glass'];
+const SKIN_NAMES = { paper: '暖纸手记', pocket: '磨砂收纳', glass: '暖橙玻璃' };
+
 async function readSettings(env) {
   const rows = await env.DB.prepare('SELECT key, value FROM settings').all();
   const map = {};
@@ -263,6 +267,8 @@ async function readSettings(env) {
   return {
     regMode: ['open', 'code', 'review'].includes(map.reg_mode) ? map.reg_mode : 'open',
     regCode: map.reg_code || '',
+    // 全站界面风格：由管理员在后台切换，所有用户共用同一套；默认保留现在的暖纸手记。
+    skin: SKIN_IDS.includes(map.ui_skin) ? map.ui_skin : 'paper',
   };
 }
 
@@ -2075,6 +2081,12 @@ async function adminSetSettings(request, env, me) {
     changes.push('更新邀请码');
     changed = true;
   }
+  if (typeof body.skin === 'string') {
+    if (!SKIN_IDS.includes(body.skin)) return json({ error: '没有这套界面风格' }, 400);
+    await writeSetting(env, 'ui_skin', body.skin);
+    changes.push(`界面风格 ${SKIN_NAMES[body.skin] || body.skin}`);
+    changed = true;
+  }
   if (body.limits && typeof body.limits === 'object') {
     for (const key of Object.keys(LIMIT_DEFAULTS)) {
       const raw = body.limits[key];
@@ -2323,6 +2335,11 @@ async function handle(request, env) {
       if (path === '/api/auth/mode' && request.method === 'GET') {
         const site = await readSettings(env);
         return json({ mode: site.regMode });
+      }
+      // 全站界面风格：公开接口，没登录时登录页也要按管理员选的那套来显示。
+      if (path === '/api/skin' && request.method === 'GET') {
+        const site = await readSettings(env);
+        return json({ skin: site.skin });
       }
       if (path === '/api/auth/register' && request.method === 'POST') return register(request, env);
       if (path === '/api/auth/login' && request.method === 'POST') return login(request, env);
