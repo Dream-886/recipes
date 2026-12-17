@@ -116,7 +116,8 @@ export default function Admin({ user, onBack }) {
   const [recipes, setRecipes] = useState([]);
   const [logs, setLogs] = useState([]);
   const [logFilter, setLogFilter] = useState('all');
-  const [stats, setStats] = useState({ users: 0, recipes: 0, photos: 0 });
+  // 顶部「用户 / 菜谱」数量：初始还不知道，显示省略号，等看板或列表接口回来再填。
+  const [stats, setStats] = useState(null);
   const [site, setSite] = useState({ regMode: 'open', regCode: '', titles: [] });
   // 0 表示不限；单位固定，管理员只改数字。
   const [limits, setLimits] = useState({ register: 10, login: 30, recover: 8, ai: 30, photo: 120 });
@@ -148,18 +149,29 @@ export default function Admin({ user, onBack }) {
     try {
       if (tab === 'overview') {
         const data = await adminDashboard();
-        if (data) setDash(data);
+        if (data) {
+          setDash(data);
+          // 看板里已经带了用户数 / 菜谱数，顺手同步到顶部标签，
+          // 不用等点进「用户」或「菜谱」那一页才显示出来。
+          setStats({ users: data.users || 0, recipes: data.recipes || 0, photos: data.photos || 0 });
+        }
       } else if (tab === 'users') {
         const data = await adminUsers();
         if (data) {
           setUsers(data.users || []);
-          if (data.stats) setStats(data.stats);
+          if (data.stats) {
+            setStats(data.stats);
+            setDash(data.stats);
+          }
         }
       } else if (tab === 'recipes') {
         const data = await adminRecipes();
         if (data) {
           setRecipes(data.recipes || []);
-          if (data.stats) setStats(data.stats);
+          if (data.stats) {
+            setStats(data.stats);
+            setDash(data.stats);
+          }
         }
       } else if (tab === 'logs') {
         const data = await adminAudit();
@@ -410,8 +422,8 @@ export default function Admin({ user, onBack }) {
         <div className="set-seg admin-seg">
           {[
             ['overview', '概览'],
-            ['users', `用户 ${stats.users}`],
-            ['recipes', `菜谱 ${stats.recipes}`],
+            ['users', `用户 ${stats ? stats.users : '…'}`],
+            ['recipes', `菜谱 ${stats ? stats.recipes : '…'}`],
             ['logs', '日志'],
             ['site', '设置'],
           ].map(([id, label]) => (

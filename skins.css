@@ -1841,3 +1841,8 @@ html[data-skin="glass"] .splash-rule { background: rgba(43, 33, 27, 0.16); }
 html[data-skin="glass"] .splash-sub-v span { color: #b5a69a; }
 html[data-skin="glass"] .splash-latin { color: rgba(43, 33, 27, 0.18); }
 html[data-skin="glass"] .splash-hint { color: #8a7c72; }
+
+/* 管理后台：用户/日志等行里的操作按钮不竖排换行，放不下就整组换到下一行。 */
+html[data-layout] .admin-row-bottom { flex-wrap: wrap; row-gap: 6px; }
+html[data-layout] .admin-actions { flex-wrap: wrap; justify-content: flex-end; row-gap: 6px; }
+html[data-layout] .admin-btn { white-space: nowrap; flex: none; }
