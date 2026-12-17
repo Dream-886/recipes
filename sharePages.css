@@ -5,6 +5,12 @@
 .share-page *{box-sizing:border-box}
 .share-page button{border:0;background:none;padding:0;margin:0;font:inherit;color:inherit;cursor:pointer;-webkit-tap-highlight-color:transparent}
 .share-page .btn{display:flex;align-items:center;justify-content:center;gap:8px;min-height:0;padding:0;border:0;font-family:inherit;font-size:inherit;font-weight:inherit;cursor:pointer}
+.share-page .seal{font-family:var(--serif, "Songti SC", "Noto Serif SC", serif);display:grid;place-items:center;line-height:1;flex:none}
+.share-page .avatar{border-radius:50%;display:grid;place-items:center;font-weight:700;background:linear-gradient(135deg,#e3d3bd,#c7ad8a);color:#4b3826;overflow:hidden;flex:none}
+.share-page .actions{display:flex;flex-direction:column;gap:9px}
+.share-page .row2{display:grid;grid-template-columns:1fr 1fr;gap:9px}
+.share-page .primary{height:50px;border-radius:999px;font-size:14.5px;font-weight:700}
+.share-page .ghost{height:44px;border-radius:999px;font-size:13px;font-weight:500}
 .share-page .ic{width:17px;height:17px;flex:none;display:block}
 .share-page .ic.sm{width:13px;height:13px}
 .share-page img{display:block}
@@ -510,3 +516,5 @@
 .share-page.ds .ghost{height:auto;font-size:11.5px;color:#5b5145;text-decoration:underline;text-underline-offset:4px;font-weight:500}
 .share-page.ds .home{color:#1f1a15;background:#1f1a15}
 
+
+/* share pages end */
