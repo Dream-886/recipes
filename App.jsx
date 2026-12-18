@@ -4,6 +4,7 @@ import './wechat.css';
 import './transitions.css';
 import './skins.css';
 import './sharePages.css';
+import './safearea.css';
 import Icon from './components/Icons.jsx';
 import TabBar from './components/TabBar.jsx';
 import { forgetImage } from './components/Photo.jsx';

@@ -1,0 +1,16 @@
+/* 原生 App / 全面屏 iOS：让顶部内容避开状态栏和灵动岛。
+   新皮肤的 .library / .settings 等用 padding 简写把顶部安全区覆盖成了 0，
+   这里在最后加载，补回顶部安全区；普通浏览器 env() 为 0，不影响现有网页排版。 */
+html[data-layout] .library {
+  padding-top: env(safe-area-inset-top, 0px);
+}
+html[data-layout] .detail,
+html[data-layout] .settings {
+  padding-top: env(safe-area-inset-top, 0px);
+}
+html[data-layout] .scan {
+  padding-top: env(safe-area-inset-top, 0px);
+}
+html[data-layout] .profile {
+  padding-top: calc(8px + env(safe-area-inset-top, 0px));
+}
