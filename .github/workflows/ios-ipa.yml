@@ -1,0 +1,87 @@
+name: Build unsigned iOS IPA
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-ipa:
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Build web assets
+        working-directory: web
+        run: |
+          pnpm install --frozen-lockfile
+          node build.mjs
+
+      - name: Prepare Capacitor iOS project
+        working-directory: mobile
+        run: |
+          set -e
+          npm install --no-audit --no-fund
+          rm -rf dist ios
+          mkdir -p dist
+          cp -R ../dist/. dist/
+          npx cap add ios
+          npx cap sync ios
+          if ! command -v pod >/dev/null 2>&1; then sudo gem install cocoapods --no-document; fi
+          cd ios/App
+          [ -d Pods ] || pod install
+
+      - name: Patch Info.plist
+        working-directory: mobile/ios/App
+        run: |
+          set -e
+          PLIST="App/Info.plist"
+          /usr/libexec/PlistBuddy -c "Set :CFBundleDisplayName 灼记" "$PLIST" 2>/dev/null || /usr/libexec/PlistBuddy -c "Add :CFBundleDisplayName string 灼记" "$PLIST"
+          for item in \
+            "NSCameraUsageDescription|灼记需要使用相机来拍摄菜谱和配料表" \
+            "NSPhotoLibraryUsageDescription|灼记需要访问相册来选择菜谱和配料表照片" \
+            "NSPhotoLibraryAddUsageDescription|灼记需要保存邀请图和菜谱图片到相册"; do
+            KEY="${item%%|*}"
+            VAL="${item#*|}"
+            /usr/libexec/PlistBuddy -c "Set :$KEY $VAL" "$PLIST" 2>/dev/null || /usr/libexec/PlistBuddy -c "Add :$KEY string $VAL" "$PLIST"
+          done
+
+      - name: Build unsigned IPA
+        working-directory: mobile/ios/App
+        run: |
+          set -e
+          xcodebuild -workspace App.xcworkspace -scheme App -configuration Release -sdk iphoneos -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build
+          APP=$(find build/Build/Products -maxdepth 3 -name 'App.app' -type d | head -1)
+          echo "App bundle: $APP"
+          rm -rf Payload Zhuoji-unsigned.ipa
+          mkdir -p Payload
+          cp -R "$APP" Payload/App.app
+          zip -qry Zhuoji-unsigned.ipa Payload
+          ls -lh Zhuoji-unsigned.ipa
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Zhuoji-unsigned-ipa
+          path: mobile/ios/App/Zhuoji-unsigned.ipa
+
+      - name: Publish to GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -e
+          IPA="mobile/ios/App/Zhuoji-unsigned.ipa"
+          if ! gh release view ios-test >/dev/null 2>&1; then
+            gh release create ios-test --title "灼记 iOS 自签测试包" --notes "未签名 IPA，用于自签测试（AltStore / Sideloadly / 爱思助手等）。下载后请用自签工具签名安装。"
+          fi
+          gh release upload ios-test "$IPA#Zhuoji-unsigned.ipa" --clobber

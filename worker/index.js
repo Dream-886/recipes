@@ -35,6 +35,10 @@ const ALLOWED_ORIGINS = new Set([
   // 本地调试时预览页跑在这两个地址上
   'http://localhost:8210',
   'http://127.0.0.1:8210',
+  // Capacitor 原生 App 内的 WebView 来源（iOS: capacitor://localhost，Android/iOS: https://localhost）
+  'capacitor://localhost',
+  'https://localhost',
+  'http://localhost',
 ]);
 
 // 安全响应头：都是纯加法、不影响功能的那几项。
