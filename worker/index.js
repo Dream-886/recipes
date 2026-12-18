@@ -1122,7 +1122,7 @@ async function aiImportDouyin(request, env, user) {
 // 第二步：豆包 Lite 拿提取结果做配方反推和复核，不读图，省额度。
 // 最后把结果整理成普通菜谱结构，交给前端编辑器核对保存。
 const LABEL_EXTRACT_PROMPT = [
-  '你是食品标签识别助手。照片是调味料/料汁瓶身标签，可能包含配料表、营养成分表、产品名称和净含量。',
+  '你是食品标签识别助手。最多 3 张照片，是调味料/料汁瓶身标签，分别可能拍到配料表、营养成分表、产品名称和净含量/生产信息；请综合所有照片提取完整信息。',
   '请准确提取标签上的公开信息，只输出一个 JSON 对象，不要任何解释文字、不要 markdown 代码块。',
   'JSON 结构固定为：',
   '{"product":{"name":"产品名称","netContent":"净含量","manufacturer":"生产商，可不填"},"ingredients":["按标签从上到下/从多到少顺序列出每个配料，复合配料保留括号内容"],"additives":["从配料表里单独挑出的食品添加剂，如谷氨酸钠、5\'-呈味核苷酸二钠、黄原胶、苯甲酸钠、山梨酸钾、焦糖色、食用香精等"],"allergens":["过敏原提示"],"nutrition":{"basis":"每100g / 每100ml / 每份（带克数）","energyKj":null,"proteinG":null,"fatG":null,"carbsG":null,"sodiumMg":null,"sugarG":null},"claims":["零添加等宣传语"],"rawText":"配料表和营养成分表的原始文字，尽量逐字照抄"}',
@@ -1354,7 +1354,7 @@ async function aiFormula(request, env, user) {
   const versionInfo = FORMULA_VERSIONS[version];
   const rawImages = Array.isArray(body.images) ? body.images : [];
   if (!rawImages.length) return json({ error: '先拍一张配料表照片' }, 400);
-  if (rawImages.length > 2) return json({ error: '最多 2 张照片：配料表和营养成分表' }, 400);
+  if (rawImages.length > 3) return json({ error: '最多 3 张照片：配料表、营养成分表、净含量' }, 400);
   const images = [];
   for (const item of rawImages) {
     const data = stripDataUrl(typeof item === 'string' ? item : item && item.image);

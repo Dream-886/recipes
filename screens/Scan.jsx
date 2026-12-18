@@ -20,7 +20,7 @@ const SAMPLE = `红烧肉（3人份）
 3. 加调料和热水，小火焖 50 分钟，大火收汁。`;
 
 const MAX_PAGES = 6;
-const FORMULA_MAX = 2;
+const FORMULA_MAX = 3;
 // 配料表反推的两个版本：家庭厨房版（默认，家庭和厨房二合一、不含添加剂）/ 工厂版（1:1 复刻含添加剂）。
 const FORMULA_VERSIONS = [
   { id: 'home', label: '家庭厨房版' },
@@ -58,7 +58,7 @@ export default function Scan({ onParsed, onBack, leaveGuard, onBusy }) {
   const [linkError, setLinkError] = useState('');
   // 复核模型 Lite 的免费额度，用来在页面上展示剩余/已用。
   const [liteQuota, setLiteQuota] = useState(null);
-  // 配料表反推料汁：先选 1-2 张照片，再提交给 Pro 读标签 + Lite 复核。
+  // 配料表反推料汁：先选 1-3 张照片（配料表 / 营养成分表 / 净含量），再提交给 Pro 读标签 + Lite 复核。
   const [formulaMode, setFormulaMode] = useState(false);
   const [formulaShots, setFormulaShots] = useState([]);
   const [formulaVersion, setFormulaVersion] = useState('home');
@@ -305,13 +305,13 @@ export default function Scan({ onParsed, onBack, leaveGuard, onBusy }) {
     if (!incoming.length) return;
     const room = FORMULA_MAX - formulaShots.length;
     if (room <= 0) {
-      setFormulaError('最多 2 张照片：配料表和营养成分表');
+      setFormulaError('最多 3 张照片：配料表、营养成分表、净含量');
       return;
     }
     const picked = incoming.slice(0, room).map((file) => ({ file, url: URL.createObjectURL(file) }));
     picked.forEach((item) => formulaShotUrls.current.push(item.url));
     setFormulaShots((previous) => [...previous, ...picked].slice(0, FORMULA_MAX));
-    setFormulaError(incoming.length > room ? '最多 2 张照片，多出来的已经忽略了' : '');
+    setFormulaError(incoming.length > room ? '最多 3 张照片，多出来的已经忽略了' : '');
   };
 
   const removeFormulaShot = (url) => {
