@@ -42,6 +42,7 @@ jobs:
           cp -R ../dist/. dist/
           npx cap add android
           npx cap sync android
+          npx capacitor-assets generate --android --iconBackgroundColor '#111111' --iconBackgroundColorDark '#111111' --splashBackgroundColor '#f7f4ee' --splashBackgroundColorDark '#141110'
 
       - name: Build debug APK
         working-directory: mobile/android

@@ -8,6 +8,24 @@ importers:
 
   .:
     dependencies:
+      '@capacitor/app':
+        specifier: ^6.0.3
+        version: 6.0.3(@capacitor/core@6.2.4)
+      '@capacitor/core':
+        specifier: ^6.2.4
+        version: 6.2.4
+      '@capacitor/filesystem':
+        specifier: ^6.0.4
+        version: 6.0.4(@capacitor/core@6.2.4)
+      '@capacitor/haptics':
+        specifier: ^6.0.3
+        version: 6.0.3(@capacitor/core@6.2.4)
+      '@capacitor/share':
+        specifier: ^6.0.4
+        version: 6.0.4(@capacitor/core@6.2.4)
+      '@capacitor/status-bar':
+        specifier: ^6.0.3
+        version: 6.0.3(@capacitor/core@6.2.4)
       react:
         specifier: 18.3.1
         version: 18.3.1
@@ -36,6 +54,34 @@ packages:
   '@babel/standalone@7.26.4':
     resolution: {integrity: sha512-SF+g7S2mhTT1b7CHyfNjDkPU1corxg4LPYsyP0x5KuCl+EbtBQHRLqr9N3q7e7+x7NQ5LYxQf8mJ2PmzebLr0A==}
     engines: {node: '>=6.9.0'}
+
+  '@capacitor/app@6.0.3':
+    resolution: {integrity: sha512-4gFUCbcVz0N/YYN32OBFerocWXslIv3Nc90gDiRsBkJc0plwK6kIUT6PKa5WtW2kfhteUeCVXQbvArH2fH+0Ug==}
+    peerDependencies:
+      '@capacitor/core': ^6.0.0
+
+  '@capacitor/core@6.2.4':
+    resolution: {integrity: sha512-9AvlC4PE4KErHfVsYNTTQT71gVfKZVk3N4SDYme0fyFbmgL3enjzwJYZxabMuVAcXbGTCzo48SjEcRYg1ByQbw==}
+
+  '@capacitor/filesystem@6.0.4':
+    resolution: {integrity: sha512-eFlg/ZrwYA4Y6ClLRRikudVu2XvuZxfX/XC0ky9MgfbC9dyqTnVkkEoWM6vr1xR89YNY4mB0EeVTet1m1Jcumw==}
+    peerDependencies:
+      '@capacitor/core': ^6.0.0
+
+  '@capacitor/haptics@6.0.3':
+    resolution: {integrity: sha512-6yKF0+lRUZEEx1GDFWgnKHia974np7o1OgmRl/btL9cSMZh0TSDZTyDMH/qcy4AM39CfuIeLs4N4h5lwixXLuQ==}
+    peerDependencies:
+      '@capacitor/core': ^6.0.0
+
+  '@capacitor/share@6.0.4':
+    resolution: {integrity: sha512-Ij8C3as4n6L+SUj3M1ko+DGIsrDw2VTkn5Y/pQnFRI9dRk6YoSpGKLN54yOyN7ew3N9bVa8Rko+dFwdcNg7ESA==}
+    peerDependencies:
+      '@capacitor/core': ^6.0.0
+
+  '@capacitor/status-bar@6.0.3':
+    resolution: {integrity: sha512-nFlgSmtx6Zwaw0tEvZgQsWHBeOfWWB/AvEoCApopLT4mHkBVoSrwkLvy2PjZs5wxCbsmqvQczr3XCyTwaDZVQg==}
+    peerDependencies:
+      '@capacitor/core': ^6.0.0
 
   '@jridgewell/sourcemap-codec@1.6.0':
     resolution: {integrity: sha512-T7jf+5zgsZHwNJ4lvQ7/aezbyk0nNX+zJVWpmHA7VYsEx7a7qr5Rg5IbtJFqkgze5Y2sruq1RUY8Q837Od7iFw==}
@@ -189,12 +235,39 @@ packages:
     resolution: {integrity: sha512-ot0WnXS9fgdkgIcePe6RHNk1WA8+muPa6cSjeR3V8K27q9BB1rTE3R1p7Hv0z1ZyAc8s6Vvv8DIyWf681MAt0w==}
     engines: {node: '>= 0.4'}
 
+  tslib@2.9.1:
+    resolution: {integrity: sha512-a4Ux9VKuIMHsOS7ENbEq6hK2ZGYIT27Rtl0E4eD9KqwxhKiQeMZE/9xb3IdYwWaSOyIBQLExhQgXDTYoiCxnWA==}
+
   wrappy@1.0.2:
     resolution: {integrity: sha512-l4Sp/DRseor9wL6EvV2+TuQn63dMkPjZ/sp9XkghTEbV9KlPS1xUsZ3u7/IQO4wxtcFB4bgpQPRcR3QCvezPcQ==}
 
 snapshots:
 
   '@babel/standalone@7.26.4': {}
+
+  '@capacitor/app@6.0.3(@capacitor/core@6.2.4)':
+    dependencies:
+      '@capacitor/core': 6.2.4
+
+  '@capacitor/core@6.2.4':
+    dependencies:
+      tslib: 2.9.1
+
+  '@capacitor/filesystem@6.0.4(@capacitor/core@6.2.4)':
+    dependencies:
+      '@capacitor/core': 6.2.4
+
+  '@capacitor/haptics@6.0.3(@capacitor/core@6.2.4)':
+    dependencies:
+      '@capacitor/core': 6.2.4
+
+  '@capacitor/share@6.0.4(@capacitor/core@6.2.4)':
+    dependencies:
+      '@capacitor/core': 6.2.4
+
+  '@capacitor/status-bar@6.0.3(@capacitor/core@6.2.4)':
+    dependencies:
+      '@capacitor/core': 6.2.4
 
   '@jridgewell/sourcemap-codec@1.6.0': {}
 
@@ -336,5 +409,7 @@ snapshots:
       loose-envify: 1.4.0
 
   supports-preserve-symlinks-flag@1.0.0: {}
+
+  tslib@2.9.1: {}
 
   wrappy@1.0.2: {}

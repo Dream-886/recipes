@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import Icon from './Icons.jsx';
 import Portal from './Portal.jsx';
-import { canShareFile, copyRecipeText, downloadImage, manualCopyText, renderRecipeImage, shareImage } from '../lib/share.js';
+import { canShareFile, copyRecipeText, downloadImage, manualCopyText, renderRecipeImage, saveImageFile, shareImage } from '../lib/share.js';
 
 // 分享面板：上半长图预览，下半三个出口。
 // 关键约束（lib/share.js 实测结论）：shareImage 必须在用户手势里直接调用，
@@ -50,10 +50,13 @@ export default function ShareSheet({ recipe, onClose, notify }) {
     }
   };
 
-  const onSave = () => {
+  const onSave = async () => {
     if (!image) return;
-    const ok = downloadImage(image.blob);
-    notify(ok ? '图片已保存' : '保存不了，长按上面的图保存吧');
+    const result = await saveImageFile(image.blob, '菜谱长图.png');
+    if (result === 'saved') notify('图片已保存');
+    else if (result === 'shared') notify('已打开系统分享面板，可保存或发给朋友');
+    else if (result === 'cancelled') return;
+    else notify('保存不了，长按上面的图保存吧');
   };
 
   const onCopy = async () => {

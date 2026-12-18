@@ -1,5 +1,18 @@
 {
   "appId": "cloud.aiyz.zhuoji",
   "appName": "灼记",
-  "webDir": "dist"
+  "webDir": "dist",
+  "plugins": {
+    "SplashScreen": {
+      "launchShowDuration": 600,
+      "launchAutoHide": true,
+      "backgroundColor": "#f7f4ee",
+      "showSpinner": false,
+      "androidScaleType": "CENTER_CROP"
+    },
+    "Keyboard": {
+      "resize": "body",
+      "style": "light"
+    }
+  }
 }

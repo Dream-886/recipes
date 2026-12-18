@@ -58,6 +58,7 @@ await bundle.write({
   file: path.join(dist, 'app.js'),
   format: 'es',
   sourcemap: false,
+  inlineDynamicImports: true,
 });
 await bundle.close();
 

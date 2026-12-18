@@ -21,6 +21,7 @@ import { cloudReady, fetchRecipes, pushLocalToCloud, pushRecipe, removeRecipe, u
 import { SEED_RECIPES } from './lib/seed.js';
 import { useLayout } from './lib/ui.js';
 import { refreshApp } from './lib/version.js';
+import { initNative, onNativeBack, exitNativeApp, shareUrl } from './lib/native.js';
 import { forgetServings } from './lib/scaling.js';
 import { getTimer, startTimer } from './lib/timer.js';
 import Detail from './screens/Detail.jsx';
@@ -402,6 +403,57 @@ export default function App() {
     setSearchOpen(true);
   };
 
+  // 原生 App：状态栏样式同步 + 安卓物理返回键按页面层级返回
+  const nativeBackRef = useRef(null);
+  nativeBackRef.current = () => {
+    if (searchOpen) {
+      setSearchOpen(false);
+      return;
+    }
+    if (timerOpen) {
+      setTimerOpen(false);
+      return;
+    }
+    if (sheet) {
+      setSheet(null);
+      return;
+    }
+    if (shareFor) {
+      setShareFor(null);
+      return;
+    }
+    if (view.name === 'library' || view.name === 'square' || view.name === 'profile') {
+      exitNativeApp();
+      return;
+    }
+    if (!mayLeave()) return;
+    if (view.name === 'editor') {
+      setNavDir('pop');
+      setNavSeq((value) => value + 1);
+      setView(view.from || { name: 'library' });
+      return;
+    }
+    back();
+  };
+  useEffect(() => initNative(), []);
+  useEffect(() => {
+    let off = null;
+    let done = false;
+    onNativeBack(() => {
+      if (nativeBackRef.current) nativeBackRef.current();
+    }).then((fn) => {
+      if (done) {
+        if (fn) fn();
+      } else {
+        off = fn;
+      }
+    });
+    return () => {
+      done = true;
+      if (off) off();
+    };
+  }, []);
+
   // 列表还没到（null）时不能直接 find，否则一存完就白屏。
   const current = view.name === 'detail' && recipes ? recipes.find((recipe) => recipe.id === view.id) || null : null;
 
@@ -599,13 +651,9 @@ export default function App() {
   };
 
   const shareApp = async () => {
-    const url = 'https://dream-886.github.io/recipes/';
-    if (navigator.share) {
-      try {
-        await navigator.share({ title: '灼记', text: '咱家的菜谱都在这儿', url });
-        return;
-      } catch {}
-    }
+    const url = 'https://app.aiyz.cloud/';
+    const result = await shareUrl({ title: '灼记', text: '百味配方，一同共享｜咱家的菜谱都在这儿', url });
+    if (result === 'shared' || result === 'cancelled') return;
     const ok = await copyText(url);
     notify(ok ? '链接已复制，发给朋友就行' : '复制失败，可以手动发这个地址');
   };

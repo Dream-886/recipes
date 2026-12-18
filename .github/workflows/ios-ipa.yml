@@ -37,6 +37,7 @@ jobs:
           cp -R ../dist/. dist/
           npx cap add ios
           npx cap sync ios
+          npx capacitor-assets generate --ios --iconBackgroundColor '#111111' --iconBackgroundColorDark '#111111' --splashBackgroundColor '#f7f4ee' --splashBackgroundColorDark '#141110'
           if ! command -v pod >/dev/null 2>&1; then sudo gem install cocoapods --no-document; fi
           cd ios/App
           [ -d Pods ] || pod install
@@ -47,6 +48,7 @@ jobs:
           set -e
           PLIST="App/Info.plist"
           /usr/libexec/PlistBuddy -c "Set :CFBundleDisplayName 灼记" "$PLIST" 2>/dev/null || /usr/libexec/PlistBuddy -c "Add :CFBundleDisplayName string 灼记" "$PLIST"
+          /usr/libexec/PlistBuddy -c "Set :UIViewControllerBasedStatusBarAppearance true" "$PLIST" 2>/dev/null || /usr/libexec/PlistBuddy -c "Add :UIViewControllerBasedStatusBarAppearance bool true" "$PLIST"
           for item in \
             "NSCameraUsageDescription|灼记需要使用相机来拍摄菜谱和配料表" \
             "NSPhotoLibraryUsageDescription|灼记需要访问相册来选择菜谱和配料表照片" \

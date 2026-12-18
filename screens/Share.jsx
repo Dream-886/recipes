@@ -3,7 +3,8 @@ import { SHARE_TEMPLATES } from '../lib/shareTemplates.js';
 import { SHARE_STYLES } from '../lib/shareStyles.js';
 import { useShareStyle } from '../lib/skin.js';
 import { copyText } from '../lib/format.js';
-import { downloadImage, renderInviteImage } from '../lib/share.js';
+import { renderInviteImage, saveImageFile } from '../lib/share.js';
+import { shareUrl } from '../lib/native.js';
 
 const STYLE_CLASS = {
   j: 'dj', k: 'dk', l: 'dl', m: 'dm', n: 'dn', o: 'do', p: 'dp', q: 'dq', r: 'dr', s: 'ds',
@@ -69,18 +70,12 @@ export default function Share({ user, stats, recipes, onBack, notify }) {
 
   const send = async () => {
     const name = (user && (user.nick || user.username)) || '灼记';
-    if (typeof navigator !== 'undefined' && navigator.share) {
-      try {
-        await navigator.share({
-          title: '灼记',
-          text: `百味配方，一同共享｜${name} 邀请你一起记菜谱`,
-          url: APP_URL,
-        });
-        return;
-      } catch (error) {
-        if (error && error.name === 'AbortError') return;
-      }
-    }
+    const result = await shareUrl({
+      title: '灼记',
+      text: `百味配方，一同共享｜${name} 邀请你一起记菜谱`,
+      url: APP_URL,
+    });
+    if (result === 'shared' || result === 'cancelled') return;
     const ok = await copyText(APP_URL);
     if (notify) notify(ok ? '链接已复制，发给朋友就行' : '复制失败，可以手动发这个地址');
   };
@@ -99,8 +94,12 @@ export default function Share({ user, stats, recipes, onBack, notify }) {
         stats: { mine: stats && typeof stats.mine === 'number' ? stats.mine : 0 },
         palette,
       });
-      const ok = downloadImage(blob, '灼记邀请.png');
-      if (notify) notify(ok ? '邀请图已保存' : '保存不了，可以截屏保存');
+      const result = await saveImageFile(blob, '灼记邀请.png');
+      if (notify) {
+        if (result === 'saved') notify('邀请图已保存');
+        else if (result === 'shared') notify('已打开系统分享面板，可保存或发给朋友');
+        else if (result !== 'cancelled') notify('保存不了，可以截屏保存');
+      }
     } catch {
       if (notify) notify('保存不了，可以截屏保存');
     } finally {
