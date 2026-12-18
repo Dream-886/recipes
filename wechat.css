@@ -1856,6 +1856,10 @@ html[data-layout] .auth-form { display: flex; flex-direction: column; }
 html[data-layout] .auth-form .field {
   display: flex;
   flex-direction: column;
+  /* 基础 .field 是横排用的 flex:1 1 0，在竖排表单里会把高度压成 min-height，
+     标签和输入框就会叠在一起、placeholder 被白框裁掉；这里还原成自然高度。 */
+  flex: 0 0 auto;
+  height: auto;
   /* 基础样式是横排的 align-items:center，竖排之后会把标签和输入框都居中，
      文字看着就偏了；这里拉回左对齐，标签在上、输入框在下，规规矩矩一条线。 */
   align-items: stretch;
@@ -3026,4 +3030,38 @@ html[data-layout] .formula-quota {
   color: var(--wx-muted);
   font-size: var(--fs-12);
   line-height: 1.5;
+}
+
+
+/* 分享/搜索面板等：热门标签完整换行显示，不再横向裁切 */
+html[data-layout] .chips.search-chips {
+  padding: 0;
+  gap: 8px;
+  flex-wrap: wrap;
+  overflow: visible;
+}
+
+/* 卡片元信息：作者永远保留，长耗时才用省略号截断 */
+html[data-layout] .card-meta .sq-who {
+  flex: 0 0 auto;
+  max-width: 52%;
+}
+html[data-layout] .card-meta .meta-strong {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+}
+html[data-layout] .meta-strong .meta-time,
+html[data-layout] .wx-row-sub .meta-time {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+html[data-layout] .wx-row-sub > .meta-strong {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
 }

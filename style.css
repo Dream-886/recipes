@@ -360,6 +360,7 @@ input, textarea { -webkit-appearance: none; appearance: none; border-radius: 0; 
   gap: 3px;
   padding: 10px 12px 13px;
 }
+.paren-nowrap { white-space: nowrap; }
 .card-title {
   display: -webkit-box;
   -webkit-line-clamp: 2;

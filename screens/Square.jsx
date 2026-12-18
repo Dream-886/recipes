@@ -1,6 +1,7 @@
 import Icon from '../components/Icons.jsx';
 import Photo from '../components/Photo.jsx';
-import { toneFor } from '../lib/format.js';
+import { timeText, toneFor } from '../lib/format.js';
+import TitleText from '../components/TitleText.jsx';
 
 const ingredientCount = (recipe) => (recipe.ingredients || []).filter((item) => item && item.name).length;
 const firstLetter = (recipe) => String(recipe.title || '菜').slice(0, 1);
@@ -24,7 +25,7 @@ function Row({ recipe, mine, added, onOpen, onAdd }) {
           {recipe.time ? (
             <span className="meta-strong">
               <Icon name="clock" size={11} width={1.9} />
-              {recipe.time}
+              <span className="meta-time">{timeText(recipe.time)}</span>
             </span>
           ) : null}
           <span>{stepCount ? `${stepCount} 步` : `${ingredientCount(recipe)} 种食材`}</span>
@@ -104,13 +105,15 @@ function Card({ recipe, mine, added, onOpen, onAdd }) {
         )}
       </span>
       <span className="card-body">
-        <span className="card-title">{recipe.title || '未命名菜谱'}</span>
+        <span className="card-title">
+          <TitleText text={recipe.title || '未命名菜谱'} />
+        </span>
         <span className="card-meta">
           {mine ? null : <span className="sq-who">{authorOf(recipe, mine)}</span>}
           {recipe.time ? (
             <span className="meta-strong">
               <Icon name="clock" size={11} width={1.9} />
-              {recipe.time}
+              <span className="meta-time">{timeText(recipe.time)}</span>
             </span>
           ) : null}
         </span>

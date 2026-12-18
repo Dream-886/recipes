@@ -3,7 +3,8 @@ import Icon from '../components/Icons.jsx';
 import Portal from '../components/Portal.jsx';
 import Photo from '../components/Photo.jsx';
 import { useLongPress } from '../components/longPress.js';
-import { ingredientCount, toneFor } from '../lib/format.js';
+import { ingredientCount, timeText, toneFor } from '../lib/format.js';
+import TitleText from '../components/TitleText.jsx';
 import { searchRecipes, tokensOf } from '../lib/search.js';
 import { withinWindow } from '../components/SiteActivity.jsx';
 
@@ -44,13 +45,17 @@ function Card({ recipe, hint, tokens, onOpen, onLongPress }) {
       </span>
       <span className="card-body">
         <span className="card-title">
-          <Highlight text={recipe.title || '未命名菜谱'} tokens={tokens} />
+          {tokens.length ? (
+            <Highlight text={recipe.title || '未命名菜谱'} tokens={tokens} />
+          ) : (
+            <TitleText text={recipe.title || '未命名菜谱'} />
+          )}
         </span>
         <span className="card-meta">
           {recipe.time ? (
             <span className="meta-strong">
               <Icon name="clock" size={11} width={1.9} />
-              {recipe.time}
+              <span className="meta-time">{timeText(recipe.time)}</span>
             </span>
           ) : null}
           {!recipe.time && !recipe.servings ? `${count} 种食材` : null}
@@ -84,7 +89,11 @@ function WxRow({ recipe, hint, tokens, onOpen, onLongPress, who }) {
       </span>
       <span className="wx-row-main">
         <span className="wx-row-title">
-          <Highlight text={recipe.title || '未命名菜谱'} tokens={tokens} />
+          {tokens.length ? (
+            <Highlight text={recipe.title || '未命名菜谱'} tokens={tokens} />
+          ) : (
+            <TitleText text={recipe.title || '未命名菜谱'} />
+          )}
         </span>
         <span className="wx-row-sub">
           {who ? <span>{who}</span> : null}
@@ -94,7 +103,7 @@ function WxRow({ recipe, hint, tokens, onOpen, onLongPress, who }) {
           {recipe.time ? (
             <span className="meta-strong">
               <Icon name="clock" size={11} width={1.9} />
-              {recipe.time}
+              <span className="meta-time">{timeText(recipe.time)}</span>
             </span>
           ) : null}
           <span>{stepCount ? `${stepCount} 步` : `${ingredientCount(recipe)} 种食材`}</span>
