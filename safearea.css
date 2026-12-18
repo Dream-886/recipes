@@ -14,3 +14,11 @@ html[data-layout] .scan {
 html[data-layout] .profile {
   padding-top: calc(8px + env(safe-area-inset-top, 0px));
 }
+
+/* 滚动后浮现的小标题栏：把状态栏高度也包进 sticky 条里，
+   背景盖住状态栏，标题和按钮落在安全区下方。 */
+html[data-layout] .lib-bar {
+  height: calc(52px + env(safe-area-inset-top, 0px));
+  padding: env(safe-area-inset-top, 0px) 16px 0;
+  margin-bottom: calc(-52px - env(safe-area-inset-top, 0px));
+}

@@ -3047,9 +3047,16 @@ html[data-layout] .card-meta .sq-who {
   max-width: 52%;
 }
 html[data-layout] .card-meta .meta-strong {
-  flex: 1 1 0;
+  flex: 0 0 auto;
+  max-width: 62%;
   min-width: 0;
   overflow: hidden;
+  white-space: nowrap;
+}
+html[data-layout] .card-meta > span:not(.meta-strong) {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
   white-space: nowrap;
 }
 html[data-layout] .meta-strong .meta-time,
