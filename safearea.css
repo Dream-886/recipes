@@ -22,3 +22,8 @@ html[data-layout] .lib-bar {
   padding: env(safe-area-inset-top, 0px) 16px 0;
   margin-bottom: calc(-52px - env(safe-area-inset-top, 0px));
 }
+
+/* 登录页顶部也避开状态栏 / 灵动岛 */
+html[data-layout] .auth {
+  padding-top: max(56px, calc(24px + env(safe-area-inset-top, 0px)));
+}
