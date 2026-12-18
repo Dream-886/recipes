@@ -63,6 +63,34 @@ jobs:
             /usr/libexec/PlistBuddy -c "Set :$KEY $VAL" "$PLIST" 2>/dev/null || /usr/libexec/PlistBuddy -c "Add :$KEY string $VAL" "$PLIST"
           done
 
+      - name: Clear stale WebView cache on upgrade
+        working-directory: mobile/ios/App
+        run: |
+          set -e
+          python3 - <<'PY'
+          p = 'App/AppDelegate.swift'
+          s = open(p, encoding='utf-8').read()
+          if 'zhuoji.clearedWebCacheVersion' not in s:
+              s = s.replace('import UIKit', 'import UIKit\nimport WebKit', 1)
+              old = '        // Override point for customization after application launch.\n        return true'
+              new = '''        // 覆盖安装后清掉上一版 WebView 缓存与 Service Worker，避免仍加载旧版页面。
+        let defaults = UserDefaults.standard
+        let cacheKey = "zhuoji.clearedWebCacheVersion"
+        let ver = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "") + "." + (Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "")
+        if defaults.string(forKey: cacheKey) != ver {
+            let types: Set<String> = [WKWebsiteDataTypeMemoryCache, WKWebsiteDataTypeDiskCache, WKWebsiteDataTypeServiceWorkerRegistrations]
+            let sem = DispatchSemaphore(value: 0)
+            WKWebsiteDataStore.default().removeData(ofTypes: types, modifiedSince: .distantPast) { sem.signal() }
+            _ = sem.wait(timeout: .now() + 1)
+            defaults.set(ver, forKey: cacheKey)
+        }
+        return true'''
+              if old in s:
+                  s = s.replace(old, new, 1)
+              open(p, 'w', encoding='utf-8').write(s)
+          PY
+          grep -n "clearedWebCacheVersion" App/AppDelegate.swift
+
       - name: Build unsigned IPA
         working-directory: mobile/ios/App
         run: |

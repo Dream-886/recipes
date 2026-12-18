@@ -41,11 +41,17 @@
     </style>
     <!-- Service Worker 注册：放到首屏渲染之后，注册失败也不影响打开 -->
     <script>
-      if ('serviceWorker' in navigator) {
-        window.addEventListener('load', function () {
-          navigator.serviceWorker.register('./sw.js').catch(function () {});
-        });
-      }
+      (function () {
+        var cap = window.Capacitor;
+        var isNativeApp =
+          location.protocol === 'capacitor:' ||
+          (cap && cap.isNativePlatform && cap.isNativePlatform());
+        if (!isNativeApp && 'serviceWorker' in navigator) {
+          window.addEventListener('load', function () {
+            navigator.serviceWorker.register('./sw.js').catch(function () {});
+          });
+        }
+      })();
     </script>
   </head>
   <body>
