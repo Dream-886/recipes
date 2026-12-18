@@ -73,18 +73,20 @@ jobs:
           if 'zhuoji.clearedWebCacheVersion' not in s:
               s = s.replace('import UIKit', 'import UIKit\nimport WebKit', 1)
               old = '        // Override point for customization after application launch.\n        return true'
-              new = '''        // 覆盖安装后清掉上一版 WebView 缓存与 Service Worker，避免仍加载旧版页面。
-        let defaults = UserDefaults.standard
-        let cacheKey = "zhuoji.clearedWebCacheVersion"
-        let ver = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "") + "." + (Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "")
-        if defaults.string(forKey: cacheKey) != ver {
-            let types: Set<String> = [WKWebsiteDataTypeMemoryCache, WKWebsiteDataTypeDiskCache, WKWebsiteDataTypeServiceWorkerRegistrations]
-            let sem = DispatchSemaphore(value: 0)
-            WKWebsiteDataStore.default().removeData(ofTypes: types, modifiedSince: .distantPast) { sem.signal() }
-            _ = sem.wait(timeout: .now() + 1)
-            defaults.set(ver, forKey: cacheKey)
-        }
-        return true'''
+              new = "\n".join([
+                  '        // 覆盖安装后清掉上一版 WebView 缓存与 Service Worker，避免仍加载旧版页面。',
+                  '        let defaults = UserDefaults.standard',
+                  '        let cacheKey = "zhuoji.clearedWebCacheVersion"',
+                  '        let ver = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "") + "." + (Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "")',
+                  '        if defaults.string(forKey: cacheKey) != ver {',
+                  '            let types: Set<String> = [WKWebsiteDataTypeMemoryCache, WKWebsiteDataTypeDiskCache, WKWebsiteDataTypeServiceWorkerRegistrations]',
+                  '            let sem = DispatchSemaphore(value: 0)',
+                  '            WKWebsiteDataStore.default().removeData(ofTypes: types, modifiedSince: .distantPast) { sem.signal() }',
+                  '            _ = sem.wait(timeout: .now() + 1)',
+                  '            defaults.set(ver, forKey: cacheKey)',
+                  '        }',
+                  '        return true',
+              ])
               if old in s:
                   s = s.replace(old, new, 1)
               open(p, 'w', encoding='utf-8').write(s)
