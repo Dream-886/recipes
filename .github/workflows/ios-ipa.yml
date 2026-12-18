@@ -47,7 +47,7 @@ jobs:
         run: |
           set -e
           VERSION=$(grep -oE "APP_VERSION = '[^']+'" ../../../lib/changelog.js | head -1 | sed -E "s/.*'([^']+)'/\1/")
-          BUILD=$(date -u +%Y%m%d%H%M)
+          BUILD=$(( ($(date -u +%s) - 1735689600) / 60 ))
           echo "Native version: $VERSION ($BUILD)"
           PLIST="App/Info.plist"
           /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $VERSION" "$PLIST" 2>/dev/null || /usr/libexec/PlistBuddy -c "Add :CFBundleShortVersionString string $VERSION" "$PLIST"
