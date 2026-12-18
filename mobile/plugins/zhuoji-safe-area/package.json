@@ -1,0 +1,21 @@
+{
+  "name": "zhuoji-safe-area",
+  "version": "0.0.1",
+  "description": "Read iOS safe area insets for Zhuoji WebView",
+  "main": "dist/plugin.cjs.js",
+  "module": "dist/esm/index.js",
+  "files": [
+    "dist/",
+    "ios/Sources",
+    "ZhuojiSafeArea.podspec"
+  ],
+  "license": "MIT",
+  "capacitor": {
+    "ios": {
+      "src": "ios"
+    }
+  },
+  "peerDependencies": {
+    "@capacitor/core": "^6.0.0"
+  }
+}

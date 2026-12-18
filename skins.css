@@ -157,7 +157,7 @@ html[data-skin="pocket"] .text-btn.strong { font-weight: 700; }
 
 /* 首页 */
 html[data-skin="pocket"] .library {
-  padding: 0 0 calc(104px + env(safe-area-inset-bottom));
+  padding: 0 0 calc(104px + var(--app-safe-bottom, env(safe-area-inset-bottom)));
 }
 html[data-skin="pocket"] .lib-head {
   padding: 18px 18px 4px;
@@ -739,7 +739,7 @@ html[data-skin="pocket"] .prof-row-note { color: #aab0bc; }
 html[data-skin="pocket"] .prof-badge { background: linear-gradient(135deg, #ff914d, #ff5a1a); border-radius: 999px; font-weight: 700; }
 
 /* 通知 */
-html[data-skin="pocket"] .notif-list { gap: 12px; padding: 10px 16px calc(28px + env(safe-area-inset-bottom)); }
+html[data-skin="pocket"] .notif-list { gap: 12px; padding: 10px 16px calc(28px + var(--app-safe-bottom, env(safe-area-inset-bottom))); }
 html[data-skin="pocket"] .notif-card {
   border-radius: 18px;
   background: #fff;
@@ -1025,7 +1025,7 @@ html[data-skin="glass"] .text-btn.strong { font-weight: 600; }
 
 /* 首页 */
 html[data-skin="glass"] .library {
-  padding: 0 0 calc(104px + env(safe-area-inset-bottom));
+  padding: 0 0 calc(104px + var(--app-safe-bottom, env(safe-area-inset-bottom)));
 }
 html[data-skin="glass"] .lib-head {
   position: relative;
@@ -1654,7 +1654,7 @@ html[data-skin="glass"] .prof-row-note { color: #b5a69a; }
 html[data-skin="glass"] .prof-badge { background: linear-gradient(135deg, #ff914d, #ff5a1a); border-radius: 999px; font-weight: 600; }
 
 /* 通知 */
-html[data-skin="glass"] .notif-list { gap: 12px; padding: 10px 16px calc(28px + env(safe-area-inset-bottom)); }
+html[data-skin="glass"] .notif-list { gap: 12px; padding: 10px 16px calc(28px + var(--app-safe-bottom, env(safe-area-inset-bottom))); }
 html[data-skin="glass"] .notif-card {
   border-radius: 22px;
   background: rgba(255, 255, 255, 0.8);

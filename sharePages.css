@@ -1,7 +1,7 @@
 
 /* 分享页基础（真实页面用，不是预览页） */
 .share-page{position:relative;width:100%;height:100dvh;min-height:100dvh;z-index:1;overflow:hidden;background:#fff;color:#1f1a15;-webkit-font-smoothing:antialiased}
-.share-page .screen{position:relative;width:100%;height:100%;display:flex;flex-direction:column;overflow-x:hidden;overflow-y:auto;-webkit-overflow-scrolling:touch;padding-top:max(0px, env(safe-area-inset-top, 0px))}
+.share-page .screen{position:relative;width:100%;height:100%;display:flex;flex-direction:column;overflow-x:hidden;overflow-y:auto;-webkit-overflow-scrolling:touch;padding-top:max(0px, var(--app-safe-top, env(safe-area-inset-top, 0px)))}
 .share-page *{box-sizing:border-box}
 .share-page button{border:0;background:none;padding:0;margin:0;font:inherit;color:inherit;cursor:pointer;-webkit-tap-highlight-color:transparent}
 .share-page .btn{display:flex;align-items:center;justify-content:center;gap:8px;min-height:0;padding:0;border:0;font-family:inherit;font-size:inherit;font-weight:inherit;cursor:pointer}
@@ -22,7 +22,7 @@
 .share-page .avatar{overflow:hidden}
 .share-page .avatar img{width:100%;height:100%;object-fit:cover;display:block;border-radius:50%}
 .share-page .home{display:none}
-.share-page .actions{padding-bottom:max(10px, env(safe-area-inset-bottom, 0px))}
+.share-page .actions{padding-bottom:max(10px, var(--app-safe-bottom, env(safe-area-inset-bottom, 0px)))}
 
 .share-page.dj .screen{background:linear-gradient(180deg,#f8f2e7,#f2eadc);color:#2b2118}
 .share-page.dj .body{flex:1;padding:10px 18px 24px;display:flex;flex-direction:column;min-height:0}

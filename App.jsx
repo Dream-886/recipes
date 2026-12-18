@@ -296,7 +296,7 @@ export default function App() {
   };
 
   // 边缘右滑返回：起点在左侧 44px 内、位移以横向为主才认，不抢纵向滚动。
-  const canSwipeBack = () => ['detail', 'settings', 'scan', 'editor', 'profile-edit', 'admin', 'points', 'notifications', 'share'].includes(view.name);
+  const canSwipeBack = () => ['detail', 'settings', 'scan', 'editor', 'profile-edit', 'admin', 'points', 'notifications', 'share', 'profile', 'square'].includes(view.name);
 
   const swipeBack = () => {
     if (!mayLeave()) return;
@@ -422,7 +422,7 @@ export default function App() {
       setShareFor(null);
       return;
     }
-    if (view.name === 'library' || view.name === 'square' || view.name === 'profile') {
+    if (view.name === 'library') {
       exitNativeApp();
       return;
     }

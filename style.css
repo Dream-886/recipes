@@ -119,7 +119,7 @@ input, textarea { -webkit-appearance: none; appearance: none; border-radius: 0; 
 .library {
   max-width: 680px;
   margin: 0 auto;
-  padding: 8px 18px calc(132px + env(safe-area-inset-bottom));
+  padding: 8px 18px calc(132px + var(--app-safe-bottom, env(safe-area-inset-bottom)));
 }
 
 .lib-head {
@@ -458,7 +458,7 @@ mark {
 .dock {
   position: fixed;
   left: 50%;
-  bottom: calc(16px + env(safe-area-inset-bottom));
+  bottom: calc(16px + var(--app-safe-bottom, env(safe-area-inset-bottom)));
   z-index: 8;
   display: flex;
   gap: 6px;
@@ -495,7 +495,7 @@ mark {
   left: 0;
   right: 0;
   bottom: 0;
-  height: calc(118px + env(safe-area-inset-bottom));
+  height: calc(118px + var(--app-safe-bottom, env(safe-area-inset-bottom)));
   background: linear-gradient(to bottom, transparent, var(--paper) 58%);
   pointer-events: none;
   z-index: 7;
@@ -540,7 +540,7 @@ mark {
 .detail {
   max-width: 640px;
   margin: 0 auto;
-  padding: 4px 18px calc(46px + env(safe-area-inset-bottom));
+  padding: 4px 18px calc(46px + var(--app-safe-bottom, env(safe-area-inset-bottom)));
 }
 
 .gallery-wrap { position: relative; margin: 2px 0 18px; }
@@ -739,7 +739,7 @@ mark {
 }
 .viewer-close {
   position: absolute;
-  top: calc(14px + env(safe-area-inset-top));
+  top: calc(14px + var(--app-safe-top, env(safe-area-inset-top)));
   right: 16px;
   width: 40px;
   height: 40px;
@@ -751,7 +751,7 @@ mark {
 }
 .viewer-count {
   position: absolute;
-  bottom: calc(26px + env(safe-area-inset-bottom));
+  bottom: calc(26px + var(--app-safe-bottom, env(safe-area-inset-bottom)));
   font-size: 13px;
   color: rgba(255, 255, 255, 0.72);
   font-variant-numeric: tabular-nums;
@@ -762,7 +762,7 @@ mark {
 .editor {
   max-width: 640px;
   margin: 0 auto;
-  padding: 0 18px calc(30px + env(safe-area-inset-bottom));
+  padding: 0 18px calc(30px + var(--app-safe-bottom, env(safe-area-inset-bottom)));
 }
 .editor-body {
   display: flex;
@@ -1055,14 +1055,14 @@ mark {
   overflow-wrap: anywhere;
 }
 
-.editor-bottom-space { height: calc(20px + env(safe-area-inset-bottom)); }
+.editor-bottom-space { height: calc(20px + var(--app-safe-bottom, env(safe-area-inset-bottom))); }
 
 /* ── 识别 ─────────────────────────────────────────────── */
 
 .scan {
   max-width: 640px;
   margin: 0 auto;
-  padding: 0 18px calc(32px + env(safe-area-inset-bottom));
+  padding: 0 18px calc(32px + var(--app-safe-bottom, env(safe-area-inset-bottom)));
 }
 
 .scan-intro { padding: 10px 2px 0; }
@@ -1276,7 +1276,7 @@ mark {
 .toast {
   position: fixed;
   left: 50%;
-  bottom: calc(88px + env(safe-area-inset-bottom));
+  bottom: calc(88px + var(--app-safe-bottom, env(safe-area-inset-bottom)));
   z-index: 70;
   max-width: 78vw;
   padding: 11px 18px;
@@ -1294,7 +1294,7 @@ mark {
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.toast.inline { bottom: calc(24px + env(safe-area-inset-bottom)); }
+.toast.inline { bottom: calc(24px + var(--app-safe-bottom, env(safe-area-inset-bottom))); }
 
 .splash {
   position: relative;
@@ -1352,7 +1352,7 @@ mark {
 /* 底部那行拉丁字母：离得远，压住画面的重心 */
 .splash-latin {
   position: absolute;
-  bottom: calc(62px + env(safe-area-inset-bottom));
+  bottom: calc(62px + var(--app-safe-bottom, env(safe-area-inset-bottom)));
   font-size: 10px;
   letter-spacing: 0.34em;
   text-indent: 0.34em;
@@ -1361,7 +1361,7 @@ mark {
 
 .splash-foot {
   position: absolute;
-  bottom: calc(118px + env(safe-area-inset-bottom));
+  bottom: calc(118px + var(--app-safe-bottom, env(safe-area-inset-bottom)));
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -1419,7 +1419,7 @@ button:focus-visible, input:focus-visible, textarea:focus-visible {
 .settings {
   max-width: 640px;
   margin: 0 auto;
-  padding: 4px 18px calc(130px + env(safe-area-inset-bottom));
+  padding: 4px 18px calc(130px + var(--app-safe-bottom, env(safe-area-inset-bottom)));
 }
 
 /* 管理页的分组标题：一组里有好几块设置，用一条细线把它们隔开 */
@@ -1659,7 +1659,7 @@ button:focus-visible, input:focus-visible, textarea:focus-visible {
 .set-status {
   position: fixed;
   left: 50%;
-  bottom: calc(20px + env(safe-area-inset-bottom));
+  bottom: calc(20px + var(--app-safe-bottom, env(safe-area-inset-bottom)));
   z-index: 40;
   display: flex;
   align-items: flex-start;
@@ -1767,9 +1767,9 @@ button:focus-visible, input:focus-visible, textarea:focus-visible {
    只在 iOS 装到主屏 / Safari 全屏（viewport-fit=cover）时才有值，
    普通浏览器和嵌入式 WebView 里 env() 都是 0，不会改变现有排版。 */
 :root {
-  --safe-top: env(safe-area-inset-top, 0px);
-  --safe-left: env(safe-area-inset-left, 0px);
-  --safe-right: env(safe-area-inset-right, 0px);
+  --safe-top: var(--app-safe-top, env(safe-area-inset-top, 0px));
+  --safe-left: var(--app-safe-left, env(safe-area-inset-left, 0px));
+  --safe-right: var(--app-safe-right, env(safe-area-inset-right, 0px));
 }
 
 /* 横屏时刘海在左右两侧，整页让开，别让文字钻到黑边下。 */
