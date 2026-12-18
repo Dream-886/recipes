@@ -44,6 +44,16 @@ jobs:
           npx cap sync android
           npx capacitor-assets generate --android --iconBackgroundColor '#111111' --iconBackgroundColorDark '#111111' --splashBackgroundColor '#f7f4ee' --splashBackgroundColorDark '#141110'
 
+      - name: Set app version
+        working-directory: mobile/android
+        run: |
+          set -e
+          VERSION=$(grep -oE "APP_VERSION = '[^']+'" ../../lib/changelog.js | head -1 | sed -E "s/.*'([^']+)'/\1/")
+          CODE=$(date -u +%Y%m%d%H%M)
+          echo "Native version: $VERSION ($CODE)"
+          sed -i -E "s/versionCode [0-9]+/versionCode $CODE/; s/versionName \"[^\"]*\"/versionName \"$VERSION\"/" app/build.gradle
+          grep -nE 'versionCode|versionName' app/build.gradle
+
       - name: Build debug APK
         working-directory: mobile/android
         run: |

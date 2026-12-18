@@ -46,7 +46,12 @@ jobs:
         working-directory: mobile/ios/App
         run: |
           set -e
+          VERSION=$(grep -oE "APP_VERSION = '[^']+'" ../../../lib/changelog.js | head -1 | sed -E "s/.*'([^']+)'/\1/")
+          BUILD=$(date -u +%Y%m%d%H%M)
+          echo "Native version: $VERSION ($BUILD)"
           PLIST="App/Info.plist"
+          /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $VERSION" "$PLIST" 2>/dev/null || /usr/libexec/PlistBuddy -c "Add :CFBundleShortVersionString string $VERSION" "$PLIST"
+          /usr/libexec/PlistBuddy -c "Set :CFBundleVersion $BUILD" "$PLIST" 2>/dev/null || /usr/libexec/PlistBuddy -c "Add :CFBundleVersion string $BUILD" "$PLIST"
           /usr/libexec/PlistBuddy -c "Set :CFBundleDisplayName 灼记" "$PLIST" 2>/dev/null || /usr/libexec/PlistBuddy -c "Add :CFBundleDisplayName string 灼记" "$PLIST"
           /usr/libexec/PlistBuddy -c "Set :UIViewControllerBasedStatusBarAppearance true" "$PLIST" 2>/dev/null || /usr/libexec/PlistBuddy -c "Add :UIViewControllerBasedStatusBarAppearance bool true" "$PLIST"
           for item in \
