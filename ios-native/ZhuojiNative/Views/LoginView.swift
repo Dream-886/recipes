@@ -20,6 +20,7 @@ struct LoginView: View {
     @State private var showRecover = false
 
     var body: some View {
+        NavigationStack {
         ZStack {
             SkinBackground()
             ScrollView {
@@ -116,8 +117,10 @@ struct LoginView: View {
                 .padding(.horizontal, 24)
             }
         }
-        .sheet(isPresented: $showRecover) {
+        .toolbar(.hidden, for: .navigationBar)
+        .navigationDestination(isPresented: $showRecover) {
             RecoverView()
+                .toolbar(.visible, for: .navigationBar)
         }
         .alert("请记下恢复码", isPresented: Binding(
             get: { recoverCode != nil },
@@ -133,6 +136,7 @@ struct LoginView: View {
             }
         } message: {
             Text("恢复码：\(recoverCode ?? "")\n忘记密码时可用它重设密码，请截图或抄下来。")
+        }
         }
     }
 
@@ -233,11 +237,10 @@ struct RecoverView: View {
     @State private var newCode: String?
 
     var body: some View {
-        NavigationStack {
-            ZStack {
-                SkinBackground()
-                VStack(alignment: .leading, spacing: 14) {
-                    Text("用注册时给你的 6 位恢复码重设密码，成功后会自动登录并换一个新的恢复码。")
+        ZStack {
+            SkinBackground()
+            VStack(alignment: .leading, spacing: 14) {
+                Text("用注册时给你的 6 位恢复码重设密码，成功后会自动登录并换一个新的恢复码。")
                         .font(.system(size: 13))
                         .foregroundStyle(Theme.muted)
                     field("用户名") {
@@ -281,12 +284,6 @@ struct RecoverView: View {
             }
             .navigationTitle("用恢复码重设密码")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("取消") { dismiss() }
-                        .foregroundStyle(Theme.accent)
-                }
-            }
             .alert("新的恢复码", isPresented: Binding(
                 get: { newCode != nil },
                 set: { if !$0 { newCode = nil } }
@@ -303,7 +300,6 @@ struct RecoverView: View {
             } message: {
                 Text("新恢复码：\(newCode ?? "")\n旧恢复码已失效，请重新记下这个新码。")
             }
-        }
     }
 
     @ViewBuilder

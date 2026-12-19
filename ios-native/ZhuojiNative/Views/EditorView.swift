@@ -28,8 +28,7 @@ struct EditorView: View {
     }
 
     var body: some View {
-        NavigationStack {
-            ZStack {
+        ZStack {
                 SkinBackground()
                 ScrollView {
                     VStack(alignment: .leading, spacing: 20) {
@@ -66,11 +65,6 @@ struct EditorView: View {
             .toolbarBackground(Theme.paper, for: .navigationBar)
             .toolbarBackground(.visible, for: .navigationBar)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("取消") { dismiss() }
-                        .foregroundStyle(Theme.accent)
-                        .disabled(saving)
-                }
                 ToolbarItem(placement: .confirmationAction) {
                     Button(saving ? "保存中" : "保存", action: save)
                         .font(.system(size: 15, weight: .semibold))
@@ -96,7 +90,6 @@ struct EditorView: View {
                     }
                 }
             }
-        }
     }
 
     private var photoCount: Int {

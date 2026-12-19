@@ -47,7 +47,7 @@ struct ProfileView: View {
                 points = await auth.loadPoints()
                 await loadUnread()
             }
-            .sheet(isPresented: $showPoints) {
+            .navigationDestination(isPresented: $showPoints) {
                 PointsSheetView(points: points)
             }
             .confirmationDialog("确定退出登录？", isPresented: $showLogout, titleVisibility: .visible) {
@@ -294,52 +294,45 @@ struct ProfileView: View {
 
 struct PointsSheetView: View {
     let points: [PointsEntry]
-    @Environment(\.dismiss) private var dismiss
 
     var body: some View {
-        NavigationStack {
-            ZStack {
-                SkinBackground()
-                if points.isEmpty {
-                    Text("还没有积分记录")
-                        .font(.system(size: 14))
-                        .foregroundStyle(Theme.muted)
-                } else {
-                    ScrollView {
-                        VStack(spacing: 0) {
-                            ForEach(points) { entry in
-                                HStack {
-                                    Text(entry.reasonText)
-                                        .font(.system(size: 14))
-                                        .foregroundStyle(Theme.ink)
-                                    Spacer()
-                                    Text(entry.delta >= 0 ? "+\(entry.delta)" : "\(entry.delta)")
-                                        .font(.system(size: 15, weight: .semibold))
-                                        .foregroundStyle(entry.delta >= 0 ? Theme.accent : Theme.danger)
-                                }
-                                .padding(.horizontal, 16)
-                                .frame(height: 48)
-                                Rectangle().fill(Theme.line).frame(height: 1).padding(.leading, 16)
+        ZStack {
+            SkinBackground()
+            if points.isEmpty {
+                Text("还没有积分记录")
+                    .font(.system(size: 14))
+                    .foregroundStyle(Theme.muted)
+            } else {
+                ScrollView {
+                    VStack(spacing: 0) {
+                        ForEach(points) { entry in
+                            HStack {
+                                Text(entry.reasonText)
+                                    .font(.system(size: 14))
+                                    .foregroundStyle(Theme.ink)
+                                Spacer()
+                                Text(entry.delta >= 0 ? "+\(entry.delta)" : "\(entry.delta)")
+                                    .font(.system(size: 15, weight: .semibold))
+                                    .foregroundStyle(entry.delta >= 0 ? Theme.accent : Theme.danger)
                             }
+                            .padding(.horizontal, 16)
+                            .frame(height: 48)
+                            Rectangle().fill(Theme.line).frame(height: 1).padding(.leading, 16)
                         }
-                        .background(Theme.card)
-                        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 18, style: .continuous)
-                                .stroke(Theme.line, lineWidth: 1)
-                        )
-                        .padding(16)
                     }
-                }
-            }
-            .navigationTitle("积分明细")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("完成") { dismiss() }
-                        .foregroundStyle(Theme.accent)
+                    .background(Theme.card)
+                    .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 18, style: .continuous)
+                            .stroke(Theme.line, lineWidth: 1)
+                    )
+                    .padding(16)
                 }
             }
         }
+        .navigationTitle("积分明细")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbarBackground(Theme.paper, for: .navigationBar)
+        .toolbarBackground(.visible, for: .navigationBar)
     }
 }

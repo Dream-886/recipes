@@ -78,18 +78,24 @@ struct RecipeListView: View {
                 ProfileView()
                     .toolbar(.visible, for: .navigationBar)
             }
-            .sheet(item: $editorTarget) { target in
-                EditorView(draft: target.draft) {
-                    Task { await load() }
+            .navigationDestination(isPresented: Binding(
+                get: { editorTarget != nil },
+                set: { if !$0 { editorTarget = nil } }
+            )) {
+                if let target = editorTarget {
+                    EditorView(draft: target.draft) {
+                        Task { await load() }
+                    }
+                    .toolbar(.visible, for: .navigationBar)
                 }
             }
-            .sheet(isPresented: $showScan) {
+            .navigationDestination(isPresented: $showScan) {
                 ScanView { draft in
-                    showScan = false
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) {
                         editorTarget = EditorTarget(draft: draft)
                     }
                 }
+                .toolbar(.hidden, for: .navigationBar)
             }
             .task {
                 if !loadedOnce {
@@ -100,6 +106,8 @@ struct RecipeListView: View {
             .onAppear { syncDockVisibility() }
             .onChange(of: path.count) { _ in syncDockVisibility() }
             .onChange(of: showProfile) { _ in syncDockVisibility() }
+            .onChange(of: showScan) { _ in syncDockVisibility() }
+            .onChange(of: editorTarget != nil) { _ in syncDockVisibility() }
             .onChange(of: reloadToken) { _ in
                 Task { await load() }
             }
@@ -449,6 +457,6 @@ struct RecipeListView: View {
     }
 
     private func syncDockVisibility() {
-        hideDock = !path.isEmpty || showProfile
+        hideDock = !path.isEmpty || showProfile || showScan || editorTarget != nil
     }
 }

@@ -111,14 +111,20 @@ struct RecipeDetailView: View {
                 }
             }
         }
-        .sheet(item: $editorTarget) { target in
-            EditorView(draft: target.draft) {
-                onChange()
-                dismiss()
+        .navigationDestination(isPresented: Binding(
+            get: { editorTarget != nil },
+            set: { if !$0 { editorTarget = nil } }
+        )) {
+            if let target = editorTarget {
+                EditorView(draft: target.draft) {
+                    onChange()
+                }
+                .toolbar(.visible, for: .navigationBar)
             }
         }
-        .sheet(isPresented: $showTimerSheet) {
+        .navigationDestination(isPresented: $showTimerSheet) {
             StepTimerSheet(timer: timerModel)
+                .toolbar(.visible, for: .navigationBar)
         }
         .confirmationDialog("确定删除这道菜谱？", isPresented: $showDeleteConfirm, titleVisibility: .visible) {
             Button("删除", role: .destructive) {
@@ -630,7 +636,10 @@ struct StepTimerSheet: View {
             }
             .padding(24)
         }
-        .presentationDetents([.height(300)])
+        .navigationTitle("计时")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbarBackground(Theme.paper, for: .navigationBar)
+        .toolbarBackground(.visible, for: .navigationBar)
     }
 
     private func timerButton(_ title: String, icon: String, primary: Bool = false, action: @escaping () -> Void) -> some View {

@@ -114,10 +114,16 @@ struct AdminView: View {
         } message: {
             Text("他加的菜谱会一起软删，管理员可以在菜谱页恢复。")
         }
-        .sheet(item: $editingUser) { user in
-            AdminUserEditSheet(user: user, titles: titles) { body in
-                editingUser = nil
-                patchUser(user.id, body)
+        .navigationDestination(isPresented: Binding(
+            get: { editingUser != nil },
+            set: { if !$0 { editingUser = nil } }
+        )) {
+            if let user = editingUser {
+                AdminUserEditSheet(user: user, titles: titles) { body in
+                    editingUser = nil
+                    patchUser(user.id, body)
+                }
+                .toolbar(.visible, for: .navigationBar)
             }
         }
     }
@@ -746,14 +752,13 @@ struct AdminUserEditSheet: View {
     @State private var initialized = false
 
     var body: some View {
-        NavigationStack {
-            ZStack {
-                SkinBackground()
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 16) {
-                        if !errorText.isEmpty {
-                            Text(errorText).font(.system(size: 13)).foregroundStyle(Theme.danger)
-                        }
+        ZStack {
+            SkinBackground()
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    if !errorText.isEmpty {
+                        Text(errorText).font(.system(size: 13)).foregroundStyle(Theme.danger)
+                    }
                         field("用户名") {
                             TextField("用户名", text: $username)
                                 .textInputAutocapitalization(.never)
@@ -793,10 +798,6 @@ struct AdminUserEditSheet: View {
             .toolbarBackground(Theme.paper, for: .navigationBar)
             .toolbarBackground(.visible, for: .navigationBar)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("取消") { dismiss() }
-                        .foregroundStyle(Theme.accent)
-                }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("保存") { save() }
                         .font(.system(size: 15, weight: .semibold))
@@ -811,7 +812,6 @@ struct AdminUserEditSheet: View {
                     points = "\(user.points)"
                 }
             }
-        }
     }
 
     @ViewBuilder
@@ -851,6 +851,5 @@ struct AdminUserEditSheet: View {
         if title != user.title { body.title = title }
         if !password.isEmpty { body.password = password }
         onSave(body)
-        dismiss()
     }
 }
