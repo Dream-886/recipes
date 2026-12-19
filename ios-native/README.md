@@ -15,6 +15,7 @@
 - `ZhuojiNative/Views/`：原生 SwiftUI 页面
 - `ZhuojiNative/Resources/Assets.xcassets`：App 图标与品牌 Logo
 - `.github/workflows/ios-native.yml`：GitHub Actions 云构建未签名 IPA，发布到 Release `ios-native-test`
+- 预览包使用独立 bundle id `cloud.aiyz.zhuoji.native`、桌面名「灼记原生」，可以和现有 1.2.2 灼记同时安装
 
 ## 构建
 本地（需要 macOS + Xcode + XcodeGen）：
