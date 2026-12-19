@@ -115,7 +115,6 @@ fun SettingsScreen(onBack: () -> Unit, onOpenChangelog: () -> Unit, onOpenBlackl
             }
         }
     }
-}
 
     if (showDelete) {
         AlertDialog(
