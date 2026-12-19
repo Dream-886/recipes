@@ -35,35 +35,35 @@ enum Theme {
             return SkinPalette(
                 id: "pocket",
                 name: "磨砂收纳",
-                background: Color(hex: "FBF9FA"),
-                backgroundBottom: Color(hex: "F1EEF3"),
-                paperDeep: Color(hex: "ECEEF2"),
-                card: Color(hex: "FFFFFF"),
-                cardStroke: Color(hex: "FFFFFF"),
-                ink: Color(hex: "1B1D22"),
-                muted: Color(hex: "7C8390"),
-                line: Color(hex: "E7E9EE"),
+                background: Color(hex: "EEF3FB"),
+                backgroundBottom: Color(hex: "E0E8F4"),
+                paperDeep: Color(hex: "DCE5F2"),
+                card: Color.white.opacity(0.78),
+                cardStroke: Color.white,
+                ink: Color(hex: "182031"),
+                muted: Color(hex: "66748B"),
+                line: Color(hex: "D6DFEC"),
                 accent: Color(hex: "FF5A1A"),
-                accentSoft: Color(hex: "FFE9DD"),
+                accentSoft: Color(hex: "FFE0D1"),
                 danger: Color(hex: "E5483B"),
-                cardShadow: Color.black.opacity(0.10)
+                cardShadow: Color(hex: "1B2A4A").opacity(0.16)
             )
         case "glass":
             return SkinPalette(
                 id: "glass",
                 name: "暖橙玻璃",
-                background: Color(hex: "FFFAF6"),
-                backgroundBottom: Color(hex: "FFF2E7"),
-                paperDeep: Color(hex: "FFEFE2"),
-                card: Color(hex: "FFFDFB"),
-                cardStroke: Color(hex: "FFFFFF"),
-                ink: Color(hex: "2B211B"),
-                muted: Color(hex: "8A7C72"),
-                line: Color(hex: "F0E2D6"),
-                accent: Color(hex: "FF6B1A"),
-                accentSoft: Color(hex: "FFE8DC"),
+                background: Color(hex: "FFF7EF"),
+                backgroundBottom: Color(hex: "FFE2C6"),
+                paperDeep: Color(hex: "FFDCC0"),
+                card: Color.white.opacity(0.72),
+                cardStroke: Color(hex: "FFE2CB"),
+                ink: Color(hex: "3A2316"),
+                muted: Color(hex: "9B7962"),
+                line: Color(hex: "F2D2BA"),
+                accent: Color(hex: "FF6212"),
+                accentSoft: Color(hex: "FFDFC7"),
                 danger: Color(hex: "E04A3A"),
-                cardShadow: Color(hex: "FF6B1A").opacity(0.10)
+                cardShadow: Color(hex: "FF6B1A").opacity(0.20)
             )
         default:
             return SkinPalette(
@@ -112,23 +112,42 @@ struct SkinBackground: View {
                 GeometryReader { geo in
                     ZStack {
                         Circle()
-                            .fill(Color(hex: "FF6B1A").opacity(0.22))
-                            .frame(width: 320, height: 320)
+                            .fill(Color(hex: "FF7A2E").opacity(0.36))
+                            .frame(width: 360, height: 360)
                             .blur(radius: 55)
-                            .position(x: geo.size.width * 0.86, y: 70)
+                            .position(x: geo.size.width * 0.86, y: geo.size.height * 0.06)
                         Circle()
-                            .fill(Color(hex: "FFAA6E").opacity(0.16))
+                            .fill(Color(hex: "FFB25E").opacity(0.30))
+                            .frame(width: 300, height: 300)
+                            .blur(radius: 55)
+                            .position(x: geo.size.width * 0.04, y: geo.size.height * 0.42)
+                        Circle()
+                            .fill(Color(hex: "FF8A4C").opacity(0.18))
                             .frame(width: 280, height: 280)
                             .blur(radius: 60)
-                            .position(x: geo.size.width * 0.04, y: geo.size.height * 0.38)
+                            .position(x: geo.size.width * 0.9, y: geo.size.height * 0.8)
                     }
                 }
             } else if palette.id == "pocket" {
-                LinearGradient(
-                    colors: [Color.white.opacity(0.7), Color.clear],
-                    startPoint: .top,
-                    endPoint: .center
-                )
+                GeometryReader { geo in
+                    ZStack {
+                        Circle()
+                            .fill(Color(hex: "AFC6F4").opacity(0.55))
+                            .frame(width: 280, height: 280)
+                            .blur(radius: 50)
+                            .position(x: geo.size.width * 0.1, y: geo.size.height * 0.12)
+                        Circle()
+                            .fill(Color(hex: "D9C9FA").opacity(0.48))
+                            .frame(width: 300, height: 300)
+                            .blur(radius: 55)
+                            .position(x: geo.size.width * 0.92, y: geo.size.height * 0.52)
+                        Circle()
+                            .fill(Color(hex: "FFD4BE").opacity(0.35))
+                            .frame(width: 240, height: 240)
+                            .blur(radius: 45)
+                            .position(x: geo.size.width * 0.82, y: geo.size.height * 0.08)
+                    }
+                }
             }
         }
         .ignoresSafeArea()

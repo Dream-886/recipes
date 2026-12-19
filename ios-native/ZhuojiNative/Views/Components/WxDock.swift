@@ -37,7 +37,7 @@ struct WxDock: View {
             Button(action: onSearch) {
                 Image(systemName: "magnifyingglass")
                     .font(.system(size: 22, weight: .bold))
-                    .foregroundStyle(Color(hex: "111111"))
+                    .foregroundStyle(Theme.ink)
                     .frame(width: 61.3, height: 61.3)
                     .background(GlassMaterial())
                     .clipShape(Circle())
@@ -62,7 +62,7 @@ struct WxDock: View {
                 Text(title)
                     .font(.system(size: 12, weight: isOn ? .semibold : .medium))
             }
-            .foregroundStyle(isOn ? Color(hex: "111111") : Color(hex: "9A8D7D"))
+            .foregroundStyle(isOn ? Theme.ink : Theme.muted)
             .frame(width: 89.9, height: 53.7)
             .contentShape(Rectangle())
         }
@@ -71,18 +71,33 @@ struct WxDock: View {
 }
 
 struct GlassMaterial: View {
+    private var colors: [Color] {
+        switch Theme.palette.id {
+        case "pocket":
+            return [
+                Color.white.opacity(0.92),
+                Color(hex: "E9F0FC").opacity(0.76),
+                Color(hex: "D9E5F6").opacity(0.84),
+            ]
+        case "glass":
+            return [
+                Color.white.opacity(0.94),
+                Color(hex: "FFF1E4").opacity(0.78),
+                Color(hex: "FFE0C8").opacity(0.86),
+            ]
+        default:
+            return [
+                Color(hex: "FFFDF8").opacity(0.86),
+                Color(hex: "FCF9F2").opacity(0.72),
+                Color(hex: "F8F4EC").opacity(0.82),
+            ]
+        }
+    }
+
     var body: some View {
         ZStack {
             Rectangle().fill(.ultraThinMaterial)
-            LinearGradient(
-                colors: [
-                    Color(hex: "FFFDF8").opacity(0.86),
-                    Color(hex: "FCF9F2").opacity(0.72),
-                    Color(hex: "F8F4EC").opacity(0.82),
-                ],
-                startPoint: .top,
-                endPoint: .bottom
-            )
+            LinearGradient(colors: colors, startPoint: .top, endPoint: .bottom)
         }
     }
 }
