@@ -261,6 +261,9 @@ struct ScanView: View {
                     panel = .paste
                 } label: {
                     entryRowLabel(icon: "square.and.pencil", title: "粘贴文字整理")
+                        .padding(.horizontal, 14)
+                        .frame(height: 54)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 Rectangle().fill(Theme.line).frame(height: 1).padding(.leading, 46)
@@ -269,10 +272,13 @@ struct ScanView: View {
                     dismiss()
                 } label: {
                     entryRowLabel(icon: "plus", title: "直接手动录入")
+                        .padding(.horizontal, 14)
+                        .frame(height: 54)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
             }
-            .background(Theme.card.opacity(0.7))
+            .background(Theme.card)
             .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
             .overlay(
                 RoundedRectangle(cornerRadius: 18, style: .continuous)

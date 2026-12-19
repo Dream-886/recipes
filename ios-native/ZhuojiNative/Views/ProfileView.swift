@@ -80,7 +80,7 @@ struct ProfileView: View {
                                 .background(Theme.paperDeep)
                                 .clipShape(Capsule())
                         }
-                        if user.admin == true {
+                        if user.admin == true && user.title != "管理员" {
                             Text("管理员")
                                 .font(.system(size: 11, weight: .semibold))
                                 .foregroundStyle(Theme.muted)
