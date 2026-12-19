@@ -1,0 +1,97 @@
+import Foundation
+import SwiftUI
+
+@MainActor
+final class AuthStore: ObservableObject {
+    @Published var ready = false
+    @Published var user: ApiUser?
+    @Published var stats: UserStats?
+    @Published var regMode = "open"
+    @Published var skin = "paper"
+
+    private let api = APIClient.shared
+    private var started = false
+
+    func bootstrap() async {
+        if started { return }
+        started = true
+
+        let mode: AuthModeResponse? = try? await api.get("/api/auth/mode")
+        regMode = mode?.mode ?? "open"
+        let sk: SkinResponse? = try? await api.get("/api/skin")
+        skin = sk?.skin ?? "paper"
+
+        if TokenStore.shared.hasToken {
+            await refreshMe(silent: true)
+        }
+        ready = true
+    }
+
+    func refreshMe(silent: Bool = false) async {
+        do {
+            let me: MeResponse = try await api.get("/api/auth/me")
+            user = me.user
+            stats = me.stats
+        } catch let error as APIClient.APIError {
+            if error.status == 401 {
+                TokenStore.shared.token = nil
+                user = nil
+                stats = nil
+            }
+        } catch {
+            // 保持现状，下次刷新再试
+        }
+    }
+
+    func login(username: String, password: String) async throws {
+        let body = [
+            "username": username.trimmingCharacters(in: .whitespacesAndNewlines),
+            "password": password,
+        ]
+        let data: AuthResponse = try await api.post("/api/auth/login", body: body)
+        await adopt(data)
+    }
+
+    /// 注册成功不直接进主页：先把恢复码展示给用户记下，再调用 adopt。
+    func register(username: String, password: String, nick: String, code: String) async throws -> AuthResponse {
+        var body: [String: String] = [
+            "username": username.trimmingCharacters(in: .whitespacesAndNewlines),
+            "password": password,
+        ]
+        let trimmedNick = nick.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !trimmedNick.isEmpty { body["nick"] = trimmedNick }
+        let trimmedCode = code.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !trimmedCode.isEmpty { body["code"] = trimmedCode }
+        return try await api.post("/api/auth/register", body: body)
+    }
+
+    /// 用恢复码重设密码：返回新 token 和新恢复码，由界面展示新恢复码后再 adopt。
+    func recover(username: String, code: String, password: String) async throws -> AuthResponse {
+        let body = [
+            "username": username.trimmingCharacters(in: .whitespacesAndNewlines),
+            "code": code.trimmingCharacters(in: .whitespacesAndNewlines),
+            "password": password,
+        ]
+        return try await api.post("/api/auth/recover", body: body)
+    }
+
+    func adopt(_ data: AuthResponse) async {
+        TokenStore.shared.token = data.token
+        user = data.user
+        await refreshMe(silent: true)
+    }
+
+    func logout() async {
+        let _: OkResponse? = try? await api.postEmpty("/api/auth/logout")
+        TokenStore.shared.token = nil
+        user = nil
+        stats = nil
+    }
+
+    func loadPoints() async -> [PointsEntry] {
+        if let res: PointsResponse = try? await api.get("/api/auth/points") {
+            return res.list ?? []
+        }
+        return []
+    }
+}

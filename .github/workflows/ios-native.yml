@@ -1,0 +1,75 @@
+name: Build native iOS IPA
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-native:
+    runs-on: macos-15-intel
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install XcodeGen
+        run: |
+          set -e
+          if ! command -v xcodegen >/dev/null 2>&1; then
+            brew install xcodegen
+          fi
+          xcodegen --version
+
+      - name: Prepare project and version
+        working-directory: ios-native
+        run: |
+          set -e
+          VERSION=$(grep -oE "APP_VERSION = '[^']+'" ../lib/changelog.js | head -1 | sed -E "s/.*'([^']+)'/\1/")
+          echo "Native version: $VERSION"
+          python3 - "$VERSION" <<'PY'
+          import re, sys
+          ver = sys.argv[1]
+          p = 'project.yml'
+          s = open(p, encoding='utf-8').read()
+          s = re.sub(r'CFBundleShortVersionString: "[^"]*"', f'CFBundleShortVersionString: "{ver}"', s)
+          s = re.sub(r'MARKETING_VERSION: "[^"]*"', f'MARKETING_VERSION: "{ver}"', s)
+          open(p, 'w', encoding='utf-8').write(s)
+          PY
+          echo "ZHUOJI_VERSION=$VERSION" >> "$GITHUB_ENV"
+          xcodegen generate
+          ls -la
+
+      - name: Build unsigned native IPA
+        working-directory: ios-native
+        run: |
+          set -e
+          BUILD_NO=$(( ($(date -u +%s) - 1735689600) / 60 ))
+          xcodebuild -project Zhuoji.xcodeproj -scheme Zhuoji -configuration Release -sdk iphoneos \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            MARKETING_VERSION="$ZHUOJI_VERSION" CURRENT_PROJECT_VERSION="$BUILD_NO" build
+          APP=$(find build/Build/Products/Release-iphoneos -maxdepth 2 -name 'Zhuoji.app' -type d | head -1)
+          echo "App bundle: $APP"
+          rm -rf Payload ZhuojiNative-unsigned.ipa
+          mkdir -p Payload
+          cp -R "$APP" Payload/Zhuoji.app
+          zip -qry ZhuojiNative-unsigned.ipa Payload
+          ls -lh ZhuojiNative-unsigned.ipa
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ZhuojiNative-unsigned-ipa
+          path: ios-native/ZhuojiNative-unsigned.ipa
+
+      - name: Publish to GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -e
+          IPA="ios-native/ZhuojiNative-unsigned.ipa"
+          if ! gh release view ios-native-test >/dev/null 2>&1; then
+            gh release create ios-native-test --title "灼记原生 iOS 预览包（SwiftUI）" --notes "原生 SwiftUI 预览版未签名 IPA，用于自签测试。界面与交互全部为原生代码，数据接 api.aiyz.cloud。"
+          fi
+          gh release upload ios-native-test "$IPA#ZhuojiNative-unsigned.ipa" --clobber
