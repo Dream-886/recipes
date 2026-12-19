@@ -1,0 +1,393 @@
+package cloud.aiyz.zhuoji.native.data
+
+import android.graphics.Bitmap
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.ByteArrayOutputStream
+import java.net.HttpURLConnection
+import java.net.URL
+import java.net.URLEncoder
+import java.util.UUID
+
+// ── JSON 取值助手（兼容后端数字/布尔/字符串混用） ──────────────
+fun JSONObject.s(k: String): String {
+    val v = opt(k)
+    return if (v == null || v == JSONObject.NULL) "" else v.toString()
+}
+fun JSONObject.sn(k: String): String? {
+    val v = opt(k)
+    return if (v == null || v == JSONObject.NULL) null else v.toString()
+}
+fun JSONObject.i(k: String): Int {
+    val v = opt(k)
+    return when (v) {
+        is Number -> v.toInt()
+        is Boolean -> if (v) 1 else 0
+        is String -> v.toIntOrNull() ?: 0
+        else -> 0
+    }
+}
+fun JSONObject.d(k: String): Double {
+    val v = opt(k)
+    return when (v) {
+        is Number -> v.toDouble()
+        is String -> v.toDoubleOrNull() ?: 0.0
+        else -> 0.0
+    }
+}
+fun JSONObject.b(k: String): Boolean {
+    val v = opt(k)
+    return when (v) {
+        is Boolean -> v
+        is Number -> v.toInt() != 0
+        is String -> v == "1" || v == "true"
+        else -> false
+    }
+}
+fun JSONObject.obj(k: String): JSONObject? {
+    val v = optJSONObject(k)
+    return v
+}
+fun JSONObject.arr(k: String): JSONArray {
+    return optJSONArray(k) ?: JSONArray()
+}
+fun JSONArray.objs(): List<JSONObject> = (0 until length()).mapNotNull { optJSONObject(it) }
+
+// ── 数据模型 ─────────────────────────────────────────────
+data class ApiUser(
+    val id: String = "",
+    val username: String = "",
+    val nick: String = "",
+    val avatar: String = "",
+    val points: Int = 0,
+    val admin: Boolean = false,
+    val approved: Boolean = true,
+    val title: String = "",
+    val levelName: String = "新手",
+    val levelFloor: Int = 0,
+    val nextAt: Int? = null,
+    val nextName: String? = null
+) {
+    val displayName: String get() = nick.ifEmpty { username.ifEmpty { "我" } }
+    val initial: String get() = displayName.take(1)
+}
+
+data class UserStats(val mine: Int = 0, val total: Int = 0)
+
+data class Ingredient(val name: String = "", val amount: String = "")
+
+data class Recipe(
+    val id: String = "",
+    val title: String = "未命名菜谱",
+    val ingredients: List<Ingredient> = emptyList(),
+    val steps: List<String> = emptyList(),
+    val tags: List<String> = emptyList(),
+    val notes: String = "",
+    val servings: String = "",
+    val time: String = "",
+    val imageIds: List<String> = emptyList(),
+    val aiCover: String = "",
+    val createdAt: Double? = null,
+    val authorId: String = "",
+    val authorName: String = "",
+    val fromId: String = "",
+    val fromName: String = ""
+) {
+    val coverId: String? get() = imageIds.firstOrNull { it.isNotBlank() } ?: aiCover.ifBlank { null }
+}
+
+data class PointsEntry(val delta: Int, val reason: String, val createdAt: Double) {
+    val reasonText: String get() = when (reason) {
+        "register" -> "注册"
+        "daily" -> "每日打开"
+        "recipe", "recipe.add" -> "添加菜谱"
+        "rich" -> "完整菜谱奖励"
+        "admin" -> "管理员调整"
+        else -> reason
+    }
+}
+
+data class NoticeItem(val id: String, val kind: String = "", val title: String = "", val body: String = "", val createdAt: Double = 0.0, val seen: Int = 0)
+
+data class SiteRecommend(
+    val enabled: Boolean = false, val title: String = "", val text: String = "",
+    val actionType: String = "none", val actionValue: String = "", val startAt: Double = 0.0, val endAt: Double = 0.0
+)
+
+data class SiteActivity(
+    val enabled: Boolean = false, val id: String = "", val title: String = "", val text: String = "",
+    val buttonText: String = "", val actionType: String = "none", val actionValue: String = "",
+    val startAt: Double = 0.0, val endAt: Double = 0.0, val once: Boolean = false
+)
+
+data class SiteConfig(val recommend: SiteRecommend? = null, val activity: SiteActivity? = null)
+
+data class TitleItem(val id: String, val name: String, val adminOnly: Int = 0)
+
+data class RecipeDraft(
+    var existingId: String = "",
+    var title: String = "",
+    var servings: String = "",
+    var time: String = "",
+    var tags: MutableList<String> = mutableListOf(),
+    var ingredients: MutableList<Ingredient> = mutableListOf(),
+    var steps: MutableList<String> = mutableListOf(),
+    var notes: String = "",
+    var imageIds: MutableList<String> = mutableListOf(),
+    var aiCover: String = "",
+    var createdAt: Double? = null,
+    var authorId: String = "",
+    var authorName: String = "",
+    var fromId: String = "",
+    var fromName: String = "",
+    var newImages: MutableList<Bitmap> = mutableListOf()
+)
+
+// ── 解析 ─────────────────────────────────────────────────
+fun parseUser(o: JSONObject?): ApiUser {
+    if (o == null) return ApiUser()
+    return ApiUser(
+        id = o.s("id"), username = o.s("username"), nick = o.s("nick"), avatar = o.s("avatar"),
+        points = o.i("points"), admin = o.b("admin"), approved = if (o.has("approved")) o.b("approved") else true,
+        title = o.s("title"), levelName = o.s("levelName").ifEmpty { "新手" },
+        levelFloor = o.i("levelFloor"),
+        nextAt = if (o.has("nextAt") && !o.isNull("nextAt")) o.i("nextAt") else null,
+        nextName = o.sn("nextName")
+    )
+}
+
+fun parseStats(o: JSONObject?): UserStats? {
+    if (o == null) return null
+    return UserStats(mine = o.i("mine"), total = o.i("total"))
+}
+
+fun parseIngredient(o: JSONObject): Ingredient = Ingredient(o.s("name"), o.s("amount"))
+
+fun parseRecipe(o: JSONObject): Recipe = Recipe(
+    id = o.s("id"),
+    title = o.s("title").ifEmpty { "未命名菜谱" },
+    ingredients = o.arr("ingredients").objs().map(::parseIngredient),
+    steps = o.arr("steps").let { a -> (0 until a.length()).map { a.optString(it, "") } }.filter { it.isNotBlank() },
+    tags = o.arr("tags").let { a -> (0 until a.length()).map { a.optString(it, "") } }.filter { it.isNotBlank() },
+    notes = o.s("notes"), servings = o.s("servings"), time = o.s("time"),
+    imageIds = o.arr("imageIds").let { a -> (0 until a.length()).map { a.optString(it, "") } }.filter { it.isNotBlank() },
+    aiCover = o.s("aiCover"), createdAt = if (o.has("createdAt") && !o.isNull("createdAt")) o.d("createdAt") else null,
+    authorId = o.s("authorId"), authorName = o.s("authorName"), fromId = o.s("fromId"), fromName = o.s("fromName")
+)
+
+fun parsePoints(o: JSONObject): PointsEntry = PointsEntry(o.i("delta"), o.s("reason"), o.d("created_at"))
+
+fun parseNotice(o: JSONObject?): NoticeItem? {
+    if (o == null) return null
+    return NoticeItem(o.s("id"), o.s("kind"), o.s("title"), o.s("body"), o.d("created_at"), o.i("seen"))
+}
+
+fun parseTitles(res: JSONObject): List<TitleItem> = res.arr("titles").objs().map { TitleItem(it.s("id"), it.s("name"), it.i("admin_only")) }
+
+fun parseSiteConfig(o: JSONObject?): SiteConfig? {
+    if (o == null) return null
+    val r = o.optJSONObject("recommend")?.let {
+        SiteRecommend(it.b("enabled"), it.s("title"), it.s("text"), it.s("actionType").ifEmpty { "none" }, it.s("actionValue"), it.d("startAt"), it.d("endAt"))
+    }
+    val a = o.optJSONObject("activity")?.let {
+        SiteActivity(it.b("enabled"), it.s("id"), it.s("title"), it.s("text"), it.s("buttonText"), it.s("actionType").ifEmpty { "none" }, it.s("actionValue"), it.d("startAt"), it.d("endAt"), it.b("once"))
+    }
+    return SiteConfig(r, a)
+}
+
+data class AiRecipe(
+    val name: String = "", val desc: String = "", val serving: String = "", val time: String = "",
+    val tags: List<String> = emptyList(), val ingredients: List<Ingredient> = emptyList(), val steps: List<String> = emptyList()
+)
+
+fun parseAiRecipe(o: JSONObject?): AiRecipe? {
+    if (o == null) return null
+    return AiRecipe(
+        name = o.s("name"), desc = o.s("desc"), serving = o.s("serving").ifEmpty { o.s("servings") },
+        time = o.s("time"),
+        tags = o.arr("tags").let { a -> (0 until a.length()).map { a.optString(it, "") } }.filter { it.isNotBlank() },
+        ingredients = o.arr("ingredients").objs().map(::parseIngredient).filter { it.name.isNotBlank() },
+        steps = o.arr("steps").let { a -> (0 until a.length()).map { a.optString(it, "") } }.filter { it.isNotBlank() }
+    )
+}
+
+fun Recipe.toDraft(): RecipeDraft = RecipeDraft(
+    existingId = id, title = title, servings = servings, time = time,
+    tags = tags.toMutableList(), ingredients = ingredients.toMutableList(), steps = steps.toMutableList(),
+    notes = notes, imageIds = imageIds.toMutableList(), aiCover = aiCover, createdAt = createdAt,
+    authorId = authorId, authorName = authorName, fromId = fromId, fromName = fromName
+)
+
+fun draftFromAi(ai: AiRecipe, notes: String = "", existingId: String = ""): RecipeDraft = RecipeDraft(
+    existingId = existingId,
+    title = ai.name.ifEmpty { "未命名菜谱" },
+    servings = ai.serving, time = ai.time,
+    tags = ai.tags.toMutableList(),
+    ingredients = ai.ingredients.toMutableList(),
+    steps = ai.steps.toMutableList(),
+    notes = listOf(ai.desc, notes).filter { it.isNotBlank() }.distinct().joinToString("\n")
+)
+
+fun List<AiRecipe>.mergeAi(): AiRecipe {
+    if (isEmpty()) return AiRecipe()
+    val name = firstOrNull { it.name.isNotBlank() }?.name ?: ""
+    val desc = mapNotNull { it.desc.takeIf { d -> d.isNotBlank() } }.distinct().joinToString("\n")
+    val serving = firstOrNull { it.serving.isNotBlank() }?.serving ?: ""
+    val time = firstOrNull { it.time.isNotBlank() }?.time ?: ""
+    val tags = flatMap { it.tags }.distinct()
+    val seen = mutableSetOf<String>()
+    val ings = mutableListOf<Ingredient>()
+    for (item in flatMap { it.ingredients }) {
+        val key = item.name.trim().lowercase()
+        if (key.isNotEmpty() && seen.add(key)) ings.add(item)
+    }
+    val steps = flatMap { it.steps }.distinct()
+    return AiRecipe(name, desc, serving, time, tags, ings, steps)
+}
+
+// ── 网络层 ───────────────────────────────────────────────
+class ApiException(val status: Int, message: String, val code: String? = null) : Exception(message)
+
+object Api {
+    const val BASE = "https://api.aiyz.cloud"
+    var tokenProvider: () -> String? = { null }
+
+    private suspend fun perform(method: String, path: String, body: ByteArray?, contentType: String?, timeoutSec: Int): JSONObject {
+        return kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            val conn = (URL(BASE + path).openConnection() as HttpURLConnection).apply {
+                requestMethod = method
+                connectTimeout = 15000
+                readTimeout = timeoutSec * 1000
+                setRequestProperty("Accept", "application/json")
+                tokenProvider()?.takeIf { it.isNotEmpty() }?.let { setRequestProperty("Authorization", "Bearer $it") }
+                if (body != null) {
+                    doOutput = true
+                    setRequestProperty("Content-Type", contentType ?: "application/json")
+                    outputStream.use { it.write(body) }
+                }
+            }
+            try {
+                val code = conn.responseCode
+                val stream = if (code in 200..299) conn.inputStream else conn.errorStream
+                val text = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() } ?: ""
+                if (code in 200..299) {
+                    if (text.isBlank()) JSONObject() else try { JSONObject(text) } catch (e: Exception) { JSONObject() }
+                } else {
+                    val err = try { JSONObject(text) } catch (e: Exception) { null }
+                    throw ApiException(code, err?.s("error").orEmpty().ifEmpty { "请求失败（$code）" }, err?.sn("code"))
+                }
+            } catch (e: ApiException) {
+                throw e
+            } catch (e: java.net.SocketTimeoutException) {
+                throw ApiException(504, "等太久了", "timeout")
+            } catch (e: Exception) {
+                throw ApiException(0, "连不上服务器，检查一下网络", "network")
+            } finally {
+                conn.disconnect()
+            }
+        }
+    }
+
+    suspend fun get(path: String, timeoutSec: Int = 20): JSONObject = perform("GET", path, null, null, timeoutSec)
+    suspend fun post(path: String, body: JSONObject = JSONObject(), timeoutSec: Int = 25): JSONObject =
+        perform("POST", path, body.toString().toByteArray(), "application/json", timeoutSec)
+    suspend fun postEmpty(path: String, timeoutSec: Int = 20): JSONObject = perform("POST", path, "{}".toByteArray(), "application/json", timeoutSec)
+    suspend fun put(path: String, body: JSONObject, timeoutSec: Int = 60): JSONObject =
+        perform("PUT", path, body.toString().toByteArray(), "application/json", timeoutSec)
+    suspend fun delete(path: String, timeoutSec: Int = 20): JSONObject = perform("DELETE", path, null, null, timeoutSec)
+
+    suspend fun uploadBytes(path: String, bytes: ByteArray, contentType: String = "image/jpeg", timeoutSec: Int = 30) {
+        perform("POST", path, bytes, contentType, timeoutSec)
+    }
+
+    fun photoUrl(id: String?, thumb: Boolean = false): String? {
+        if (id.isNullOrBlank()) return null
+        if (id.startsWith("http://") || id.startsWith("https://")) {
+            if (id.contains("/api/photos/ai")) return id
+            if (!thumb) return id
+            return id + (if (id.contains("?")) "&k=thumb" else "?k=thumb")
+        }
+        return BASE + "/api/photos/" + id + if (thumb) "?k=thumb" else ""
+    }
+
+    fun avatarUrl(raw: String?): String? {
+        if (raw.isNullOrBlank()) return null
+        if (raw.startsWith("http://") || raw.startsWith("https://")) return raw
+        if (raw.startsWith("/")) return BASE + raw
+        return BASE + "/api/photos/" + raw
+    }
+
+    suspend fun uploadPhoto(bitmap: Bitmap, maxSide: Int = 1600, quality: Int = 78): String {
+        val full = compressBitmap(bitmap, maxSide, quality) ?: throw ApiException(0, "照片压缩失败，换一张试试", "image")
+        val key = UUID.randomUUID().toString().replace("-", "").take(16)
+        uploadBytes("/api/photos?key=$key", full)
+        val thumb = compressBitmap(bitmap, 480, 70)
+        if (thumb != null) { try { uploadBytes("/api/photos?key=$key&k=thumb", thumb) } catch (_: Exception) {} }
+        return BASE + "/api/photos/$key"
+    }
+
+    suspend fun aiScan(base64: String): AiRecipe? = parseAiRecipe(post("/api/ai/scan", JSONObject().put("image", base64).put("mime", "image/jpeg"), 90).optJSONObject("recipe"))
+
+    suspend fun aiImport(text: String): Pair<AiRecipe?, String> {
+        val res = post("/api/ai/import", JSONObject().put("text", text), 120)
+        val author = res.optJSONObject("source")?.s("author") ?: ""
+        return parseAiRecipe(res.optJSONObject("recipe")) to author
+    }
+
+    suspend fun aiFormula(images: List<String>, version: String): JSONObject =
+        post("/api/ai/formula", JSONObject().put("images", JSONArray(images.map { JSONObject().put("image", it).put("mime", "image/jpeg") })).put("version", version), 130)
+
+    suspend fun saveRecipe(draft: RecipeDraft, createdAt: Double? = null): Recipe? {
+        val ings = JSONArray(draft.ingredients.filter { it.name.isNotBlank() }.map { JSONObject().put("name", it.name.trim()).put("amount", it.amount.trim()) })
+        val steps = JSONArray(draft.steps.filter { it.isNotBlank() })
+        val tags = JSONArray(draft.tags.filter { it.isNotBlank() })
+        val ids = JSONArray(draft.imageIds)
+        val body = JSONObject()
+            .put("id", draft.existingId)
+            .put("title", draft.title.trim().ifEmpty { "未命名菜谱" })
+            .put("ingredients", ings).put("steps", steps).put("tags", tags)
+            .put("notes", draft.notes).put("servings", draft.servings.trim()).put("time", draft.time.trim())
+            .put("imageIds", ids)
+            .put("createdAt", createdAt ?: JSONObject.NULL)
+            .put("authorId", draft.authorId).put("authorName", draft.authorName)
+            .put("fromId", draft.fromId).put("fromName", draft.fromName)
+        val encoded = URLEncoder.encode(draft.existingId, "UTF-8").replace("+", "%20")
+        val res = put("/api/recipes/$encoded", body, 60)
+        return res.optJSONObject("recipe")?.let(::parseRecipe)
+    }
+
+    suspend fun copyRecipe(recipe: Recipe): Recipe? {
+        val id = UUID.randomUUID().toString()
+        val body = JSONObject()
+            .put("id", id).put("title", recipe.title)
+            .put("ingredients", JSONArray(recipe.ingredients.map { JSONObject().put("name", it.name).put("amount", it.amount) }))
+            .put("steps", JSONArray(recipe.steps)).put("tags", JSONArray(recipe.tags))
+            .put("notes", recipe.notes).put("servings", recipe.servings).put("time", recipe.time)
+            .put("imageIds", JSONArray(recipe.imageIds)).put("copyOf", recipe.id).put("fromName", recipe.authorName)
+        val res = put("/api/recipes/" + URLEncoder.encode(id, "UTF-8"), body, 60)
+        return res.optJSONObject("recipe")?.let(::parseRecipe)
+    }
+
+    suspend fun deleteRecipe(id: String) {
+        delete("/api/recipes/" + URLEncoder.encode(id, "UTF-8"))
+    }
+
+    suspend fun requestAiCover(recipeId: String, timeoutSec: Int = 110): Recipe? {
+        val res = postEmpty("/api/recipes/" + URLEncoder.encode(recipeId, "UTF-8") + "/ai-cover", timeoutSec)
+        return res.optJSONObject("recipe")?.let(::parseRecipe)
+    }
+
+    suspend fun updateProfile(nick: String, avatar: String, title: String): ApiUser? =
+        parseUser(post("/api/auth/profile", JSONObject().put("nick", nick).put("avatar", avatar).put("title", title)).optJSONObject("user"))
+}
+
+fun compressBitmap(bitmap: Bitmap, maxSide: Int, quality: Int): ByteArray? {
+    return try {
+        val w = bitmap.width; val h = bitmap.height
+        val scale = minOf(1f, maxSide.toFloat() / maxOf(w, h))
+        val scaled = if (scale < 1f) Bitmap.createScaledBitmap(bitmap, (w * scale).toInt().coerceAtLeast(1), (h * scale).toInt().coerceAtLeast(1), true) else bitmap
+        val out = ByteArrayOutputStream()
+        scaled.compress(Bitmap.CompressFormat.JPEG, quality, out)
+        out.toByteArray()
+    } catch (e: Exception) { null }
+}

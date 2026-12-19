@@ -1,0 +1,204 @@
+package cloud.aiyz.zhuoji.native.data
+
+import android.content.Context
+import android.content.SharedPreferences
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+
+object AuthStore {
+    var ready by mutableStateOf(false)
+    var user by mutableStateOf<ApiUser?>(null)
+    var stats by mutableStateOf<UserStats?>(null)
+    var regMode by mutableStateOf("open")
+    var nativeSkin by mutableStateOf("paper")
+    var shareStyle by mutableStateOf("j")
+    private lateinit var prefs: SharedPreferences
+    private var started = false
+
+    fun init(ctx: Context) {
+        if (::prefs.isInitialized) return
+        prefs = ctx.applicationContext.getSharedPreferences("zhuoji_native", Context.MODE_PRIVATE)
+        Api.tokenProvider = { prefs.getString("token", null) }
+    }
+
+    fun token(): String? = if (::prefs.isInitialized) prefs.getString("token", null) else null
+    private fun setToken(t: String?) {
+        if (!::prefs.isInitialized) return
+        prefs.edit().apply { if (t == null) remove("token") else putString("token", t) }.apply()
+    }
+
+    suspend fun bootstrap() {
+        if (started) return
+        started = true
+        try {
+            val mode = Api.get("/api/auth/mode")
+            regMode = mode.s("mode").ifEmpty { "open" }
+        } catch (_: Exception) {}
+        try {
+            val sk = Api.get("/api/skin")
+            nativeSkin = sk.sn("nativeSkin") ?: "paper"
+            shareStyle = sk.sn("shareStyle") ?: "j"
+        } catch (_: Exception) {}
+        if (!token().isNullOrEmpty()) refreshMe()
+        ready = true
+    }
+
+    suspend fun refreshMe() {
+        try {
+            val res = Api.get("/api/auth/me")
+            user = parseUser(res.optJSONObject("user"))
+            stats = parseStats(res.optJSONObject("stats"))
+        } catch (e: ApiException) {
+            if (e.status == 401) { setToken(null); user = null; stats = null }
+        } catch (_: Exception) {}
+    }
+
+    suspend fun login(username: String, password: String) {
+        val body = JSONObject().put("username", username.trim()).put("password", password)
+        val res = Api.post("/api/auth/login", body)
+        adoptFrom(res)
+    }
+
+    suspend fun register(username: String, password: String, nick: String, code: String): JSONObject {
+        val body = JSONObject().put("username", username.trim()).put("password", password)
+        if (nick.trim().isNotEmpty()) body.put("nick", nick.trim())
+        if (code.trim().isNotEmpty()) body.put("code", code.trim())
+        return Api.post("/api/auth/register", body)
+    }
+
+    suspend fun recover(username: String, code: String, password: String): JSONObject {
+        val body = JSONObject().put("username", username.trim()).put("code", code.trim()).put("password", password)
+        return Api.post("/api/auth/recover", body)
+    }
+
+    suspend fun adoptFrom(res: JSONObject) {
+        setToken(res.s("token"))
+        user = parseUser(res.optJSONObject("user"))
+        refreshMe()
+    }
+
+    suspend fun logout() {
+        try { Api.postEmpty("/api/auth/logout") } catch (_: Exception) {}
+        setToken(null); user = null; stats = null
+    }
+
+    suspend fun loadPoints(): List<PointsEntry> {
+        return try { Api.get("/api/auth/points").arr("list").objs().map(::parsePoints) } catch (_: Exception) { emptyList() }
+    }
+
+    suspend fun reloadSkin() {
+        try {
+            val sk = Api.get("/api/skin")
+            nativeSkin = sk.sn("nativeSkin") ?: "paper"
+            shareStyle = sk.sn("shareStyle") ?: "j"
+        } catch (_: Exception) {}
+    }
+}
+
+// 本地把粘贴文字整理成菜谱草稿
+object PasteParser {
+    private val ingHeaders = setOf("食材", "原料", "原材料", "材料", "用料", "配料", "调料", "调味料", "调味品", "辅料", "主料", "所需材料", "所需食材", "配料表", "主要食材")
+    private val stepHeaders = setOf("步骤", "做法", "制作", "制作方法", "制作步骤", "制作工艺", "烹饪步骤", "操作方法", "工序", "流程")
+    private val noteHeaders = setOf("小贴士", "小提示", "提示", "注意", "注意事项", "备注", "诀窍", "秘诀")
+    private val amountRegex = Regex("^(.+?)[\\s,，]+((?:\\d+(?:\\.\\d+)?(?:\\s*[/／]\\s*\\d+)?(?:\\s*[-~～至]\\s*\\d+(?:\\.\\d+)?)?\\s*(?:克|千克|公斤|斤|两|毫升|升|ml|mL|ML|g|kg|KG|个|只|根|片|瓣|颗|粒|勺|大勺|小勺|茶匙|汤匙|匙|杯|碗|把|条|张|块|袋|包|盒|瓶|滴|撮|段|朵|支|枚|寸|厘米|人份)?)|适量|少许|少量|若干|按需|随意|半[个勺碗杯]|足量|数个|数粒|\\d+\\s*[a-zA-Z]{1,3})$")
+    private fun headerKind(line: String): Pair<String, String>? {
+        val t = line.trim()
+        if (t.isEmpty()) return null
+        for (sep in listOf(":", "：", "，", ",", "、")) {
+            val idx = t.indexOf(sep)
+            if (idx > 0) {
+                val head = t.substring(0, idx).trim('【', '】', '[', ']', ' ')
+                val tail = t.substring(idx + 1).trim()
+                when (head) {
+                    in ingHeaders -> return "ingredient" to tail
+                    in stepHeaders -> return "step" to tail
+                    in noteHeaders -> return "note" to tail
+                }
+            }
+        }
+        val bare = t.trim('【', '】', '[', ']', ' ')
+        return when (bare) {
+            in ingHeaders -> "ingredient" to ""
+            in stepHeaders -> "step" to ""
+            in noteHeaders -> "note" to ""
+            else -> null
+        }
+    }
+    private fun parseIng(raw: String): Ingredient? {
+        val t = raw.trim().replace(Regex("^[·•●○◆◇▪▫■□▲△▼▽※#*>\\-\\s]+"), "")
+        if (t.isEmpty()) return null
+        val m = amountRegex.find(t)
+        return if (m != null) Ingredient(m.groupValues[1].trim(), m.groupValues[2].trim()) else Ingredient(t, "")
+    }
+    private fun cleanStep(raw: String): String =
+        raw.trim().replace(Regex("^[\\s①②③④⑤⑥⑦⑧⑨⑩⑪⑫⑬⑭⑮⑯⑰⑱⑲⑳·•●○◆◇▪▫■□▲△▼▽※#*>\\-]+"), "")
+            .replace(Regex("^\\d+\\s*[.、．)）:：]\\s*"), "")
+            .replace(Regex("^(第[一二三四五六七八九十\\d]+步)[:：\\s]*"), "").trim()
+    fun parse(raw: String): RecipeDraft {
+        val lines = raw.replace("\r\n", "\n").replace("\r", "\n").split("\n")
+        var title = ""; var servings = ""; var tagList = mutableListOf<String>()
+        val ings = mutableListOf<Ingredient>(); val steps = mutableListOf<String>(); val notes = mutableListOf<String>()
+        var section = ""
+        for ((index, rawLine) in lines.withIndex()) {
+            val line = rawLine.trim()
+            if (line.isEmpty()) continue
+            val header = headerKind(line)
+            if (header != null) {
+                section = header.first
+                val rest = header.second
+                if (rest.isNotEmpty()) {
+                    when (section) {
+                        "ingredient" -> parseIng(rest)?.let { ings.add(it) }
+                        "step" -> cleanStep(rest).takeIf { it.isNotEmpty() }?.let { steps.add(it) }
+                        "note" -> notes.add(rest)
+                    }
+                }
+                continue
+            }
+            if (section.isEmpty() && title.isEmpty() && index < 4 && (!line.contains(" ") || line.length < 30)) {
+                title = line.replace(Regex("[（(]\\s*[^）)]*人份?[^）)]*[）)]"), "").trim()
+                Regex("\\d+\\s*人份?").find(line)?.let { servings = it.value }
+                continue
+            }
+            when (section) {
+                "ingredient" -> parseIng(line)?.takeIf { it.name.isNotEmpty() }?.let { ings.add(it) }
+                "step" -> cleanStep(line).takeIf { it.isNotEmpty() }?.let { steps.add(it) }
+                "note" -> notes.add(line)
+                else -> {
+                    if (Regex("^\\s*\\d+\\s*[.、．)）]").containsMatchIn(line)) cleanStep(line).takeIf { it.isNotEmpty() }?.let { steps.add(it) }
+                    else if (line.contains("：") || line.contains(":")) parseIng(line)?.let { ings.add(it) }
+                    else { val ing = parseIng(line); if (ing != null && ing.amount.isNotEmpty()) ings.add(ing) else notes.add(line) }
+                }
+            }
+        }
+        if (ings.isEmpty() && steps.isEmpty() && notes.isEmpty() && title.isEmpty()) {
+            title = raw.trim().take(40)
+        }
+        return RecipeDraft(
+            title = title.ifEmpty { "未命名菜谱" }, servings = servings, time = "",
+            ingredients = ings, steps = steps, notes = notes.joinToString("\n")
+        )
+    }
+}
+
+data class ChangelogEntry(val version: String, val time: String, val items: List<String>)
+val CHANGELOG = listOf(
+    ChangelogEntry("1.0.1", "2026-12-19", listOf(
+        "原生安卓首个版本（Kotlin + Jetpack Compose），与 iOS 原生版功能对齐：登录注册找回、菜谱/广场/搜索、详情、编辑器、AI 识别五种入口、积分明细、通知、设置、分享页和管理员后台。",
+        "四套原生皮肤：暖纸手记、墨夜鎏金、水彩手账、X 极简黑白，由管理员统一切换，与网页端互不影响。",
+        "页面统一为导航左滑推入；方案 A 原生克制动效：底栏胶囊滑动、菜谱/广场方向过渡、搜索缩放展开、AI 识别三态淡入、列表错峰入场、按钮按压。"
+    )),
+    ChangelogEntry("1.3.5", "2026-12-19", listOf(
+        "iOS 原生：AI 识别、积分明细、新建/编辑菜谱、计时器、管理员编辑用户、找回密码统一改为导航左滑推入。"
+    )),
+    ChangelogEntry("1.3.4", "2026-12-19", listOf(
+        "iOS 原生：动效方案 A 原生克制——底栏液片滑动、列表/广场过渡、搜索展开、登录过渡、AI 识别三态、列表错峰入场、按钮按压。"
+    )),
+    ChangelogEntry("1.3.3", "2026-12-19", listOf(
+        "iOS 原生：写入最终四套原生皮肤（暖纸手记、墨夜鎏金、水彩手账、X 极简黑白）。"
+    )),
+    ChangelogEntry("1.3.1", "2026-12-19", listOf(
+        "修复识别页「粘贴文字整理 / 直接手动录入」重叠；声明中文本地化，让相机与系统返回键显示中文。"
+    ))
+)

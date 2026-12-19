@@ -1,0 +1,195 @@
+package cloud.aiyz.zhuoji.native
+
+import android.app.Activity
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.setContent
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Text
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.core.view.WindowCompat
+import cloud.aiyz.zhuoji.native.data.AuthStore
+import cloud.aiyz.zhuoji.native.data.Recipe
+import cloud.aiyz.zhuoji.native.data.RecipeDraft
+import cloud.aiyz.zhuoji.native.ui.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+
+sealed interface Screen {
+    data object Main : Screen
+    data class Detail(val recipe: Recipe) : Screen
+    data object Profile : Screen
+    data object EditProfile : Screen
+    data object Points : Screen
+    data object Notifications : Screen
+    data object Settings : Screen
+    data object Changelog : Screen
+    data class Admin(val reloadKey: Int) : Screen
+    data class AdminUserEdit(val user: AdminUserRow) : Screen
+    data class AdminSub(val kind: AdminSubKind) : Screen
+    data class Editor(val draft: RecipeDraft) : Screen
+    data object Scan : Screen
+    data object Share : Screen
+    data class Timer(val label: String) : Screen
+}
+
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        AuthStore.init(this)
+        setContent {
+            val skin = skinById(AuthStore.nativeSkin)
+            val view = LocalView.current
+            SideEffect {
+                val window = (view.context as? Activity)?.window ?: return@SideEffect
+                window.statusBarColor = skin.bg.toArgb()
+                window.navigationBarColor = skin.bg.toArgb()
+                WindowCompat.getInsetsController(window, view).apply {
+                    isAppearanceLightStatusBars = !skin.dark
+                    isAppearanceLightNavigationBars = !skin.dark
+                }
+            }
+            CompositionLocalProvider(LocalSkin provides skin) {
+                RootApp()
+            }
+        }
+    }
+}
+
+@Composable
+private fun RootApp() {
+    val skin = LocalSkin.current
+    var started by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { if (!started) { started = true; AuthStore.bootstrap() } }
+    val stage = when {
+        !AuthStore.ready -> 0
+        AuthStore.user == null -> 1
+        else -> 2
+    }
+    AnimatedContent(
+        targetState = stage,
+        transitionSpec = { fadeIn(tween(280)) togetherWith fadeOut(tween(200)) },
+        label = "root"
+    ) { s ->
+        when (s) {
+            0 -> SkinBackground {
+                Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                    Image(painterResource(R.mipmap.ic_launcher), "灼记", modifier = Modifier.size(84.dp).clip(RoundedCornerShape(20.dp)), contentScale = ContentScale.Crop)
+                    Text("灼记", color = skin.ink, fontSize = 34.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Serif, modifier = Modifier.padding(top = 18.dp))
+                    CircularProgressIndicator(color = skin.accent, strokeWidth = 2.dp, modifier = Modifier.padding(top = 18.dp).size(24.dp))
+                }
+            }
+            1 -> LoginScreen()
+            else -> AppNav()
+        }
+    }
+}
+
+private data class Route(val screen: Screen, val depth: Int)
+
+@Composable
+private fun AppNav() {
+    val stack = remember { mutableStateListOf<Screen>(Screen.Main) }
+    var adminReload by remember { mutableStateOf(0) }
+
+    fun push(screen: Screen) { stack.add(screen) }
+    fun pop() { if (stack.size > 1) stack.removeAt(stack.lastIndex) }
+    fun popToMain() { while (stack.size > 1) stack.removeAt(stack.lastIndex) }
+
+    BackHandler(enabled = stack.size > 1) { pop() }
+
+    AnimatedContent(
+        targetState = Route(stack.last(), stack.size),
+        transitionSpec = {
+            if (targetState.depth > initialState.depth) {
+                (slideInHorizontally(tween(280)) { it } + fadeIn(tween(280))) togetherWith
+                    (slideOutHorizontally(tween(280)) { -it / 4 } + fadeOut(tween(220)))
+            } else {
+                (slideInHorizontally(tween(280)) { -it / 4 } + fadeIn(tween(280))) togetherWith
+                    (slideOutHorizontally(tween(280)) { it } + fadeOut(tween(220)))
+            }
+        },
+        label = "nav"
+    ) { route ->
+        when (val s = route.screen) {
+            Screen.Main -> MainScreen(
+                onOpenDetail = { push(Screen.Detail(it)) },
+                onOpenProfile = { push(Screen.Profile) },
+                onOpenEditor = { push(Screen.Editor(it)) },
+                onOpenScan = { push(Screen.Scan) }
+            )
+            is Screen.Detail -> DetailScreen(
+                recipe = s.recipe,
+                onBack = { pop() },
+                onOpenEditor = { push(Screen.Editor(it)) },
+                onOpenTimer = { push(Screen.Timer(it)) },
+                onChanged = { adminReload++ }
+            )
+            Screen.Profile -> ProfileScreen(
+                onBack = { pop() },
+                onEditProfile = { push(Screen.EditProfile) },
+                onNotifications = { push(Screen.Notifications) },
+                onSettings = { push(Screen.Settings) },
+                onAdmin = { push(Screen.Admin(adminReload)) },
+                onPoints = { push(Screen.Points) },
+                onShare = { push(Screen.Share) }
+            )
+            Screen.EditProfile -> EditProfileScreen(onBack = { pop() })
+            Screen.Points -> PointsScreen(onBack = { pop() })
+            Screen.Notifications -> NotificationsScreen(onBack = { pop() })
+            Screen.Settings -> SettingsScreen(onBack = { pop() }, onOpenChangelog = { push(Screen.Changelog) })
+            Screen.Changelog -> ChangelogScreen(onBack = { pop() })
+            is Screen.Admin -> AdminScreen(
+                onBack = { pop() },
+                onEditUser = { push(Screen.AdminUserEdit(it)) },
+                onOpenSub = { push(Screen.AdminSub(it)) },
+                reloadKey = adminReload
+            )
+            is Screen.AdminUserEdit -> AdminUserEditScreen(
+                user = s.user,
+                onBack = { pop() },
+                onSaved = { adminReload++ }
+            )
+            is Screen.AdminSub -> AdminSubScreen(
+                kind = s.kind,
+                onBack = { pop() },
+                onSettingsChanged = { adminReload++ }
+            )
+            is Screen.Editor -> EditorScreen(
+                draft = s.draft,
+                onBack = { pop() },
+                onSaved = { popToMain() }
+            )
+            Screen.Scan -> ScanScreen(
+                onBack = { pop() },
+                onFinish = { draft ->
+                    pop()
+                    push(Screen.Editor(draft))
+                }
+            )
+            Screen.Share -> ShareScreen(onBack = { pop() })
+            is Screen.Timer -> TimerScreen(label = s.label, onBack = { pop() })
+        }
+    }
+}

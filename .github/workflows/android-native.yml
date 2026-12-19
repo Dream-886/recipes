@@ -1,0 +1,63 @@
+name: Build native Android APK
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-native-android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+
+      - name: Prepare version
+        working-directory: android-native
+        run: |
+          set -e
+          VERSION=$(grep -E '^zhuojiVersion=' gradle.properties | head -1 | cut -d= -f2)
+          CODE=$(( ($(date -u +%s) - 1735689600) / 60 ))
+          echo "Android native version: $VERSION ($CODE)"
+          echo "ZHUOJI_VERSION=$VERSION" >> "$GITHUB_ENV"
+          echo "ZHUOJI_VERSION_CODE=$CODE" >> "$GITHUB_ENV"
+
+      - name: Build debug APK
+        working-directory: android-native
+        run: |
+          set -e
+          gradle assembleDebug --no-daemon -PzhuojiVersionCode="$ZHUOJI_VERSION_CODE"
+          APK=$(find app/build/outputs/apk/debug -name '*.apk' | head -1)
+          echo "APK: $APK"
+          cp "$APK" ZhuojiNative-android-debug.apk
+          ls -lh ZhuojiNative-android-debug.apk
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ZhuojiNative-android-debug-apk
+          path: android-native/ZhuojiNative-android-debug.apk
+
+      - name: Publish to GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -e
+          APK="android-native/ZhuojiNative-android-debug.apk"
+          VERSIONED="android-native/ZhuojiNative-android-${ZHUOJI_VERSION}-debug.apk"
+          cp "$APK" "$VERSIONED"
+          if ! gh release view android-native-test >/dev/null 2>&1; then
+            gh release create android-native-test --title "灼记原生 Android 预览包（Kotlin Compose）" --notes "原生 Kotlin + Jetpack Compose 版 APK，调试签名可直接安装。功能与 iOS 原生版对齐，数据接 api.aiyz.cloud。"
+          fi
+          gh release upload android-native-test "$APK#ZhuojiNative-android-debug.apk" "$VERSIONED#ZhuojiNative-android-${ZHUOJI_VERSION}-debug.apk" --clobber
