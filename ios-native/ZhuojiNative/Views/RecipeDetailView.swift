@@ -501,8 +501,8 @@ final class StepTimerModel: ObservableObject {
     }
 
     private func tick() {
-        guard running, let deadline else { return }
-        remaining = max(0, deadline.timeIntervalSinceNow)
+        guard running, let endDate = deadline else { return }
+        remaining = max(0, endDate.timeIntervalSinceNow)
         if remaining <= 0 {
             running = false
             ticker?.invalidate()
