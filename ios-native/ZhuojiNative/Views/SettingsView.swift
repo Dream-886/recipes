@@ -5,6 +5,10 @@ struct SettingsView: View {
 
     @State private var refreshing = false
     @State private var statusText = ""
+    @State private var showDeleteConfirm = false
+    @State private var deleteText = ""
+    @State private var deleting = false
+    @State private var deleteError = ""
 
     var body: some View {
         ZStack {
@@ -77,6 +81,89 @@ struct SettingsView: View {
                         )
                     }
 
+                    VStack(alignment: .leading, spacing: 10) {
+                        SectionTitle("协议与安全")
+                        VStack(spacing: 0) {
+                            Button { openLegal("privacy.html") } label: {
+                                HStack {
+                                    Text("隐私政策").font(.system(size: 15)).foregroundStyle(Theme.ink)
+                                    Spacer()
+                                    Image(systemName: "chevron.right").font(.system(size: 12, weight: .semibold)).foregroundStyle(Theme.muted.opacity(0.5))
+                                }
+                                .padding(.horizontal, 14)
+                                .frame(height: 50)
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                            Rectangle().fill(Theme.line).frame(height: 1).padding(.leading, 14)
+                            Button { openLegal("terms.html") } label: {
+                                HStack {
+                                    Text("用户协议").font(.system(size: 15)).foregroundStyle(Theme.ink)
+                                    Spacer()
+                                    Image(systemName: "chevron.right").font(.system(size: 12, weight: .semibold)).foregroundStyle(Theme.muted.opacity(0.5))
+                                }
+                                .padding(.horizontal, 14)
+                                .frame(height: 50)
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                            Rectangle().fill(Theme.line).frame(height: 1).padding(.leading, 14)
+                            NavigationLink {
+                                BlockedUsersView()
+                            } label: {
+                                HStack {
+                                    Text("黑名单").font(.system(size: 15)).foregroundStyle(Theme.ink)
+                                    Spacer()
+                                    Image(systemName: "chevron.right").font(.system(size: 12, weight: .semibold)).foregroundStyle(Theme.muted.opacity(0.5))
+                                }
+                                .padding(.horizontal, 14)
+                                .frame(height: 50)
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                        }
+                        .background(Theme.card)
+                        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+                        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(Theme.line, lineWidth: 1))
+                    }
+
+                    VStack(alignment: .leading, spacing: 10) {
+                        SectionTitle("注销账号")
+                        if !deleteError.isEmpty {
+                            Text(deleteError).font(.system(size: 13)).foregroundStyle(Theme.danger)
+                        }
+                        Button {
+                            deleteText = ""
+                            deleteError = ""
+                            showDeleteConfirm = true
+                        } label: {
+                            HStack {
+                                Text(deleting ? "正在注销…" : "注销当前账号")
+                                    .font(.system(size: 15, weight: .semibold))
+                                    .foregroundStyle(Theme.danger)
+                                Spacer()
+                                Image(systemName: "person.crop.circle.badge.xmark")
+                                    .font(.system(size: 15))
+                                    .foregroundStyle(Theme.danger)
+                            }
+                            .padding(.horizontal, 14)
+                            .frame(height: 50)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(deleting)
+                        .background(Theme.card)
+                        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+                        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(Theme.line, lineWidth: 1))
+                    }
+                    .alert("确定注销账号？", isPresented: $showDeleteConfirm) {
+                        TextField("输入「注销」确认", text: $deleteText)
+                        Button("取消", role: .cancel) {}
+                        Button("注销账号", role: .destructive) { deleteAccount() }
+                    } message: {
+                        Text("注销后账号、菜谱和照片、积分、手机号绑定将被删除且无法恢复。请输入「注销」确认。")
+                    }
+
                     if !statusText.isEmpty {
                         Text(statusText)
                             .font(.system(size: 13))
@@ -85,7 +172,7 @@ struct SettingsView: View {
                     }
 
                     VStack(spacing: 4) {
-                        Text("灼记原生 · 预览版 \(AppInfo.versionText)")
+                        Text("灼记原生 \(AppInfo.versionText)")
                             .font(.system(size: 12))
                             .foregroundStyle(Theme.muted)
                         Text("数据接口 api.aiyz.cloud")
@@ -101,6 +188,29 @@ struct SettingsView: View {
         }
         .navigationTitle("设置")
         .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private func openLegal(_ file: String) {
+        if let url = URL(string: "https://app.aiyz.cloud/" + file) { UIApplication.shared.open(url) }
+    }
+
+    private func deleteAccount() {
+        guard deleteText.trimmingCharacters(in: .whitespacesAndNewlines) == "注销" else {
+            deleteError = "请输入「注销」两个字确认"
+            return
+        }
+        deleting = true
+        deleteError = ""
+        Task { @MainActor in
+            do {
+                try await auth.deleteAccount()
+            } catch let error as APIClient.APIError {
+                deleteError = error.message
+            } catch {
+                deleteError = "注销失败，稍后再试"
+            }
+            deleting = false
+        }
     }
 
     private func infoRow(label: String, value: String) -> some View {

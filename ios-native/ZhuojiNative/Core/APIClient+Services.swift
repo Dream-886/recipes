@@ -78,3 +78,72 @@ extension APIClient {
         return res.user
     }
 }
+
+// MARK: - UGC 内容治理
+struct BlockedUser: Codable, Identifiable {
+    let userId: String
+    let nick: String?
+    let username: String?
+    var id: String { userId }
+    var display: String {
+        if let n = nick, !n.isEmpty { return n }
+        if let u = username, !u.isEmpty { return "@\(u)" }
+        return userId
+    }
+}
+
+struct BlocksResponse: Codable { let blocks: [BlockedUser] }
+struct ReportActionResponse: Codable { let ok: Bool? }
+
+extension APIClient {
+    func reportRecipe(id: String, reason: String, detail: String) async throws {
+        let path = "/api/recipes/" + (id.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? id) + "/report"
+        let _: ReportActionResponse = try await post(path, body: ["reason": reason, "detail": detail])
+    }
+
+    func loadBlocks() async throws -> [BlockedUser] {
+        let res: BlocksResponse = try await get("/api/blocks")
+        return res.blocks
+    }
+
+    func blockUser(_ userId: String) async throws {
+        let _: ReportActionResponse = try await post("/api/blocks", body: ["userId": userId])
+    }
+
+    func unblockUser(_ userId: String) async throws {
+        let path = "/api/blocks/" + (userId.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? userId)
+        let _: ReportActionResponse = try await delete(path)
+    }
+}
+
+struct ContentReport: Codable, Identifiable {
+    let id: String
+    let recipeId: String
+    let recipeTitle: String?
+    let authorName: String?
+    let reporterNick: String?
+    let reporterUsername: String?
+    let reason: String
+    let detail: String?
+    let status: Int?
+    let createdAt: Double?
+
+    enum CodingKeys: String, CodingKey {
+        case id, recipeId, recipeTitle, authorName, reporterNick, reporterUsername, reason, detail, status, createdAt
+    }
+}
+
+struct ReportsResponse: Codable {
+    let reports: [ContentReport]
+    let pending: Int?
+}
+
+extension APIClient {
+    func loadAdminReports() async throws -> ReportsResponse {
+        try await get("/api/admin/reports")
+    }
+    func handleAdminReport(id: String, action: String, hideRecipe: Bool) async throws {
+        let path = "/api/admin/reports/" + (id.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? id)
+        let _: ReportActionResponse = try await post(path, body: ["action": action, "hideRecipe": hideRecipe])
+    }
+}

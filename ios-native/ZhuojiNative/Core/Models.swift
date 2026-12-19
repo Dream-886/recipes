@@ -15,11 +15,12 @@ struct ApiUser: Codable, Identifiable {
     var nextAt: Int?
     var nextName: String?
     var tone: String?
+    var phone: String?
     var createdAt: Double?
 
     enum CodingKeys: String, CodingKey {
         case id, username, nick, avatar, points, admin, approved, title
-        case level, levelName, levelFloor, nextAt, nextName, tone, createdAt
+        case level, levelName, levelFloor, nextAt, nextName, tone, phone, createdAt
     }
 
     init(from decoder: Decoder) throws {
@@ -39,6 +40,7 @@ struct ApiUser: Codable, Identifiable {
         nextName = try? c.decodeIfPresent(String.self, forKey: .nextName)
         tone = try? c.decodeIfPresent(String.self, forKey: .tone)
         createdAt = try? c.decodeIfPresent(Double.self, forKey: .createdAt)
+        phone = try? c.decodeIfPresent(String.self, forKey: .phone)
     }
 
     var displayName: String {

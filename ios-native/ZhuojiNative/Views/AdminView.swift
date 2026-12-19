@@ -8,6 +8,7 @@ struct AdminView: View {
         case users
         case recipes
         case ops
+        case reports
         case settings
 
         var id: String { rawValue }
@@ -18,6 +19,7 @@ struct AdminView: View {
             case .users: return "用户"
             case .recipes: return "菜谱"
             case .ops: return "日志"
+            case .reports: return "举报"
             case .settings: return "设置"
             }
         }
@@ -38,6 +40,7 @@ struct AdminView: View {
     @State private var pendingDeleteUser: AdminUserRow?
     @State private var editingUser: AdminUserRow?
     @State private var titles: [TitleItem] = []
+    @State private var reports: [ContentReport] = []
     @State private var logFilter = "all"
 
     var body: some View {
@@ -72,6 +75,8 @@ struct AdminView: View {
                             recipesTab
                         case .ops:
                             opsTab
+                        case .reports:
+                            reportsTab
                         case .settings:
                             AdminSettingsHubView()
                         }
@@ -671,7 +676,84 @@ struct AdminView: View {
         if let res: TitlesResponse = try? await api.get("/api/auth/titles") {
             titles = res.titles
         }
+        if let res: ReportsResponse = try? await api.get("/api/admin/reports") {
+            reports = res.reports
+        }
         loading = false
+    }
+
+    private var reportsTab: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            if reports.isEmpty {
+                Text("还没有举报记录")
+                    .font(.system(size: 14))
+                    .foregroundStyle(Theme.muted)
+                    .frame(maxWidth: .infinity)
+                    .padding(.top, 40)
+            } else {
+                ForEach(reports) { item in
+                    VStack(alignment: .leading, spacing: 8) {
+                        HStack {
+                            Text(item.reason)
+                                .font(.system(size: 13, weight: .bold))
+                                .foregroundStyle(Theme.danger)
+                            Text((item.status ?? 0) == 0 ? "待处理" : ((item.status ?? 0) == 1 ? "已处理" : "已忽略"))
+                                .font(.system(size: 11, weight: .semibold))
+                                .foregroundStyle(Theme.accent)
+                            Spacer()
+                            if let t = item.createdAt {
+                                Text(Date(timeIntervalSince1970: t / 1000).formatted(date: .numeric, time: .shortened))
+                                    .font(.system(size: 11))
+                                    .foregroundStyle(Theme.muted)
+                            }
+                        }
+                        Text(item.recipeTitle ?? "（菜谱已删除）")
+                            .font(.system(size: 15, weight: .semibold))
+                            .foregroundStyle(Theme.ink)
+                        Text("作者：\(item.authorName ?? "—") · 举报人：\(item.reporterNick ?? item.reporterUsername ?? "—")")
+                            .font(.system(size: 12))
+                            .foregroundStyle(Theme.muted)
+                        if let detail = item.detail, !detail.isEmpty {
+                            Text(detail)
+                                .font(.system(size: 12))
+                                .foregroundStyle(Theme.muted)
+                        }
+                        if (item.status ?? 0) == 0 {
+                            HStack(spacing: 10) {
+                                Button("忽略") {
+                                    runAction { try await APIClient.shared.handleAdminReport(id: item.id, action: "dismiss", hideRecipe: false) }
+                                }
+                                .font(.system(size: 13, weight: .semibold))
+                                .foregroundStyle(Theme.muted)
+                                .frame(maxWidth: .infinity)
+                                .frame(height: 40)
+                                .background(Theme.card)
+                                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                                .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(Theme.line, lineWidth: 1))
+                                .buttonStyle(.plain)
+                                .disabled(actionBusy)
+                                Button("隐藏菜谱并处理") {
+                                    runAction { try await APIClient.shared.handleAdminReport(id: item.id, action: "resolve", hideRecipe: true) }
+                                }
+                                .font(.system(size: 13, weight: .semibold))
+                                .foregroundStyle(Theme.onAccent)
+                                .frame(maxWidth: .infinity)
+                                .frame(height: 40)
+                                .background(Theme.danger)
+                                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                                .buttonStyle(.plain)
+                                .disabled(actionBusy)
+                            }
+                        }
+                    }
+                    .padding(14)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(Theme.card)
+                    .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(Theme.line, lineWidth: 1))
+                }
+            }
+        }
     }
 
     private func runAction(_ block: @escaping () async throws -> Void) {

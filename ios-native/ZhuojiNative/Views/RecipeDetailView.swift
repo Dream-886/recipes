@@ -19,6 +19,10 @@ struct RecipeDetailView: View {
     @State private var showTimerSheet = false
     @State private var copying = false
     @State private var copied = false
+    @State private var showReportDialog = false
+    @State private var showBlockConfirm = false
+    @State private var reporting = false
+    @State private var blocking = false
 
     init(recipe: Recipe, onChange: @escaping () -> Void = {}) {
         self.recipe = recipe
@@ -80,6 +84,39 @@ struct RecipeDetailView: View {
                             .clipShape(RoundedRectangle(cornerRadius: 15, style: .continuous))
                         }
                         .disabled(copying || copied)
+                        HStack(spacing: 10) {
+                            Button {
+                                showReportDialog = true
+                            } label: {
+                                Text(reporting ? "提交中…" : "举报")
+                                    .font(.system(size: 14, weight: .semibold))
+                                    .foregroundStyle(Theme.ink)
+                                    .frame(maxWidth: .infinity)
+                                    .frame(height: 44)
+                                    .background(Theme.card)
+                                    .clipShape(RoundedRectangle(cornerRadius: 13, style: .continuous))
+                                    .overlay(RoundedRectangle(cornerRadius: 13, style: .continuous).stroke(Theme.line, lineWidth: 1))
+                            }
+                            .buttonStyle(.plain)
+                            .disabled(reporting)
+                            if !recipe.authorId.isEmpty {
+                                Button {
+                                    showBlockConfirm = true
+                                } label: {
+                                    Text(blocking ? "处理中…" : "拉黑作者")
+                                        .font(.system(size: 14, weight: .semibold))
+                                        .foregroundStyle(Theme.danger)
+                                        .frame(maxWidth: .infinity)
+                                        .frame(height: 44)
+                                        .background(Theme.card)
+                                        .clipShape(RoundedRectangle(cornerRadius: 13, style: .continuous))
+                                        .overlay(RoundedRectangle(cornerRadius: 13, style: .continuous).stroke(Theme.line, lineWidth: 1))
+                                }
+                                .buttonStyle(.plain)
+                                .disabled(blocking)
+                            }
+                        }
+                        .padding(.top, 10)
                     }
                 }
                 .padding(.horizontal, 16)
@@ -108,6 +145,20 @@ struct RecipeDetailView: View {
                     }
                 }
             }
+        }
+        .confirmationDialog("举报原因", isPresented: $showReportDialog, titleVisibility: .visible) {
+            ForEach(["垃圾广告", "色情低俗", "违法违规", "侵权抄袭", "其他"], id: \.self) { reason in
+                Button(reason) { submitReport(reason) }
+            }
+            Button("取消", role: .cancel) {}
+        } message: {
+            Text("举报后管理员会核实处理，恶意举报可能会被限制使用。")
+        }
+        .confirmationDialog("拉黑作者？", isPresented: $showBlockConfirm, titleVisibility: .visible) {
+            Button("拉黑并隐藏他的菜谱", role: .destructive) { blockAuthor() }
+            Button("取消", role: .cancel) {}
+        } message: {
+            Text("拉黑后，广场和列表里将不再显示这位作者（\(recipe.authorName)）的菜谱；可以随时在「设置 → 黑名单」里解除。")
         }
         .navigationDestination(isPresented: Binding(
             get: { editorTarget != nil },
@@ -468,6 +519,40 @@ struct RecipeDetailView: View {
                     RoundedRectangle(cornerRadius: 16, style: .continuous)
                         .stroke(Theme.line, lineWidth: 1)
                 )
+        }
+    }
+
+    private func submitReport(_ reason: String) {
+        if reporting { return }
+        reporting = true
+        Task { @MainActor in
+            do {
+                try await APIClient.shared.reportRecipe(id: recipe.id, reason: reason, detail: "")
+                alertText = "已提交举报，管理员会尽快核实处理。"
+            } catch let error as APIClient.APIError {
+                alertText = error.message
+            } catch {
+                alertText = "举报失败，稍后再试"
+            }
+            reporting = false
+        }
+    }
+
+    private func blockAuthor() {
+        if blocking || recipe.authorId.isEmpty { return }
+        blocking = true
+        Task { @MainActor in
+            do {
+                try await APIClient.shared.blockUser(recipe.authorId)
+                alertText = "已拉黑该作者，他的菜谱将不再显示。"
+                onChange()
+                dismiss()
+            } catch let error as APIClient.APIError {
+                alertText = error.message
+            } catch {
+                alertText = "操作失败，稍后再试"
+            }
+            blocking = false
         }
     }
 

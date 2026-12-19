@@ -197,8 +197,9 @@ const levelOf = (points) => {
 
 const INK = ['#0a6bd6', '#bf5522', '#1b7f4b', '#7a4fbf', '#b3352f', '#0f7f8f'];
 
-const publicUser = (row) => ({
+const publicUser = (row, phone = '') => ({
   id: row.id,
+  phone,
   username: row.username,
   nick: row.nick,
   points: row.points,
@@ -2523,7 +2524,7 @@ const toRecipe = (row) => ({
   fromName: row.from_name || '',
 });
 
-async function listRecipes(request, env) {
+async function listRecipes(request, env, user) {
   const url = new URL(request.url);
   const since = Number(url.searchParams.get('since') || 0) || 0;
   const rows = since
@@ -2531,7 +2532,14 @@ async function listRecipes(request, env) {
         .bind(since)
         .all()
     : await env.DB.prepare('SELECT * FROM recipes WHERE deleted = 0 ORDER BY updated_at DESC LIMIT 500').all();
-  return json({ recipes: (rows.results || []).map(toRecipe) });
+  let list = rows.results || [];
+  if (user) {
+    // 拉黑某个作者后，他的菜谱在列表和广场里都不显示。
+    const blocks = await env.DB.prepare('SELECT blocked_user_id FROM user_blocks WHERE user_id = ?1').bind(user.id).all();
+    const hidden = new Set((blocks.results || []).map((r) => r.blocked_user_id));
+    if (hidden.size) list = list.filter((r) => !hidden.has(r.author_id));
+  }
+  return json({ recipes: list.map(toRecipe) });
 }
 
 async function saveRecipe(request, env, user, pathId) {
@@ -2687,6 +2695,406 @@ async function servePhoto(key, url, env) {
 
 // ── 路由 ──────────────────────────────────────────────
 
+
+// ── 手机号验证码登录 / 绑定、账号注销 ───────────────────
+let extraTablesReady = false;
+async function ensureExtraTables(env) {
+  if (extraTablesReady) return;
+  await env.DB.batch([
+    env.DB.prepare('CREATE TABLE IF NOT EXISTS phone_codes (phone TEXT NOT NULL, purpose TEXT NOT NULL, code TEXT NOT NULL, expires_at INTEGER NOT NULL, attempts INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL, PRIMARY KEY (phone, purpose))'),
+    env.DB.prepare('CREATE TABLE IF NOT EXISTS user_phones (phone TEXT PRIMARY KEY, user_id TEXT NOT NULL UNIQUE, created_at INTEGER NOT NULL)'),
+    env.DB.prepare('CREATE TABLE IF NOT EXISTS content_reports (id TEXT PRIMARY KEY, recipe_id TEXT NOT NULL, reporter_id TEXT NOT NULL, target_user_id TEXT, reason TEXT NOT NULL, detail TEXT NOT NULL DEFAULT \'\', status INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL, handled_at INTEGER, handled_by TEXT)'),
+    env.DB.prepare('CREATE TABLE IF NOT EXISTS user_blocks (user_id TEXT NOT NULL, blocked_user_id TEXT NOT NULL, created_at INTEGER NOT NULL, PRIMARY KEY (user_id, blocked_user_id))'),
+  ]);
+  extraTablesReady = true;
+}
+
+function normalizePhone(raw) {
+  let digits = String(raw || '').replace(/[^0-9]/g, '');
+  if (digits.length === 13 && digits.startsWith('86')) digits = digits.slice(2);
+  return /^1[3-9][0-9]{9}$/.test(digits) ? digits : '';
+}
+
+const te = utf8;
+async function hmacHex(keyBytes, msg) {
+  return toHex(await hmacRaw(keyBytes, msg));
+}
+
+// 腾讯云短信（TC3-HMAC-SHA256），需要 Worker 环境变量：
+// TENCENT_SMS_SECRET_ID / TENCENT_SMS_SECRET_KEY / TENCENT_SMS_SDK_APP_ID / TENCENT_SMS_SIGN_NAME / TENCENT_SMS_TEMPLATE_ID
+async function sendTencentSms(env, phone, code) {
+  const sid = env.TENCENT_SMS_SECRET_ID;
+  const skey = env.TENCENT_SMS_SECRET_KEY;
+  const appId = env.TENCENT_SMS_SDK_APP_ID;
+  const signName = env.TENCENT_SMS_SIGN_NAME;
+  const templateId = env.TENCENT_SMS_TEMPLATE_ID;
+  if (!sid || !skey || !appId || !signName || !templateId) {
+    const err = new Error('SMS_NOT_CONFIGURED');
+    err.code = 'not_configured';
+    throw err;
+  }
+  const host = 'sms.tencentcloudapi.com';
+  const service = 'sms';
+  const action = 'SendSms';
+  const version = '2021-01-11';
+  const region = 'ap-guangzhou';
+  const ts = Math.floor(Date.now() / 1000);
+  const date = new Date(ts * 1000).toISOString().slice(0, 10);
+  const payload = JSON.stringify({
+    PhoneNumberSet: ['+86' + phone],
+    SmsSdkAppId: String(appId),
+    SignName,
+    TemplateId: String(templateId),
+    TemplateParamSet: [String(code), '10'],
+  });
+  const contentType = 'application/json; charset=utf-8';
+  const canonicalHeaders = `content-type:${contentType}\nhost:${host}\n`;
+  const signedHeaders = 'content-type;host';
+  const canonicalRequest = `POST\n/\n\n${canonicalHeaders}\n${signedHeaders}\n${await sha256Hex(payload)}`;
+  const credentialScope = `${date}/${service}/tc3_request`;
+  const stringToSign = `TC3-HMAC-SHA256\n${ts}\n${credentialScope}\n${await sha256Hex(canonicalRequest)}`;
+  const secretDate = await hmacRaw(te.encode('TC3' + skey), date);
+  const secretService = await hmacRaw(secretDate, service);
+  const secretSigning = await hmacRaw(secretService, credentialScope);
+  const signature = await hmacHex(secretSigning, stringToSign);
+  const auth = `TC3-HMAC-SHA256 Credential=${sid}/${credentialScope}, SignedHeaders=${signedHeaders}, Signature=${signature}`;
+  const res = await fetch(`https://${host}`, {
+    method: 'POST',
+    headers: {
+      Authorization: auth,
+      'Content-Type': contentType,
+      Host: host,
+      'X-TC-Action': action,
+      'X-TC-Timestamp': String(ts),
+      'X-TC-Version': version,
+      'X-TC-Region': region,
+    },
+    body: payload,
+  });
+  const data = await res.json().catch(() => null);
+  const r = data && data.Response;
+  if (!res.ok || !r || (r.Error && r.Error.Code)) {
+    console.error('[sms]', JSON.stringify(r && r.Error || data).slice(0, 300));
+    throw new Error('短信发送失败，稍后再试');
+  }
+  return true;
+}
+
+async function sendSmsCode(env, phone, code) {
+  // 仅用于开发/自测：设置 SMS_DEV_CODE 时不下发短信，直接用这个固定验证码（正式环境不要设置）。
+  if (env.SMS_DEV_CODE && /^[0-9]{6}$/.test(String(env.SMS_DEV_CODE))) return;
+  await sendTencentSms(env, phone, code);
+}
+
+async function phoneSendCode(request, env, user) {
+  await ensureExtraTables(env);
+  const body = await request.json().catch(() => null);
+  if (!body) return json({ error: '内容不对' }, 400);
+  const phone = normalizePhone(body.phone);
+  if (!phone) return json({ error: '请填 11 位手机号' }, 400);
+  const purpose = body.purpose === 'bind' ? 'bind' : 'login';
+  if (purpose === 'bind' && !user) return unauthorized();
+  if (purpose === 'bind') {
+    const bound = await env.DB.prepare('SELECT user_id FROM user_phones WHERE phone = ?1').bind(phone).first();
+    if (bound && bound.user_id !== user.id) return json({ error: '这个手机号已经绑定了其他账号' }, 409);
+  }
+  const ipGate = await throttle(env, `sms:ip:${clientIp(request)}`, 10, 3600000);
+  if (!ipGate.ok) return tooMany(600);
+  const phoneGate = await throttle(env, `sms:phone:${phone}`, 5, 3600000);
+  if (!phoneGate.ok) return tooMany(600);
+  const now = Date.now();
+  const prev = await env.DB.prepare('SELECT created_at FROM phone_codes WHERE phone = ?1 AND purpose = ?2').bind(phone, purpose).first();
+  if (prev && now - prev.created_at < 60000) return json({ error: '发送太频繁了，1 分钟后再试' }, 429);
+  const code = (env.SMS_DEV_CODE && /^[0-9]{6}$/.test(String(env.SMS_DEV_CODE)))
+    ? String(env.SMS_DEV_CODE)
+    : String(Math.floor(100000 + Math.random() * 900000));
+  try {
+    await sendSmsCode(env, phone, code);
+  } catch (error) {
+    if (error && error.code === 'not_configured') return json({ error: '短信服务还没配置好，先用用户名密码登录', code: 'sms_not_configured' }, 503);
+    return json({ error: '短信发送失败，稍后再试' }, 502);
+  }
+  await env.DB.prepare(
+    'INSERT INTO phone_codes (phone, purpose, code, expires_at, attempts, created_at) VALUES (?1, ?2, ?3, ?4, 0, ?5) ON CONFLICT(phone, purpose) DO UPDATE SET code = ?3, expires_at = ?4, attempts = 0, created_at = ?5',
+  ).bind(phone, purpose, code, now + 10 * 60000, now).run();
+  return json({ ok: true, expiresIn: 600, cooldown: 60 });
+}
+
+async function verifyPhoneCode(env, phone, purpose, code) {
+  const row = await env.DB.prepare('SELECT * FROM phone_codes WHERE phone = ?1 AND purpose = ?2').bind(phone, purpose).first();
+  if (!row) return { error: '先获取验证码' };
+  if (row.expires_at < Date.now()) return { error: '验证码过期了，重新获取' };
+  if (row.attempts >= 5) return { error: '验证码错太多次了，重新获取' };
+  if (String(row.code) !== String(code)) {
+    await env.DB.prepare('UPDATE phone_codes SET attempts = attempts + 1 WHERE phone = ?1 AND purpose = ?2').bind(phone, purpose).run();
+    return { error: '验证码不对' };
+  }
+  await env.DB.prepare('DELETE FROM phone_codes WHERE phone = ?1 AND purpose = ?2').bind(phone, purpose).run();
+  return { ok: true };
+}
+
+async function phoneLogin(request, env) {
+  await ensureExtraTables(env);
+  const limits = await limitsOf(env);
+  const gate = await throttle(env, `login:${clientIp(request)}`, limits.login, LIMIT_WINDOWS.login);
+  if (!gate.ok) return tooMany(Math.round(LIMIT_WINDOWS.login / 1000));
+  const body = await request.json().catch(() => null);
+  if (!body) return json({ error: '内容不对' }, 400);
+  const phone = normalizePhone(body.phone);
+  const code = str(body.code, 8).trim();
+  if (!phone) return json({ error: '请填 11 位手机号' }, 400);
+  if (!/^[0-9]{6}$/.test(code)) return json({ error: '请填 6 位验证码' }, 400);
+  const checked = await verifyPhoneCode(env, phone, 'login', code);
+  if (checked.error) return json({ error: checked.error }, 400);
+
+  let mapping = await env.DB.prepare('SELECT user_id FROM user_phones WHERE phone = ?1').bind(phone).first();
+  let row = mapping ? await env.DB.prepare('SELECT * FROM users WHERE id = ?1').bind(mapping.user_id).first() : null;
+  let recover = '';
+  if (!row) {
+    // 手机号还没绑定账号：默认自动创建一个新账号（注册方式为邀请码时需要邀请码）。
+    const site = await readSettings(env);
+    if (site.regMode === 'code') {
+      const invite = str(body.code_invite || body.inviteCode || body.invite, 32).trim().toUpperCase();
+      if (!site.regCode || invite !== site.regCode.toUpperCase()) return json({ error: '需要邀请码，请填在下方', code: 'invite_required' }, 403);
+    }
+    const approved = site.regMode === 'review' ? 0 : 1;
+    let username = '';
+    for (let i = 0; i < 8; i += 1) {
+      const suffix = String(Math.floor(10 + Math.random() * 90));
+      const candidate = '用户' + phone.slice(-4) + suffix;
+      const exists = await env.DB.prepare('SELECT id FROM users WHERE username_lower = ?1').bind(candidate.toLowerCase()).first();
+      if (!exists) { username = candidate; break; }
+    }
+    if (!username) return json({ error: '注册失败，稍后再试' }, 500);
+    const id = crypto.randomUUID();
+    const salt = b64url(crypto.getRandomValues(new Uint8Array(16)));
+    const passHash = await hashPassword(crypto.randomUUID(), salt, ITERATIONS);
+    const now = Date.now();
+    recover = recoverCode();
+    const nick = '用户' + phone.slice(-4);
+    await env.DB.prepare(
+      `INSERT INTO users (id, username, username_lower, nick, pass_hash, salt, iterations, points, created_at, last_login_at, last_daily, fail_count, last_fail_at, recover, status, approved)
+       VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, 0, ?8, ?8, ?9, 0, 0, ?10, 1, ?11)`,
+    ).bind(id, username, username.toLowerCase(), nick, passHash, salt, ITERATIONS, now, todayKey(), recover, approved).run();
+    await env.DB.prepare('INSERT OR REPLACE INTO user_phones (phone, user_id, created_at) VALUES (?1, ?2, ?3)').bind(phone, id, now).run();
+    await award(env, id, POINTS.register, 'register', id);
+    await audit(env, request, { id, username }, 'auth.phone.register', phone.slice(-4).padStart(11, '*'));
+    row = await env.DB.prepare('SELECT * FROM users WHERE id = ?1').bind(id).first();
+    const token = await newSession(env, id, request);
+    return json({ token, user: publicUser(row, phone), recover });
+  }
+  if (row.status === 0) return json({ error: '这个账号被停用了，找管理员问问' }, 403);
+  const now = Date.now();
+  const day = todayKey();
+  let points = row.points;
+  if (row.last_daily !== day) {
+    await award(env, row.id, POINTS.daily, 'daily', day);
+    points += POINTS.daily;
+  }
+  await env.DB.prepare('UPDATE users SET last_login_at = ?2, fail_count = 0, last_daily = ?3 WHERE id = ?1').bind(row.id, now, day).run();
+  const token = await newSession(env, row.id, request);
+  await audit(env, request, row, 'auth.phone.login', '');
+  return json({ token, user: publicUser({ ...row, points }, phone) });
+}
+
+async function phoneBind(request, env, user) {
+  await ensureExtraTables(env);
+  const body = await request.json().catch(() => null);
+  if (!body) return json({ error: '内容不对' }, 400);
+  const phone = normalizePhone(body.phone);
+  const code = str(body.code, 8).trim();
+  if (!phone) return json({ error: '请填 11 位手机号' }, 400);
+  const checked = await verifyPhoneCode(env, phone, 'bind', code);
+  if (checked.error) return json({ error: checked.error }, 400);
+  const other = await env.DB.prepare('SELECT user_id FROM user_phones WHERE phone = ?1').bind(phone).first();
+  if (other && other.user_id !== user.id) return json({ error: '这个手机号已经绑定了其他账号' }, 409);
+  const now = Date.now();
+  await env.DB.batch([
+    env.DB.prepare('DELETE FROM user_phones WHERE user_id = ?1').bind(user.id),
+    env.DB.prepare('INSERT INTO user_phones (phone, user_id, created_at) VALUES (?1, ?2, ?3)').bind(phone, user.id, now),
+  ]);
+  await audit(env, request, user, 'auth.phone.bind', phone.slice(-4).padStart(11, '*'));
+  return json({ ok: true, phone });
+}
+
+async function selfDeleteAccount(request, env, user) {
+  await ensureExtraTables(env);
+  const body = await request.json().catch(() => null);
+  if (!body || String(body.confirm || '').trim() !== '注销') return json({ error: '请输入「注销」确认删除账号' }, 400);
+  const now = Date.now();
+  await env.DB.batch([
+    env.DB.prepare('UPDATE recipes SET deleted = 1, updated_at = ?2 WHERE author_id = ?1').bind(user.id, now),
+    env.DB.prepare('DELETE FROM sessions WHERE user_id = ?1').bind(user.id),
+    env.DB.prepare('DELETE FROM points_log WHERE user_id = ?1').bind(user.id),
+    env.DB.prepare('DELETE FROM user_phones WHERE user_id = ?1').bind(user.id),
+    env.DB.prepare('DELETE FROM user_blocks WHERE user_id = ?1 OR blocked_user_id = ?1').bind(user.id),
+    env.DB.prepare('DELETE FROM content_reports WHERE reporter_id = ?1').bind(user.id),
+    env.DB.prepare('DELETE FROM favorites WHERE user_id = ?1').bind(user.id),
+    env.DB.prepare('DELETE FROM cook_log WHERE user_id = ?1').bind(user.id),
+    env.DB.prepare('DELETE FROM notification_read WHERE user_id = ?1').bind(user.id),
+    env.DB.prepare("DELETE FROM notifications WHERE user_id = ?1").bind(user.id),
+    env.DB.prepare('DELETE FROM users WHERE id = ?1').bind(user.id),
+  ]);
+  await audit(env, request, user, 'auth.delete', user.username, '用户自行注销账号，菜谱一并软删');
+  return json({ ok: true });
+}
+
+// ── UGC 内容治理：举报 / 拉黑 ────────────────────────────
+const REPORT_REASONS = ['垃圾广告', '色情低俗', '违法违规', '侵权抄袭', '其他'];
+
+async function reportRecipe(request, env, user, recipeId) {
+  await ensureExtraTables(env);
+  const body = await request.json().catch(() => null);
+  if (!body) return json({ error: '内容不对' }, 400);
+  const reason = str(body.reason, 20).trim();
+  if (!REPORT_REASONS.includes(reason)) return json({ error: '请选择举报原因' }, 400);
+  const detail = str(body.detail, 300).trim();
+  const recipe = await env.DB.prepare('SELECT id, author_id, title FROM recipes WHERE id = ?1 AND deleted = 0').bind(recipeId).first();
+  if (!recipe) return json({ error: '没有这道菜' }, 404);
+  const dup = await env.DB.prepare('SELECT id FROM content_reports WHERE recipe_id = ?1 AND reporter_id = ?2 AND status = 0').bind(recipeId, user.id).first();
+  if (dup) return json({ ok: true, duplicate: true });
+  await env.DB.prepare(
+    'INSERT INTO content_reports (id, recipe_id, reporter_id, target_user_id, reason, detail, status, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, 0, ?7)',
+  ).bind('rp_' + crypto.randomUUID(), recipeId, user.id, recipe.author_id || '', reason, detail, Date.now()).run();
+  await audit(env, request, user, 'recipe.report', recipe.title || recipeId, reason + (detail ? '：' + detail : ''));
+  return json({ ok: true });
+}
+
+async function listBlocks(env, user) {
+  await ensureExtraTables(env);
+  const rows = await env.DB.prepare(
+    `SELECT b.blocked_user_id AS userId, u.nick AS nick, u.username AS username, b.created_at AS created_at
+     FROM user_blocks b LEFT JOIN users u ON u.id = b.blocked_user_id
+     WHERE b.user_id = ?1 ORDER BY b.created_at DESC`,
+  ).bind(user.id).all();
+  return json({ blocks: rows.results || [] });
+}
+
+async function addBlock(request, env, user) {
+  await ensureExtraTables(env);
+  const body = await request.json().catch(() => null);
+  if (!body) return json({ error: '内容不对' }, 400);
+  const targetId = str(body.userId, 80).trim();
+  if (!targetId) return json({ error: '要说明拉黑谁' }, 400);
+  if (targetId === user.id) return json({ error: '不能拉黑自己' }, 400);
+  const target = await env.DB.prepare('SELECT id FROM users WHERE id = ?1').bind(targetId).first();
+  if (!target) return json({ error: '没有这个用户' }, 404);
+  await env.DB.prepare('INSERT OR IGNORE INTO user_blocks (user_id, blocked_user_id, created_at) VALUES (?1, ?2, ?3)').bind(user.id, targetId, Date.now()).run();
+  await audit(env, request, user, 'user.block', targetId, '拉黑作者');
+  return json({ ok: true });
+}
+
+async function removeBlock(env, user, targetId) {
+  await ensureExtraTables(env);
+  await env.DB.prepare('DELETE FROM user_blocks WHERE user_id = ?1 AND blocked_user_id = ?2').bind(user.id, targetId).run();
+  return json({ ok: true });
+}
+
+async function adminListReports(env) {
+  await ensureExtraTables(env);
+  const rows = await env.DB.prepare(
+    `SELECT r.id, r.recipe_id AS recipeId, r.reporter_id AS reporterId, r.target_user_id AS targetUserId,
+            r.reason, r.detail, r.status, r.created_at AS createdAt, r.handled_at AS handledAt,
+            rc.title AS recipeTitle, rc.author_name AS authorName,
+            ru.nick AS reporterNick, ru.username AS reporterUsername
+     FROM content_reports r
+     LEFT JOIN recipes rc ON rc.id = r.recipe_id
+     LEFT JOIN users ru ON ru.id = r.reporter_id
+     ORDER BY r.status ASC, r.created_at DESC LIMIT 200`,
+  ).all();
+  const list = rows.results || [];
+  return json({ reports: list, pending: list.filter((r) => Number(r.status) === 0).length });
+}
+
+async function adminHandleReport(request, env, me, id) {
+  await ensureExtraTables(env);
+  const body = (await request.json().catch(() => null)) || {};
+  const action = body.action === 'dismiss' ? 'dismiss' : 'resolve';
+  const report = await env.DB.prepare('SELECT * FROM content_reports WHERE id = ?1').bind(id).first();
+  if (!report) return json({ error: '没有这条举报' }, 404);
+  const now = Date.now();
+  const hide = action === 'resolve' && body.hideRecipe === true;
+  const statements = [
+    env.DB.prepare('UPDATE content_reports SET status = ?2, handled_at = ?3, handled_by = ?4 WHERE id = ?1').bind(id, action === 'resolve' ? 1 : 2, now, me.id),
+  ];
+  if (hide) {
+    statements.push(env.DB.prepare('UPDATE recipes SET deleted = 1, updated_at = ?2 WHERE id = ?1').bind(report.recipe_id, now));
+  }
+  await env.DB.batch(statements);
+  const recipe = await env.DB.prepare('SELECT title, author_id FROM recipes WHERE id = ?1').bind(report.recipe_id).first();
+  if (hide && recipe && recipe.author_id) {
+    await notifyUser(env, recipe.author_id, 'account', '菜谱已被隐藏', `你的菜谱「${recipe.title || ''}」因被举报经管理员核实后已隐藏，如有疑问请联系管理员。`);
+  }
+  await audit(env, request, me, hide ? 'recipe.hide' : (action === 'resolve' ? 'report.resolve' : 'report.dismiss'), (recipe && recipe.title) || report.recipe_id, '处理举报：' + report.reason);
+  return json({ ok: true });
+}
+
+const LEGAL_CSS = `body{margin:0;background:#faf5ec;color:#2b211b;font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;line-height:1.85}main{max-width:760px;margin:0 auto;padding:32px 20px 60px}h1{font-family:Georgia,"Songti SC",serif;font-size:28px;margin:0 0 6px}h2{font-size:17px;margin:26px 0 8px}p,li{font-size:14px;color:#4a423a}ul{padding-left:20px}.meta{font-size:12px;color:#8a7c72;margin-bottom:24px}a{color:#c05621}.box{background:#fffdf9;border:1px solid #e7dfd3;border-radius:14px;padding:16px 18px;margin:16px 0}footer{margin-top:36px;font-size:12px;color:#8a7c72}`;
+const PRIVACY_HTML = `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>灼记隐私政策</title><style>${LEGAL_CSS}</style></head><body><main>
+<h1>灼记隐私政策</h1><div class="meta">更新日期：2026 年 12 月 19 日 · 生效日期：2026 年 12 月 19 日</div>
+<div class="box">灼记（以下简称「我们」）是一款用于记录、识别和共享菜谱的应用。我们重视你的个人信息和隐私，本政策说明我们收集哪些信息、如何使用与保存，以及你可以如何管理自己的信息。使用灼记即表示你已阅读并同意本政策。</div>
+<h2>一、我们收集的信息</h2><ul>
+<li><b>账号信息</b>：用户名、昵称、头像、密码（仅保存加盐哈希，不保存明文）、恢复码；如果你选择绑定手机号，还会保存你的手机号。</li>
+<li><b>菜谱与照片</b>：你主动添加或通过 AI 识别整理的菜名、食材、步骤、标签、备注和照片；这些内容会保存在云端并在应用内展示。</li>
+<li><b>AI 功能输入</b>：你使用 AI 识别、AI 反推配方、AI 配图时提交的照片、文字或链接，会发送给我们的模型服务提供方处理，用于生成菜谱草稿；我们不会把你的照片用于训练模型。</li>
+<li><b>日志与安全信息</b>：为保障账号安全和排查故障，我们会记录必要的操作日志（如登录、注册、识别次数、管理操作）、IP 地址和请求时间。</li>
+</ul>
+<h2>二、我们如何使用信息</h2><ul><li>提供登录、菜谱保存与同步、搜索、积分与等级、通知与管理功能；</li><li>向你发送短信验证码（仅在绑定手机号或手机号登录时）；</li><li>进行 AI 识别、反推配方与 AI 配图；</li><li>维护内容安全：处理举报、屏蔽违规内容；</li><li>保障服务安全、防止滥用和排查故障。</li></ul>
+<h2>三、第三方服务</h2><ul>
+<li><b>火山方舟（豆包 / Seedream）</b>：提供 AI 识别、AI 反推与 AI 配图能力，相关输入会传输给该服务用于生成结果。</li>
+<li><b>腾讯云短信</b>：在你使用手机号验证码登录或绑定手机号时，用于发送验证码短信，我们会向其提供你的手机号与验证码内容。</li>
+<li><b>Cloudflare</b>：提供页面与接口托管、数据库（D1）和对象存储（R2）服务，你的数据存储在其基础设施上。</li>
+</ul>
+<h2>四、信息的保存与保护</h2><ul>
+<li>你的账号和菜谱数据保存在云端数据库中，照片保存在对象存储中；手机 App 可能会在你设备本地缓存这些数据以提升打开速度。</li>
+<li>密码使用 PBKDF2-SHA256 加盐哈希保存；登录会话使用随机令牌，服务端只保存令牌哈希。</li>
+<li>本地缓存保存在 App 自己的沙盒目录内；卸载 App 时系统会连同这些缓存一起删除。</li>
+<li>我们仅在实现本政策所述目的所必需的期限内保留你的信息，法律法规另有规定的除外。</li>
+</ul>
+<h2>五、你的权利</h2><ul>
+<li><b>查看与修改</b>：你可以在「我的 → 个人资料」里修改昵称、头像、称号，并绑定或更换手机号。</li>
+<li><b>删除与注销</b>：你可以在「我的 → 设置 → 注销账号」中自行注销账号。注销后，你的账号、菜谱（含照片）、积分、手机号绑定等将被删除或匿名化处理，且无法恢复。</li>
+<li><b>撤回与投诉</b>：你可以随时停止使用本服务；如发现违规内容，可在菜谱详情页举报或拉黑作者，也可以联系管理员处理。</li>
+</ul>
+<h2>六、未成年人保护</h2><p>如你未满 14 周岁，请在监护人同意和指导下使用本服务。如我们发现在未获得监护人同意的情况下收集了未成年人信息，会尽快删除。</p>
+<h2>七、AI 生成内容说明</h2><p>灼记的菜谱识别、配方反推和 AI 配图由生成式人工智能辅助生成，结果仅供参考，可能存在不准确或不完整之处，请在烹饪前自行核实食材、过敏原、食品安全和操作步骤。</p>
+<h2>八、政策更新</h2><p>本政策可能随功能变化而更新，更新后会在本页面公布并注明日期；重大变化会在 App 内提示。</p>
+<h2>九、联系我们</h2><p>如对本政策或个人信息处理有疑问、意见或投诉，可通过项目仓库 <a href="https://github.com/Dream-886/recipes/issues">https://github.com/Dream-886/recipes/issues</a> 联系我们，我们会在合理时间内回复。</p>
+<footer>© 灼记 · 本政策适用于灼记网页端及 iOS / Android 原生 App。</footer>
+</main></body></html>`;
+const TERMS_HTML = `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>灼记用户协议</title><style>${LEGAL_CSS}</style></head><body><main>
+<h1>灼记用户协议</h1><div class="meta">更新日期：2026 年 12 月 19 日 · 生效日期：2026 年 12 月 19 日</div>
+<div class="box">欢迎使用灼记。本协议是你与灼记之间关于使用菜谱记录、AI 识别与共享服务的约定。请仔细阅读；你注册、登录或使用本服务，即视为同意本协议。</div>
+<h2>一、服务内容</h2><p>灼记提供菜谱记录、分类搜索、菜谱广场、AI 识别菜谱、抖音图文导入、配料表反推料汁、AI 配图、积分等级与分享等功能。我们可能根据实际情况调整、升级或暂停部分功能，并会提前在 App 内或本页面说明。</p>
+<h2>二、账号规则</h2><ul>
+<li>你应妥善保管账号、密码、恢复码和绑定手机号；因你主动泄露或保管不善造成的损失由你自行承担。</li>
+<li>你可以使用用户名加密码、恢复码或手机号验证码登录；绑定手机号后可使用手机号验证码登录。</li>
+<li>你可以在「我的 → 设置 → 注销账号」中注销账号；注销后账号、菜谱与照片、积分等信息将被删除或匿名化且不可恢复。</li>
+<li>不得恶意注册、批量注册、出借或买卖账号，不得冒用他人身份。</li>
+</ul>
+<h2>三、用户内容与内容治理</h2><ul>
+<li>你对自己上传的菜谱文字、照片、链接等内容负责，并保证拥有合法权利，不侵犯他人著作权、肖像权、隐私权等合法权益。</li>
+<li><b>零容忍规则</b>：禁止发布色情低俗、暴力恐怖、违法犯罪、赌博诈骗、垃圾广告、人身攻击、侵权盗版等违法违规或不良内容。</li>
+<li>其他用户可以在菜谱详情页对内容进行<b>举报</b>或<b>拉黑作者</b>；管理员会对举报内容进行核实，并视情况隐藏、删除内容或处理账号。</li>
+<li>你同意授予我们在提供本服务所必需的范围内展示、存储和分发你上传内容的非独占许可；你保留对自己内容的权利。</li>
+</ul>
+<h2>四、AI 生成内容提示</h2><ul>
+<li>AI 识别、配方反推和 AI 配图由人工智能生成，可能存在识别错误、遗漏或偏差，仅供参考，不构成专业烹饪、营养或食品安全建议。</li>
+<li>请注意食材过敏原、交叉污染、生熟分开和加热熟透等食品安全事项；依据 AI 内容操作的风险由你自行判断和承担。</li>
+<li>AI 生成内容会带有相应说明或标识；请勿利用 AI 功能生成违法违规内容。</li>
+</ul>
+<h2>五、禁止行为</h2><ul><li>不得利用本服务从事任何违反法律法规的活动；</li><li>不得攻击、干扰、爬取或滥用本服务接口，不得绕过限流、额度或权限控制；</li><li>不得上传恶意代码或病毒；不得冒充管理员或他人。</li></ul>
+<h2>六、知识产权</h2><p>灼记的界面设计、图标、文字、程序等知识产权归灼记开发者或相关权利人所有。你不得未经许可复制、修改、反编译或用于商业用途。</p>
+<h2>七、免责声明与责任限制</h2><ul>
+<li>我们会尽力保障服务稳定和数据安全，但因网络故障、第三方服务（如云服务、AI 模型、短信服务）异常、不可抗力等导致的服务中断或数据丢失，我们会尽力恢复，但不承担超出法律允许范围的责任。</li>
+<li>菜谱内容由用户或 AI 生成，请自行甄别；因参考菜谱内容进行烹饪、食用所产生的问题，应由你自行判断并承担相应风险。</li>
+</ul>
+<h2>八、协议变更与终止</h2><p>我们可能根据法律法规或功能变化更新本协议，更新后会在本页面公布并注明日期；重大变更会在 App 内提示。如你不同意变更后的协议，可以停止使用并注销账号。如你严重违反本协议，我们有权限制或终止向你提供服务。</p>
+<h2>九、法律适用与争议解决</h2><p>本协议的订立、执行和解释适用中华人民共和国法律。如发生争议，双方应先友好协商；协商不成的，可向有管辖权的法院提起诉讼。</p>
+<h2>十、联系我们</h2><p>如对本协议有疑问、意见或投诉，可通过项目仓库 <a href="https://github.com/Dream-886/recipes/issues">https://github.com/Dream-886/recipes/issues</a> 联系我们。</p>
+<footer>© 灼记 · 本协议适用于灼记网页端及 iOS / Android 原生 App。</footer>
+</main></body></html>`;
+
 async function handle(request, env) {
     const url = new URL(request.url);
     const path = url.pathname.replace(/\/+$/, '') || '/';
@@ -2694,6 +3102,7 @@ async function handle(request, env) {
     if (request.method === 'OPTIONS') return new Response(null, { status: 204 });
 
     try {
+      await ensureExtraTables(env);
       if (path === '/api/health') {
         const row = await env.DB.prepare('SELECT COUNT(*) AS n FROM recipes WHERE deleted = 0').first();
         return json({ ok: true, recipes: (row && row.n) || 0, at: Date.now() });
@@ -2720,7 +3129,34 @@ async function handle(request, env) {
 
       if (path === '/api/auth/me') {
         if (!user) return unauthorized();
-        return json({ user: publicUser(user), stats: await stats(env, user) });
+        const phoneRow = await env.DB.prepare('SELECT phone FROM user_phones WHERE user_id = ?1').bind(user.id).first();
+        return json({ user: { ...publicUser(user, phoneRow ? phoneRow.phone : ''), phone: phoneRow ? phoneRow.phone : '' }, stats: await stats(env, user) });
+      }
+      // 手机号验证码登录 / 绑定
+      if (path === '/api/auth/phone/send-code' && request.method === 'POST') return phoneSendCode(request, env, user);
+      if (path === '/api/auth/phone/login' && request.method === 'POST') return phoneLogin(request, env);
+      if (path === '/api/auth/phone/bind' && request.method === 'POST') {
+        if (!user) return unauthorized();
+        return phoneBind(request, env, user);
+      }
+      // 账号自助注销
+      if (path === '/api/auth/delete' && request.method === 'POST') {
+        if (!user) return unauthorized();
+        return selfDeleteAccount(request, env, user);
+      }
+      // UGC：拉黑名单
+      if (path === '/api/blocks' && request.method === 'GET') {
+        if (!user) return unauthorized();
+        return listBlocks(env, user);
+      }
+      if (path === '/api/blocks' && request.method === 'POST') {
+        if (!user) return unauthorized();
+        return addBlock(request, env, user);
+      }
+      const blockMatch = path.match(/^\/api\/blocks\/([^/]+)$/);
+      if (blockMatch && request.method === 'DELETE') {
+        if (!user) return unauthorized();
+        return removeBlock(env, user, decodeURIComponent(blockMatch[1]));
       }
       if (path === '/api/notice' && request.method === 'GET') {
         if (!user) return unauthorized();
@@ -2914,6 +3350,9 @@ async function handle(request, env) {
         if (path === '/api/admin/recipes' && request.method === 'GET') return adminListRecipes(env);
         if (path === '/api/admin/overview' && request.method === 'GET') return json(await adminOverview(env));
         if (path === '/api/admin/audit' && request.method === 'GET') return adminAuditList(env);
+        if (path === '/api/admin/reports' && request.method === 'GET') return adminListReports(env);
+        const adminReportMatch = path.match(/^\/api\/admin\/reports\/([^/]+)$/);
+        if (adminReportMatch && request.method === 'POST') return adminHandleReport(request, env, user, decodeURIComponent(adminReportMatch[1]));
         if (path === '/api/admin/ai/quota' && request.method === 'GET') return aiQuota(env);
         if (path === '/api/admin/ai/covers' && request.method === 'GET') return adminAiCovers(env);
         if (path === '/api/admin/ai/covers' && request.method === 'POST') return adminGenerateCover(request, env, user);
@@ -3028,8 +3467,16 @@ async function handle(request, env) {
         if (!user) return unauthorized();
         const gate = pendingGate(user);
         if (gate) return gate;
-        if (request.method === 'GET') return listRecipes(request, env);
+        if (request.method === 'GET') return listRecipes(request, env, user);
         if (request.method === 'POST' || request.method === 'PUT') return saveRecipe(request, env, user);
+      }
+
+      const reportMatch = path.match(/^\/api\/recipes\/([^/]+)\/report$/);
+      if (reportMatch && request.method === 'POST') {
+        if (!user) return unauthorized();
+        const gate = pendingGate(user);
+        if (gate) return gate;
+        return reportRecipe(request, env, user, decodeURIComponent(reportMatch[1]));
       }
 
       const recipeMatch = path.match(/^\/api\/recipes\/([^/]+)$/);
@@ -3070,6 +3517,13 @@ const SITE_HOSTS = new Set(['app.aiyz.cloud']);
 function siteResponse(request, url) {
   let key = url.pathname;
   if (key === '/' || key === '') key = '/index.html';
+  if (key === '/privacy.html' || key === '/terms.html') {
+    const body = key === '/privacy.html' ? PRIVACY_HTML : TERMS_HTML;
+    return new Response(request.method === 'HEAD' ? null : body, {
+      status: 200,
+      headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-cache' },
+    });
+  }
   let file = SITE[key];
   if (!file) {
     // 带后缀的当真是找不到；其余（比如 /recipes/xxx）回到首页

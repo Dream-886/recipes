@@ -279,7 +279,7 @@ struct ProfileView: View {
 
     private var footer: some View {
         VStack(spacing: 6) {
-            Text("灼记原生 · 预览版 \(AppInfo.versionText)")
+            Text("灼记原生 \(AppInfo.versionText)")
                 .font(.system(size: 12, weight: .medium))
                 .foregroundStyle(Theme.muted)
             Text("界面 SwiftUI · 数据接口 api.aiyz.cloud")

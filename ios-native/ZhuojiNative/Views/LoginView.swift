@@ -6,6 +6,7 @@ struct LoginView: View {
     private enum Mode: Equatable {
         case login
         case register
+        case phone
     }
 
     @State private var mode: Mode = .login
@@ -18,6 +19,10 @@ struct LoginView: View {
     @State private var pendingAuth: AuthResponse?
     @State private var recoverCode: String?
     @State private var showRecover = false
+    @State private var phone = ""
+    @State private var smsCode = ""
+    @State private var codeSent = false
+    @State private var codeSending = false
 
     var body: some View {
         NavigationStack {
@@ -45,24 +50,63 @@ struct LoginView: View {
                         .padding(.top, 26)
 
                     VStack(spacing: 12) {
-                        field("用户名") {
-                            TextField("你的用户名", text: $username)
-                                .textInputAutocapitalization(.never)
-                                .autocorrectionDisabled()
-                        }
-                        if mode == .register {
-                            field("昵称（可不填）") {
-                                TextField("别人看到的名字", text: $nick)
+                        if mode == .phone {
+                            field("手机号") {
+                                TextField("11 位手机号", text: $phone)
+                                    .keyboardType(.numberPad)
+                                    .textContentType(.telephoneNumber)
                             }
-                        }
-                        field("密码") {
-                            SecureField("你的密码", text: $password)
-                        }
-                        if mode == .register && auth.regMode == "code" {
-                            field("邀请码") {
-                                TextField("输入邀请码", text: $inviteCode)
-                                    .textInputAutocapitalization(.characters)
+                            HStack(spacing: 10) {
+                                field("验证码") {
+                                    TextField("6 位验证码", text: $smsCode)
+                                        .keyboardType(.numberPad)
+                                        .textContentType(.oneTimeCode)
+                                }
+                                Button(codeSending ? "发送中…" : (codeSent ? "重新获取" : "获取验证码")) {
+                                    sendPhoneCode()
+                                }
+                                .font(.system(size: 13, weight: .semibold))
+                                .foregroundStyle(Theme.onAccent)
+                                .padding(.horizontal, 14)
+                                .frame(height: 48)
+                                .background(Theme.accent)
+                                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                                .disabled(codeSending)
+                                .padding(.top, 18)
+                            }
+                            if codeSent {
+                                Text("验证码已发送，10 分钟内有效")
+                                    .font(.system(size: 12))
+                                    .foregroundStyle(Theme.muted)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                            }
+                            if auth.regMode == "code" {
+                                field("邀请码") {
+                                    TextField("首次用手机号注册需要邀请码", text: $inviteCode)
+                                        .textInputAutocapitalization(.characters)
+                                        .autocorrectionDisabled()
+                                }
+                            }
+                        } else {
+                            field("用户名") {
+                                TextField("你的用户名", text: $username)
+                                    .textInputAutocapitalization(.never)
                                     .autocorrectionDisabled()
+                            }
+                            if mode == .register {
+                                field("昵称（可不填）") {
+                                    TextField("别人看到的名字", text: $nick)
+                                }
+                            }
+                            field("密码") {
+                                SecureField("你的密码", text: $password)
+                            }
+                            if mode == .register && auth.regMode == "code" {
+                                field("邀请码") {
+                                    TextField("输入邀请码", text: $inviteCode)
+                                        .textInputAutocapitalization(.characters)
+                                        .autocorrectionDisabled()
+                                }
                             }
                         }
                     }
@@ -82,7 +126,7 @@ struct LoginView: View {
                             if loading {
                                 ProgressView().tint(.white)
                             } else {
-                                Text(mode == .login ? "登录" : "注册")
+                                Text(mode == .login ? "登录" : (mode == .register ? "注册" : "登录 / 注册"))
                                     .font(.system(size: 16, weight: .semibold))
                             }
                             Spacer()
@@ -108,10 +152,18 @@ struct LoginView: View {
                             .foregroundStyle(Theme.muted)
                             .padding(.top, 10)
                     }
-                    Text("原生预览版 \(AppInfo.versionText)")
+                    HStack(spacing: 4) {
+                        Button("《用户协议》") { openLegal("terms.html") }
+                        Text("和")
+                        Button("《隐私政策》") { openLegal("privacy.html") }
+                    }
+                    .font(.system(size: 12))
+                    .foregroundStyle(Theme.muted)
+                    .padding(.top, 14)
+                    Text("灼记原生 \(AppInfo.versionText)")
                         .font(.system(size: 11))
                         .foregroundStyle(Theme.muted.opacity(0.7))
-                        .padding(.top, 16)
+                        .padding(.top, 10)
                     Spacer(minLength: 40)
                 }
                 .padding(.horizontal, 24)
@@ -152,6 +204,7 @@ struct LoginView: View {
         HStack(spacing: 4) {
             modeButton(.login, title: "登录")
             modeButton(.register, title: "注册")
+            modeButton(.phone, title: "手机号")
         }
         .padding(4)
         .background(Theme.paperDeep)
@@ -192,8 +245,40 @@ struct LoginView: View {
         }
     }
 
+    private func openLegal(_ file: String) {
+        if let url = URL(string: "https://app.aiyz.cloud/" + file) { UIApplication.shared.open(url) }
+    }
+
+    private func sendPhoneCode() {
+        errorText = ""
+        let raw = phone.trimmingCharacters(in: .whitespacesAndNewlines).replacingOccurrences(of: " ", with: "")
+        guard raw.count == 11 else { errorText = "请填 11 位手机号"; return }
+        codeSending = true
+        Task { @MainActor in
+            do {
+                try await auth.phoneSendCode(phone: raw, purpose: "login")
+                codeSent = true
+            } catch let error as APIClient.APIError { errorText = error.message }
+            catch { errorText = "验证码发送失败，稍后再试" }
+            codeSending = false
+        }
+    }
+
     private func submit() {
         errorText = ""
+        if mode == .phone {
+            let raw = phone.trimmingCharacters(in: .whitespacesAndNewlines).replacingOccurrences(of: " ", with: "")
+            guard raw.count == 11, smsCode.count == 6 else { errorText = "手机号 11 位、验证码 6 位都要填"; return }
+            loading = true
+            Task { @MainActor in
+                do {
+                    try await auth.phoneLogin(phone: raw, code: smsCode.trimmingCharacters(in: .whitespacesAndNewlines), invite: inviteCode)
+                } catch let error as APIClient.APIError { errorText = error.message }
+                catch { errorText = "操作失败，稍后再试" }
+                loading = false
+            }
+            return
+        }
         let name = username.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !name.isEmpty, !password.isEmpty else {
             errorText = "用户名和密码都要填"

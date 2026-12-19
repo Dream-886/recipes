@@ -99,4 +99,33 @@ final class AuthStore: ObservableObject {
         }
         return []
     }
+
+    // MARK: 手机号验证码登录 / 绑定 / 注销账号
+    func phoneSendCode(phone: String, purpose: String) async throws {
+        let body = ["phone": phone, "purpose": purpose]
+        let _: OkResponse = try await api.post("/api/auth/phone/send-code", body: body)
+    }
+
+    func phoneLogin(phone: String, code: String, invite: String = "") async throws {
+        var body: [String: String] = ["phone": phone, "code": code]
+        if !invite.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            body["inviteCode"] = invite.trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+        let data: AuthResponse = try await api.post("/api/auth/phone/login", body: body)
+        await adopt(data)
+    }
+
+    func phoneBind(phone: String, code: String) async throws {
+        let body = ["phone": phone, "code": code]
+        let _: OkResponse = try await api.post("/api/auth/phone/bind", body: body)
+        await refreshMe()
+    }
+
+    func deleteAccount() async throws {
+        let body = ["confirm": "注销"]
+        let _: OkResponse = try await api.post("/api/auth/delete", body: body)
+        TokenStore.shared.token = nil
+        user = nil
+        stats = nil
+    }
 }

@@ -15,6 +15,11 @@ struct ProfileEditView: View {
     @State private var initialized = false
     @State private var saving = false
     @State private var errorText = ""
+    @State private var phone = ""
+    @State private var smsCode = ""
+    @State private var codeSending = false
+    @State private var codeSent = false
+    @State private var binding = false
 
     var body: some View {
         ZStack {
@@ -24,6 +29,7 @@ struct ProfileEditView: View {
                     avatarSection
                     nameSection
                     titleSection
+                    phoneSection
                     if !errorText.isEmpty {
                         Text(errorText)
                             .font(.system(size: 13))
@@ -154,6 +160,97 @@ struct ProfileEditView: View {
                     .font(.system(size: 12))
                     .foregroundStyle(Theme.muted)
             }
+        }
+    }
+
+    private var phoneSection: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            SectionTitle("手机号")
+            if let bound = auth.user?.phone, !bound.isEmpty {
+                HStack {
+                    Text(maskedPhone(bound))
+                        .font(.system(size: 15, weight: .medium))
+                        .foregroundStyle(Theme.ink)
+                    Spacer()
+                    Text("已绑定")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(Theme.accent)
+                }
+                .padding(.horizontal, 14)
+                .frame(height: 50)
+                .background(Theme.card)
+                .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(Theme.line, lineWidth: 1))
+            } else {
+                VStack(alignment: .leading, spacing: 10) {
+                    TextField("11 位手机号", text: $phone)
+                        .keyboardType(.numberPad)
+                        .font(.system(size: 16))
+                        .padding(.horizontal, 14)
+                        .frame(height: 48)
+                        .background(Theme.card)
+                        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(Theme.line, lineWidth: 1))
+                    HStack(spacing: 10) {
+                        TextField("6 位验证码", text: $smsCode)
+                            .keyboardType(.numberPad)
+                            .font(.system(size: 16))
+                            .padding(.horizontal, 14)
+                            .frame(height: 48)
+                            .background(Theme.card)
+                            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                            .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(Theme.line, lineWidth: 1))
+                        Button(codeSending ? "发送中…" : (codeSent ? "重新获取" : "获取验证码")) { sendBindCode() }
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundStyle(Theme.onAccent)
+                            .padding(.horizontal, 12)
+                            .frame(height: 48)
+                            .background(Theme.accent)
+                            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                            .disabled(codeSending)
+                    }
+                    Button(binding ? "绑定中…" : "绑定手机号") { bindPhone() }
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundStyle(Theme.onAccent)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 46)
+                        .background(Theme.accent)
+                        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                        .disabled(binding)
+                }
+            }
+        }
+    }
+
+    private func maskedPhone(_ p: String) -> String {
+        guard p.count == 11 else { return p }
+        return String(p.prefix(3)) + "****" + String(p.suffix(4))
+    }
+
+    private func sendBindCode() {
+        errorText = ""
+        let raw = phone.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard raw.count == 11 else { errorText = "请填 11 位手机号"; return }
+        codeSending = true
+        Task { @MainActor in
+            do { try await auth.phoneSendCode(phone: raw, purpose: "bind"); codeSent = true }
+            catch let error as APIClient.APIError { errorText = error.message }
+            catch { errorText = "验证码发送失败，稍后再试" }
+            codeSending = false
+        }
+    }
+
+    private func bindPhone() {
+        errorText = ""
+        let raw = phone.trimmingCharacters(in: .whitespacesAndNewlines)
+        let code = smsCode.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard raw.count == 11, code.count == 6 else { errorText = "手机号 11 位、验证码 6 位都要填"; return }
+        binding = true
+        Task { @MainActor in
+            do { try await auth.phoneBind(phone: raw, code: code); phone = ""; smsCode = ""; codeSent = false }
+            catch let error as APIClient.APIError { errorText = error.message }
+            catch { errorText = "绑定失败，稍后再试" }
+            binding = false
         }
     }
 
