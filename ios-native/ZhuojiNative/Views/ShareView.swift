@@ -1,6 +1,6 @@
 import SwiftUI
 import UIKit
-import Photos
+import WebKit
 
 struct ShareStyleTheme: Identifiable {
     let id: String
@@ -29,15 +29,16 @@ struct ShareStyleTheme: Identifiable {
     }
 }
 
+/// 分享给朋友：直接复用网页版 10 套模板 HTML/CSS 渲染，做到 1:1；按钮通过原生桥接走系统分享 / 保存图片 / 复制链接。
 struct ShareView: View {
     @EnvironmentObject private var auth: AuthStore
+    @Environment(\.dismiss) private var dismiss
 
+    @State private var html = ""
     @State private var mine: [Recipe] = []
-    @State private var loading = true
     @State private var shareItems: [Any] = []
     @State private var showShareSheet = false
     @State private var toastText = ""
-    @State private var saving = false
 
     private var theme: ShareStyleTheme {
         ShareStyleTheme.theme(id: auth.shareStyle)
@@ -45,6 +46,70 @@ struct ShareView: View {
 
     private var displayName: String {
         auth.user?.displayName ?? "灼记用户"
+    }
+
+    var body: some View {
+        ZStack {
+            Color.white.ignoresSafeArea()
+            if html.isEmpty {
+                ProgressView().tint(Theme.accent)
+            } else {
+                ShareTemplateWebView(html: html) { act in
+                    handle(act)
+                }
+                .ignoresSafeArea(edges: .bottom)
+            }
+            if !toastText.isEmpty {
+                VStack {
+                    Spacer()
+                    Text(toastText)
+                        .font(.system(size: 13, weight: .medium))
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 16)
+                        .frame(height: 38)
+                        .background(Color.black.opacity(0.75))
+                        .clipShape(Capsule())
+                        .padding(.bottom, 34)
+                }
+            }
+        }
+        .toolbar(.hidden, for: .navigationBar)
+        .sheet(isPresented: $showShareSheet) {
+            ActivityView(items: shareItems)
+        }
+        .task {
+            await load()
+        }
+    }
+
+    private func handle(_ act: String) {
+        switch act {
+        case "back":
+            dismiss()
+        case "share":
+            let text = "百味配方，一同共享｜\(displayName) 邀请你一起记菜谱 https://app.aiyz.cloud/"
+            if let image = inviteImage() {
+                shareItems = [image, text]
+            } else {
+                shareItems = [text]
+            }
+            showShareSheet = true
+        case "save":
+            saveImage()
+        case "copy":
+            UIPasteboard.general.string = "https://app.aiyz.cloud/"
+            showToast("链接已复制，发给朋友就行")
+        default:
+            break
+        }
+    }
+
+    private func load() async {
+        if let res: RecipesResponse = try? await APIClient.shared.get("/api/recipes") {
+            let myId = auth.user?.id ?? ""
+            mine = res.recipes.filter { $0.authorId == myId }
+        }
+        html = buildHTML()
     }
 
     private var covers: [String] {
@@ -58,190 +123,101 @@ struct ShareView: View {
         return list
     }
 
-    var body: some View {
-        ZStack {
-            theme.background.ignoresSafeArea()
-            ScrollView {
-                VStack(spacing: 18) {
-                    previewCard
-                    actions
-                }
-                .padding(16)
-                .padding(.bottom, 24)
-            }
-            if !toastText.isEmpty {
-                VStack {
-                    Spacer()
-                    Text(toastText)
-                        .font(.system(size: 13, weight: .medium))
-                        .foregroundStyle(.white)
-                        .padding(.horizontal, 16)
-                        .frame(height: 38)
-                        .background(Color.black.opacity(0.75))
-                        .clipShape(Capsule())
-                        .padding(.bottom, 30)
-                }
-                .transition(.opacity)
-            }
+    private func buildHTML() -> String {
+        guard let templatesURL = Bundle.main.url(forResource: "shareTemplates", withExtension: "json"),
+              let cssURL = Bundle.main.url(forResource: "sharePages", withExtension: "css"),
+              let templatesData = try? Data(contentsOf: templatesURL),
+              let templates = try? JSONSerialization.jsonObject(with: templatesData) as? [String: String],
+              let css = try? String(contentsOf: cssURL, encoding: .utf8) else {
+            return ""
         }
-        .navigationTitle("分享给朋友")
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbarBackground(theme.background, for: .navigationBar)
-        .toolbarBackground(.visible, for: .navigationBar)
-        .task {
-            await load()
+        let style = auth.shareStyle
+        let template = templates[style] ?? templates["j"] ?? ""
+        let classMap = ["j": "dj", "k": "dk", "l": "dl", "m": "dm", "n": "dn", "o": "do", "p": "dp", "q": "dq", "r": "dr", "s": "ds"]
+        let pageClass = classMap[style] ?? "dj"
+
+        let name = escapeHTML(displayName)
+        let initial = String(displayName.prefix(1))
+        let avatarHTML: String
+        if let raw = auth.user?.avatar, !raw.isEmpty, let url = APIClient.shared.avatarURL(raw) {
+            avatarHTML = "<span class=\"avatar\"><img src=\"\(escapeHTML(url.absoluteString))\" alt=\"\"></span>"
+        } else {
+            avatarHTML = "<span class=\"avatar\">\(escapeHTML(initial))</span>"
         }
-        .sheet(isPresented: $showShareSheet) {
-            ActivityView(items: shareItems)
+        let coverList = covers
+        let c0 = coverList.count > 0 ? escapeHTML(coverList[0]) : placeholderCover(0)
+        let c1 = coverList.count > 1 ? escapeHTML(coverList[1]) : placeholderCover(1)
+        let c2 = coverList.count > 2 ? escapeHTML(coverList[2]) : placeholderCover(2)
+        let mineCount = auth.stats?.mine ?? mine.count
+        let points = auth.user?.points ?? 0
+        let level = auth.user?.levelName ?? "家常"
+        let map: [String: String] = [
+            "name": name,
+            "NAMEUP": name.uppercased(),
+            "mine": String(mineCount),
+            "points": String(points),
+            "level": escapeHTML(level),
+            "avatar": avatarHTML,
+            "c0": c0,
+            "c1": c1,
+            "c2": c2,
+        ]
+        var bodyHTML = template
+        for (key, value) in map {
+            bodyHTML = bodyHTML.replacingOccurrences(of: "{{\(key)}}", with: value)
         }
+
+        let script = """
+        document.addEventListener('click', function (event) {
+          var target = event.target && event.target.closest ? event.target.closest('[data-act]') : null;
+          if (!target) return;
+          event.preventDefault();
+          event.stopPropagation();
+          var act = target.getAttribute('data-act');
+          if (window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.zhuoji) {
+            window.webkit.messageHandlers.zhuoji.postMessage(act);
+          }
+        }, true);
+        """
+        return """
+        <!doctype html>
+        <html lang="zh-CN">
+        <head>
+        <meta charset="utf-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, minimum-scale=1, user-scalable=no, viewport-fit=cover">
+        <style>
+        :root{--serif:"Songti SC","Noto Serif SC",Georgia,serif;--mono:ui-monospace,Menlo,monospace;--app-safe-top:0px;--app-safe-bottom:0px;}
+        html,body{margin:0;padding:0;height:100%;background:#fff;overflow:hidden;}
+        \(css)
+        </style>
+        </head>
+        <body>
+        <div class="share-page \(pageClass)"><div class="screen">\(bodyHTML)</div></div>
+        <script>\(script)</script>
+        </body>
+        </html>
+        """
     }
 
-    private var previewCard: some View {
-        VStack(alignment: .leading, spacing: 18) {
-            HStack(spacing: 12) {
-                Image("Logo")
-                    .resizable()
-                    .frame(width: 52, height: 52)
-                    .clipShape(RoundedRectangle(cornerRadius: 13, style: .continuous))
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("灼记")
-                        .font(.system(size: 26, weight: .bold, design: .serif))
-                        .foregroundStyle(theme.ink)
-                    Text("百味配方\n一同共享")
-                        .font(.system(size: 11, weight: .medium))
-                        .foregroundStyle(theme.ink.opacity(0.62))
-                        .lineSpacing(3)
-                }
-                Spacer()
-                Text("INVITE\nNO.\(auth.stats?.mine ?? mine.count)")
-                    .font(.system(size: 9, weight: .medium, design: .monospaced))
-                    .foregroundStyle(theme.ink.opacity(0.5))
-                    .multilineTextAlignment(.trailing)
-            }
-
-            Text("把菜谱，交给 AI。")
-                .font(.system(size: 25, weight: .bold, design: .serif))
-                .foregroundStyle(theme.ink)
-                .fixedSize(horizontal: false, vertical: true)
-
-            if !covers.isEmpty {
-                HStack(spacing: 8) {
-                    ForEach(Array(covers.prefix(3).enumerated()), id: \.offset) { _, cover in
-                        RecipePhoto(id: cover, thumb: true, title: displayName)
-                            .frame(maxWidth: .infinity)
-                            .frame(height: 112)
-                            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-                    }
-                }
-            }
-
-            VStack(spacing: 8) {
-                capabilityRow(icon: "camera.viewfinder", title: "AI 识别菜谱", detail: "拍配方卡、菜单或成品，自动整理成菜谱")
-                capabilityRow(icon: "flask", title: "AI 反推配方", detail: "拍瓶身配料表，反向推理出完整料汁配方")
-                capabilityRow(icon: "square.and.arrow.up", title: "共享配方", detail: "朋友打开就能一起看、一起做")
-            }
-
-            HStack(spacing: 8) {
-                Circle()
-                    .fill(theme.accent.opacity(0.18))
-                    .frame(width: 26, height: 26)
-                    .overlay {
-                        Text(String(displayName.prefix(1)))
-                            .font(.system(size: 11, weight: .bold))
-                            .foregroundStyle(theme.accent)
-                    }
-                Text("\(displayName) 邀请你 · \(auth.stats?.mine ?? mine.count) 道菜谱")
-                    .font(.system(size: 12, weight: .medium))
-                    .foregroundStyle(theme.ink.opacity(0.72))
-                Spacer()
-            }
-        }
-        .padding(20)
-        .background(theme.card)
-        .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 26, style: .continuous)
-                .stroke(theme.ink.opacity(0.08), lineWidth: 1)
-        )
+    private func escapeHTML(_ text: String) -> String {
+        text.replacingOccurrences(of: "&", with: "&amp;")
+            .replacingOccurrences(of: "<", with: "&lt;")
+            .replacingOccurrences(of: ">", with: "&gt;")
+            .replacingOccurrences(of: "\"", with: "&quot;")
     }
 
-    private func capabilityRow(icon: String, title: String, detail: String) -> some View {
-        HStack(spacing: 10) {
-            Image(systemName: icon)
-                .font(.system(size: 15, weight: .semibold))
-                .foregroundStyle(theme.accent)
-                .frame(width: 30, height: 30)
-                .background(theme.accent.opacity(theme.dark ? 0.18 : 0.1))
-                .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title)
-                    .font(.system(size: 14, weight: .semibold))
-                    .foregroundStyle(theme.ink)
-                Text(detail)
-                    .font(.system(size: 11))
-                    .foregroundStyle(theme.ink.opacity(0.62))
-                    .lineLimit(2)
-            }
-            Spacer(minLength: 0)
-        }
-    }
-
-    private var actions: some View {
-        VStack(spacing: 10) {
-            Button {
-                send()
-            } label: {
-                Text("发送给朋友")
-                    .font(.system(size: 15, weight: .semibold))
-                    .foregroundStyle(theme.dark ? Color(hex: "1A120C") : .white)
-                    .frame(maxWidth: .infinity)
-                    .frame(height: 50)
-                    .background(theme.accent)
-                    .clipShape(RoundedRectangle(cornerRadius: 15, style: .continuous))
-            }
-            HStack(spacing: 10) {
-                Button {
-                    saveImage()
-                } label: {
-                    Text(saving ? "生成中…" : "保存邀请图")
-                        .font(.system(size: 14, weight: .semibold))
-                        .foregroundStyle(theme.ink)
-                        .frame(maxWidth: .infinity)
-                        .frame(height: 46)
-                        .background(theme.card)
-                        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                                .stroke(theme.ink.opacity(0.16), lineWidth: 1)
-                        )
-                }
-                .disabled(saving)
-                Button {
-                    UIPasteboard.general.string = "https://app.aiyz.cloud/"
-                    showToast("链接已复制，发给朋友就行")
-                } label: {
-                    Text("复制链接")
-                        .font(.system(size: 14, weight: .semibold))
-                        .foregroundStyle(theme.ink)
-                        .frame(maxWidth: .infinity)
-                        .frame(height: 46)
-                        .background(theme.card)
-                        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                                .stroke(theme.ink.opacity(0.16), lineWidth: 1)
-                        )
-                }
-            }
-        }
-    }
-
-    private func load() async {
-        if let res: RecipesResponse = try? await APIClient.shared.get("/api/recipes") {
-            let myId = auth.user?.id ?? ""
-            mine = res.recipes.filter { $0.authorId == myId }
-        }
-        loading = false
+    private func placeholderCover(_ index: Int) -> String {
+        let palettes = [
+            ("#f1e6d3", "#c08a5a", "灼"),
+            ("#e9e2d6", "#9d7f63", "记"),
+            ("#f4ead9", "#b36a44", "味"),
+        ]
+        let item = palettes[index % palettes.count]
+        let svg = """
+        <svg xmlns="http://www.w3.org/2000/svg" width="600" height="600"><rect width="600" height="600" fill="\(item.0)"/><circle cx="300" cy="300" r="150" fill="none" stroke="\(item.1)" stroke-opacity=".3" stroke-width="2"/><text x="300" y="356" font-family="Songti SC,Noto Serif SC,serif" font-size="150" font-weight="700" text-anchor="middle" fill="\(item.1)" fill-opacity=".62">\(item.2)</text></svg>
+        """
+        let encoded = svg.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? ""
+        return "data:image/svg+xml;charset=utf-8,\(encoded)"
     }
 
     private func inviteImage() -> UIImage? {
@@ -257,26 +233,12 @@ struct ShareView: View {
         return renderer.uiImage
     }
 
-    private func send() {
-        let text = "百味配方，一同共享｜\(displayName) 邀请你一起记菜谱 https://app.aiyz.cloud/"
-        if let image = inviteImage() {
-            shareItems = [image, text]
-        } else {
-            shareItems = [text]
-        }
-        showShareSheet = true
-    }
-
     private func saveImage() {
-        if saving { return }
-        saving = true
         guard let image = inviteImage() else {
-            saving = false
             showToast("生成失败，可以截屏保存")
             return
         }
         UIImageWriteToSavedPhotosAlbum(image, nil, nil, nil)
-        saving = false
         showToast("邀请图已保存到相册")
     }
 
@@ -285,6 +247,51 @@ struct ShareView: View {
         DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) {
             withAnimation {
                 if toastText == text { toastText = "" }
+            }
+        }
+    }
+}
+
+struct ShareTemplateWebView: UIViewRepresentable {
+    let html: String
+    let onAction: (String) -> Void
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator(onAction: onAction)
+    }
+
+    func makeUIView(context: Context) -> WKWebView {
+        let config = WKWebViewConfiguration()
+        config.userContentController.add(context.coordinator, name: "zhuoji")
+        let webView = WKWebView(frame: .zero, configuration: config)
+        webView.isOpaque = false
+        webView.backgroundColor = .white
+        webView.scrollView.backgroundColor = .white
+        webView.scrollView.bounces = false
+        webView.scrollView.contentInsetAdjustmentBehavior = .never
+        webView.loadHTMLString(html, baseURL: URL(string: "https://app.aiyz.cloud/"))
+        return webView
+    }
+
+    func updateUIView(_ webView: WKWebView, context: Context) {
+        context.coordinator.onAction = onAction
+    }
+
+    static func dismantleUIView(_ webView: WKWebView, coordinator: Coordinator) {
+        webView.configuration.userContentController.removeScriptMessageHandler(forName: "zhuoji")
+    }
+
+    final class Coordinator: NSObject, WKScriptMessageHandler {
+        var onAction: (String) -> Void
+
+        init(onAction: @escaping (String) -> Void) {
+            self.onAction = onAction
+        }
+
+        func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
+            guard message.name == "zhuoji", let act = message.body as? String else { return }
+            DispatchQueue.main.async { [weak self] in
+                self?.onAction(act)
             }
         }
     }
