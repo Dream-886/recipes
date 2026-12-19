@@ -84,6 +84,23 @@ object AuthStore {
         setToken(null); user = null; stats = null
     }
 
+    suspend fun phoneSendCode(phone: String, purpose: String) { Api.phoneSendCode(phone, purpose) }
+
+    suspend fun phoneLogin(phone: String, code: String, invite: String = "") {
+        val res = Api.phoneLogin(phone, code, invite)
+        adoptFrom(res)
+    }
+
+    suspend fun phoneBind(phone: String, code: String) {
+        Api.phoneBind(phone, code)
+        refreshMe()
+    }
+
+    suspend fun deleteAccount() {
+        Api.deleteAccount()
+        setToken(null); user = null; stats = null
+    }
+
     suspend fun loadPoints(): List<PointsEntry> {
         return try { Api.get("/api/auth/points").arr("list").objs().map(::parsePoints) } catch (_: Exception) { emptyList() }
     }
@@ -185,6 +202,12 @@ object PasteParser {
 
 data class ChangelogEntry(val version: String, val time: String, val items: List<String>)
 val CHANGELOG = listOf(
+    ChangelogEntry("1.0.4", "2026-12-19", listOf(
+        "登录页新增「手机号」登录/注册：手机号 + 6 位验证码，未绑定手机号的自动创建账号；个人资料页可绑定手机号。",
+        "UGC 内容治理：菜谱详情新增「举报」和「拉黑作者」，设置新增「黑名单」可解除拉黑；管理员后台新增「举报」页签，可忽略举报或隐藏菜谱并通知作者。",
+        "设置新增「隐私政策」「用户协议」入口，登录页底部同步展示协议链接；新增「注销账号」，输入「注销」确认后删除账号、菜谱、照片和绑定手机号。",
+        "清理登录页、我的、设置页的「预览版」字样。"
+    )),
     ChangelogEntry("1.0.3", "2026-12-19", listOf(
         "更新日志只保留安卓原生版本自己的记录，清理掉之前混入的 iOS 原生版本内容。"
     )),

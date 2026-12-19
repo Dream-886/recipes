@@ -17,6 +17,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import cloud.aiyz.zhuoji.nativeapp.data.*
@@ -47,6 +48,7 @@ fun AdminScreen(onBack: () -> Unit, onEditUser: (AdminUserRow) -> Unit, onOpenSu
     var users by remember { mutableStateOf<List<AdminUserRow>>(emptyList()) }
     var recipes by remember { mutableStateOf<List<AdminRecipeRow>>(emptyList()) }
     var logs by remember { mutableStateOf<List<AuditLog>>(emptyList()) }
+    var reports by remember { mutableStateOf<List<JSONObject>>(emptyList()) }
     var titles by remember { mutableStateOf<List<TitleItem>>(emptyList()) }
     var loading by remember { mutableStateOf(true) }
     var busy by remember { mutableStateOf(false) }
@@ -62,6 +64,7 @@ fun AdminScreen(onBack: () -> Unit, onEditUser: (AdminUserRow) -> Unit, onOpenSu
         try { recipes = Api.get("/api/admin/recipes").arr("recipes").objs().map { AdminRecipeRow(it.s("id"), it.s("title").ifEmpty { "未命名菜谱" }, it.s("author_name"), it.i("deleted"), it.d("updated_at")) } } catch (_: Exception) {}
         try { logs = Api.get("/api/admin/audit").arr("logs").objs().map { AuditLog(it.s("id"), it.s("actor_name"), it.s("action"), it.s("target"), it.s("detail"), it.d("created_at")) } } catch (_: Exception) {}
         try { titles = parseTitles(Api.get("/api/auth/titles")) } catch (_: Exception) {}
+        try { reports = Api.adminReports().arr("reports").objs() } catch (_: Exception) {}
         loading = false
     }
     LaunchedEffect(reloadKey) { loadAll() }
@@ -81,7 +84,7 @@ fun AdminScreen(onBack: () -> Unit, onEditUser: (AdminUserRow) -> Unit, onOpenSu
         Column(Modifier.fillMaxSize()) {
             ScreenHeader(title = "管理员管理", onBack = onBack)
             Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp).background(skin.deep, RoundedCornerShape(10.dp)).padding(3.dp)) {
-                listOf("概览", "用户", "菜谱", "日志", "设置").forEachIndexed { idx, label ->
+                listOf("概览", "用户", "菜谱", "日志", "举报", "设置").forEachIndexed { idx, label ->
                     val on = tab == idx
                     PressBox(onClick = { tab = idx }, modifier = Modifier.weight(1f), pressedScale = 0.97f) {
                         Box(Modifier.fillMaxWidth().height(34.dp).background(if (on) skin.card else Color.Transparent, RoundedCornerShape(8.dp)), contentAlignment = Alignment.Center) {
@@ -167,6 +170,53 @@ fun AdminScreen(onBack: () -> Unit, onEditUser: (AdminUserRow) -> Unit, onOpenSu
                         }
                     }
                     4 -> {
+                        if (reports.isEmpty()) {
+                            Text("还没有举报记录", color = skin.muted, fontSize = 14.sp, modifier = Modifier.fillMaxWidth().padding(top = 30.dp), textAlign = TextAlign.Center)
+                        }
+                        reports.forEach { r ->
+                            val status = r.i("status")
+                            Column(Modifier.fillMaxWidth().softCard(skin).padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text(r.s("reason"), color = skin.danger, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                                    Spacer(Modifier.width(8.dp))
+                                    Text(when (status) { 1 -> "已处理"; 2 -> "已忽略"; else -> "待处理" }, color = skin.accent, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                                    Spacer(Modifier.weight(1f))
+                                    val t = r.d("createdAt")
+                                    if (t > 0) Text(t.dateText(), color = skin.muted, fontSize = 11.sp)
+                                }
+                                Text(r.s("recipeTitle").ifEmpty { "（菜谱已删除）" }, color = skin.ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                                Text("作者：${r.s("authorName").ifEmpty { "—" }} · 举报人：${r.s("reporterNick").ifEmpty { r.s("reporterUsername").ifEmpty { "—" } }}", color = skin.muted, fontSize = 12.sp)
+                                val detail = r.s("detail"); if (detail.isNotEmpty()) Text(detail, color = skin.muted, fontSize = 12.sp)
+                                if (status == 0) {
+                                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                        PressBox(onClick = {
+                                            if (busy) return@PressBox
+                                            busy = true; error = ""
+                                            scope.launch {
+                                                try { Api.handleReport(r.s("id"), "dismiss", false); loadAll() }
+                                                catch (e: ApiException) { error = e.message ?: "操作失败" } catch (e: Exception) { error = "操作失败，稍后再试" }
+                                                busy = false
+                                            }
+                                        }, modifier = Modifier.weight(1f), pressedScale = 0.97f) {
+                                            Box(Modifier.fillMaxWidth().height(40.dp).background(skin.card, RoundedCornerShape(12.dp)).border(1.dp, skin.line, RoundedCornerShape(12.dp)), contentAlignment = Alignment.Center) { Text("忽略", color = skin.muted, fontSize = 13.sp, fontWeight = FontWeight.SemiBold) }
+                                        }
+                                        PressBox(onClick = {
+                                            if (busy) return@PressBox
+                                            busy = true; error = ""
+                                            scope.launch {
+                                                try { Api.handleReport(r.s("id"), "resolve", true); loadAll() }
+                                                catch (e: ApiException) { error = e.message ?: "操作失败" } catch (e: Exception) { error = "操作失败，稍后再试" }
+                                                busy = false
+                                            }
+                                        }, modifier = Modifier.weight(1f), pressedScale = 0.97f) {
+                                            Box(Modifier.fillMaxWidth().height(40.dp).background(skin.danger, RoundedCornerShape(12.dp)), contentAlignment = Alignment.Center) { Text("隐藏菜谱并处理", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold) }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    5 -> {
                         SectionTitle("管理员设置")
                         Column(Modifier.fillMaxWidth().softCard(skin)) {
                             val items = listOf(

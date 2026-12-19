@@ -50,6 +50,7 @@ sealed interface Screen {
     data object Notifications : Screen
     data object Settings : Screen
     data object Changelog : Screen
+    data object BlockedUsers : Screen
     data class Admin(val reloadKey: Int) : Screen
     data class AdminUserEdit(val user: AdminUserRow) : Screen
     data class AdminSub(val kind: AdminSubKind) : Screen
@@ -173,8 +174,9 @@ private fun AppNav() {
             Screen.EditProfile -> EditProfileScreen(onBack = { pop() })
             Screen.Points -> PointsScreen(onBack = { pop() })
             Screen.Notifications -> NotificationsScreen(onBack = { pop() })
-            Screen.Settings -> SettingsScreen(onBack = { pop() }, onOpenChangelog = { push(Screen.Changelog) })
+            Screen.Settings -> SettingsScreen(onBack = { pop() }, onOpenChangelog = { push(Screen.Changelog) }, onOpenBlacklist = { push(Screen.BlockedUsers) })
             Screen.Changelog -> ChangelogScreen(onBack = { pop() })
+            Screen.BlockedUsers -> BlockedUsersScreen(onBack = { pop() })
             is Screen.Admin -> AdminScreen(
                 onBack = { pop() },
                 onEditUser = { push(Screen.AdminUserEdit(it)) },

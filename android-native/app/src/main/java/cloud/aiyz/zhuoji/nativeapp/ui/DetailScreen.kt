@@ -40,6 +40,10 @@ fun DetailScreen(
     var working by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf("") }
     var showDelete by remember { mutableStateOf(false) }
+    var showReport by remember { mutableStateOf(false) }
+    var showBlock by remember { mutableStateOf(false) }
+    var reporting by remember { mutableStateOf(false) }
+    var blocking by remember { mutableStateOf(false) }
 
     SkinBackground {
         Column(Modifier.fillMaxSize()) {
@@ -134,6 +138,22 @@ fun DetailScreen(
                         }, modifier = Modifier.weight(1f))
                     }
                 }
+                if (!isMine) {
+                    Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        PressBox(onClick = { if (!reporting) showReport = true }, modifier = Modifier.weight(1f), pressedScale = 0.97f) {
+                            Box(Modifier.fillMaxWidth().height(44.dp).background(skin.card, RoundedCornerShape(13.dp)).border(1.dp, skin.line, RoundedCornerShape(13.dp)), contentAlignment = Alignment.Center) {
+                                Text(if (reporting) "提交中…" else "举报", color = skin.ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                            }
+                        }
+                        if (recipe.authorId.isNotEmpty()) {
+                            PressBox(onClick = { if (!blocking) showBlock = true }, modifier = Modifier.weight(1f), pressedScale = 0.97f) {
+                                Box(Modifier.fillMaxWidth().height(44.dp).background(skin.card, RoundedCornerShape(13.dp)).border(1.dp, skin.line, RoundedCornerShape(13.dp)), contentAlignment = Alignment.Center) {
+                                    Text(if (blocking) "处理中…" else "拉黑作者", color = skin.danger, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                                }
+                            }
+                        }
+                    }
+                }
                 Spacer(Modifier.height(30.dp))
             }
         }
@@ -154,6 +174,55 @@ fun DetailScreen(
                 }
             }) { Text("删除", color = skin.danger, fontWeight = FontWeight.SemiBold) } },
             dismissButton = { TextButton(onClick = { showDelete = false }) { Text("取消", color = skin.muted) } }
+        )
+    }
+    if (showReport) {
+        AlertDialog(
+            onDismissRequest = { showReport = false }, containerColor = skin.card,
+            title = { Text("举报原因", color = skin.ink, fontWeight = FontWeight.Bold) },
+            text = {
+                Column {
+                    listOf("垃圾广告", "色情低俗", "违法违规", "侵权抄袭", "其他").forEach { reason ->
+                        PressBox(onClick = {
+                            showReport = false
+                            if (reporting) return@PressBox
+                            reporting = true
+                            scope.launch {
+                                try { Api.reportRecipe(recipe.id, reason); toast("已提交举报，管理员会尽快核实处理") }
+                                catch (e: ApiException) { toast(e.message ?: "举报失败") }
+                                catch (e: Exception) { toast("举报失败，稍后再试") }
+                                reporting = false
+                            }
+                        }, modifier = Modifier.fillMaxWidth(), pressedScale = 0.98f) {
+                            Text(reason, color = skin.ink, fontSize = 15.sp, modifier = Modifier.fillMaxWidth().padding(vertical = 11.dp))
+                        }
+                    }
+                    Text("举报后管理员会核实处理，恶意举报可能会被限制使用。", color = skin.muted, fontSize = 12.sp, lineHeight = 18.sp, modifier = Modifier.padding(top = 6.dp))
+                }
+            },
+            confirmButton = { TextButton(onClick = { showReport = false }) { Text("取消", color = skin.muted) } }
+        )
+    }
+    if (showBlock) {
+        AlertDialog(
+            onDismissRequest = { showBlock = false }, containerColor = skin.card,
+            title = { Text("拉黑作者？", color = skin.ink, fontWeight = FontWeight.Bold) },
+            text = { Text("拉黑后，列表和广场里将不再显示「${recipe.authorName}」的菜谱；可以随时在「设置 → 黑名单」解除。", color = skin.muted, fontSize = 13.sp, lineHeight = 19.sp) },
+            confirmButton = { TextButton(onClick = {
+                showBlock = false
+                if (blocking || recipe.authorId.isEmpty()) return@TextButton
+                blocking = true
+                scope.launch {
+                    try {
+                        Api.blockUser(recipe.authorId)
+                        toast("已拉黑该作者")
+                        onChanged(); onBack()
+                    } catch (e: ApiException) { toast(e.message ?: "操作失败") }
+                    catch (e: Exception) { toast("操作失败，稍后再试") }
+                    blocking = false
+                }
+            }) { Text("拉黑并隐藏", color = skin.danger, fontWeight = FontWeight.SemiBold) } },
+            dismissButton = { TextButton(onClick = { showBlock = false }) { Text("取消", color = skin.muted) } }
         )
     }
 }

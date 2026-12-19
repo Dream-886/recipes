@@ -23,6 +23,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.ExitToApp
+import androidx.compose.material.icons.filled.KeyboardArrowRight
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -39,12 +41,17 @@ import kotlinx.coroutines.launch
 import org.json.JSONObject
 
 @Composable
-fun SettingsScreen(onBack: () -> Unit, onOpenChangelog: () -> Unit) {
+fun SettingsScreen(onBack: () -> Unit, onOpenChangelog: () -> Unit, onOpenBlacklist: () -> Unit = {}) {
     val skin = LocalSkin.current
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
+    val uriHandler = androidx.compose.ui.platform.LocalUriHandler.current
     var refreshing by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf("") }
+    var showDelete by remember { mutableStateOf(false) }
+    var deleteText by remember { mutableStateOf("") }
+    var deleting by remember { mutableStateOf(false) }
+    var deleteError by remember { mutableStateOf("") }
     val pkg = remember { ctx.packageManager.getPackageInfo(ctx.packageName, 0) }
     val build = if (Build.VERSION.SDK_INT >= 28) pkg.longVersionCode.toString() else @Suppress("DEPRECATION") pkg.versionCode.toString()
     SkinBackground {
@@ -81,13 +88,72 @@ fun SettingsScreen(onBack: () -> Unit, onOpenChangelog: () -> Unit) {
                         }
                     }
                 }
+                SectionTitle("协议与安全")
+                Column(Modifier.fillMaxWidth().softCard(skin)) {
+                    SettingsRow("隐私政策", skin) { uriHandler.openUri("https://app.aiyz.cloud/privacy.html") }
+                    HorizontalDivider(color = skin.line, modifier = Modifier.padding(start = 14.dp))
+                    SettingsRow("用户协议", skin) { uriHandler.openUri("https://app.aiyz.cloud/terms.html") }
+                    HorizontalDivider(color = skin.line, modifier = Modifier.padding(start = 14.dp))
+                    SettingsRow("黑名单", skin) { onOpenBlacklist() }
+                }
+                SectionTitle("注销账号")
+                if (deleteError.isNotEmpty()) Text(deleteError, color = skin.danger, fontSize = 13.sp)
+                Column(Modifier.fillMaxWidth().softCard(skin)) {
+                    PressBox(onClick = { deleteText = ""; deleteError = ""; showDelete = true }, enabled = !deleting, modifier = Modifier.fillMaxWidth(), pressedScale = 0.99f) {
+                        Row(Modifier.fillMaxWidth().height(50.dp).padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text(if (deleting) "正在注销…" else "注销当前账号", color = skin.danger, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                            Icon(Icons.Filled.ExitToApp, null, tint = skin.danger, modifier = Modifier.size(18.dp))
+                        }
+                    }
+                }
                 if (status.isNotEmpty()) Text(status, color = skin.muted, fontSize = 13.sp, modifier = Modifier.fillMaxWidth(), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                 Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text("灼记原生安卓 · 预览版 ${pkg.versionName} ($build)", color = skin.muted, fontSize = 12.sp)
+                    Text("灼记原生安卓 ${pkg.versionName} ($build)", color = skin.muted, fontSize = 12.sp)
                     Text("数据接口 api.aiyz.cloud", color = skin.muted.copy(alpha = 0.75f), fontSize = 11.sp, modifier = Modifier.padding(top = 4.dp))
                 }
                 Spacer(Modifier.height(20.dp))
             }
+        }
+    }
+}
+
+    if (showDelete) {
+        AlertDialog(
+            onDismissRequest = { if (!deleting) showDelete = false },
+            containerColor = skin.card,
+            title = { Text("确定注销账号？", color = skin.ink, fontWeight = FontWeight.Bold) },
+            text = {
+                Column {
+                    Text("注销后账号、菜谱和照片、积分、手机号绑定将被删除且无法恢复。请输入「注销」确认。", color = skin.muted, fontSize = 13.sp, lineHeight = 19.sp)
+                    Spacer(Modifier.height(10.dp))
+                    ZField(value = deleteText, onValueChange = { deleteText = it }, placeholder = "输入「注销」确认", minHeight = 44.dp)
+                    if (deleteError.isNotEmpty()) Text(deleteError, color = skin.danger, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    if (deleting) return@TextButton
+                    if (deleteText.trim() != "注销") { deleteError = "请输入「注销」两个字确认"; return@TextButton }
+                    deleting = true; deleteError = ""
+                    scope.launch {
+                        try { AuthStore.deleteAccount() }
+                        catch (e: ApiException) { deleteError = e.message ?: "注销失败" }
+                        catch (e: Exception) { deleteError = "注销失败，稍后再试" }
+                        deleting = false
+                    }
+                }, enabled = !deleting) { Text(if (deleting) "注销中…" else "注销账号", color = skin.danger, fontWeight = FontWeight.SemiBold) }
+            },
+            dismissButton = { TextButton(onClick = { showDelete = false }, enabled = !deleting) { Text("取消", color = skin.muted) } }
+        )
+    }
+}
+
+@Composable
+private fun SettingsRow(label: String, skin: Skin, onClick: () -> Unit) {
+    PressBox(onClick = onClick, modifier = Modifier.fillMaxWidth(), pressedScale = 0.99f) {
+        Row(Modifier.fillMaxWidth().height(50.dp).padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(label, color = skin.ink, fontSize = 15.sp, modifier = Modifier.weight(1f))
+            Icon(Icons.Filled.KeyboardArrowRight, null, tint = skin.muted.copy(alpha = 0.5f), modifier = Modifier.size(18.dp))
         }
     }
 }

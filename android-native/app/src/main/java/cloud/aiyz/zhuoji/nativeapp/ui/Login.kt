@@ -23,6 +23,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -44,6 +45,10 @@ fun LoginScreen() {
     var password by remember { mutableStateOf("") }
     var nick by remember { mutableStateOf("") }
     var code by remember { mutableStateOf("") }
+    var phone by remember { mutableStateOf("") }
+    var smsCode by remember { mutableStateOf("") }
+    var codeSent by remember { mutableStateOf(false) }
+    var codeSending by remember { mutableStateOf(false) }
     var loading by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf("") }
     var pendingRecoverCode by remember { mutableStateOf<String?>(null) }
@@ -77,7 +82,7 @@ fun LoginScreen() {
                     Row(
                         Modifier.padding(top = 26.dp).background(skin.deep, RoundedCornerShape(14.dp)).padding(4.dp)
                     ) {
-                        listOf("login" to "登录", "register" to "注册").forEach { (key, label) ->
+                        listOf("login" to "登录", "register" to "注册", "phone" to "手机号").forEach { (key, label) ->
                             val on = mode == key
                             PressBox(onClick = { mode = key; error = "" }, modifier = Modifier.weight(1f), pressedScale = 0.98f) {
                                 Box(
@@ -91,13 +96,39 @@ fun LoginScreen() {
                     }
 
                     Column(Modifier.padding(top = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        ZField(label = "用户名", value = username, onValueChange = { username = it }, placeholder = "你的用户名")
-                        if (mode == "register") {
-                            ZField(label = "昵称（可不填）", value = nick, onValueChange = { nick = it }, placeholder = "别人看到的名字")
-                        }
-                        ZField(label = "密码", value = password, onValueChange = { password = it }, placeholder = "你的密码")
-                        if (mode == "register" && AuthStore.regMode == "code") {
-                            ZField(label = "邀请码", value = code, onValueChange = { code = it }, placeholder = "输入邀请码")
+                        if (mode == "phone") {
+                            ZField(label = "手机号", value = phone, onValueChange = { phone = it }, placeholder = "11 位手机号")
+                            Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                ZField(label = "验证码", value = smsCode, onValueChange = { smsCode = it }, placeholder = "6 位验证码", modifier = Modifier.weight(1f))
+                                PressBox(onClick = {
+                                    if (codeSending) return@PressBox
+                                    val p = phone.trim()
+                                    if (p.length != 11) { error = "请填 11 位手机号"; return@PressBox }
+                                    error = ""; codeSending = true
+                                    scope.launch {
+                                        try { AuthStore.phoneSendCode(p, "login"); codeSent = true; toast("验证码已发送") }
+                                        catch (e: ApiException) { error = e.message ?: "验证码发送失败" }
+                                        catch (e: Exception) { error = "验证码发送失败，稍后再试" }
+                                        codeSending = false
+                                    }
+                                }, pressedScale = 0.95f) {
+                                    Text(if (codeSending) "发送中…" else if (codeSent) "重新获取" else "获取验证码", color = skin.onAccent, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+                                        modifier = Modifier.height(48.dp).background(skin.accent, RoundedCornerShape(12.dp)).padding(horizontal = 14.dp, vertical = 14.dp))
+                                }
+                            }
+                            if (codeSent) Text("验证码已发送，10 分钟内有效", color = skin.muted, fontSize = 12.sp)
+                            if (AuthStore.regMode == "code") {
+                                ZField(label = "邀请码", value = code, onValueChange = { code = it }, placeholder = "首次用手机号注册需要邀请码")
+                            }
+                        } else {
+                            ZField(label = "用户名", value = username, onValueChange = { username = it }, placeholder = "你的用户名")
+                            if (mode == "register") {
+                                ZField(label = "昵称（可不填）", value = nick, onValueChange = { nick = it }, placeholder = "别人看到的名字")
+                            }
+                            ZField(label = "密码", value = password, onValueChange = { password = it }, placeholder = "你的密码")
+                            if (mode == "register" && AuthStore.regMode == "code") {
+                                ZField(label = "邀请码", value = code, onValueChange = { code = it }, placeholder = "输入邀请码")
+                            }
                         }
                     }
 
@@ -105,12 +136,24 @@ fun LoginScreen() {
                         Text(error, color = skin.danger, fontSize = 13.sp, modifier = Modifier.fillMaxWidth().padding(top = 12.dp))
                     }
                     PrimaryButton(
-                        text = if (mode == "login") "登录" else "注册",
+                        text = if (mode == "login") "登录" else if (mode == "register") "注册" else "登录 / 注册",
                         loading = loading,
                         modifier = Modifier.padding(top = 18.dp),
                         onClick = {
                             if (loading) return@PrimaryButton
                             error = ""
+                            if (mode == "phone") {
+                                val p = phone.trim(); val c = smsCode.trim()
+                                if (p.length != 11 || c.length != 6) { error = "手机号 11 位、验证码 6 位都要填"; return@PrimaryButton }
+                                loading = true
+                                scope.launch {
+                                    try { AuthStore.phoneLogin(p, c, code) }
+                                    catch (e: ApiException) { error = e.message ?: "操作失败" }
+                                    catch (e: Exception) { error = "操作失败，稍后再试" }
+                                    loading = false
+                                }
+                                return@PrimaryButton
+                            }
                             val name = username.trim()
                             if (name.isEmpty() || password.isEmpty()) { error = "用户名和密码都要填"; return@PrimaryButton }
                             loading = true
@@ -143,7 +186,14 @@ fun LoginScreen() {
                     val ctx = LocalContext.current
                     val pkg = remember { ctx.packageManager.getPackageInfo(ctx.packageName, 0) }
                     val versionCode = if (android.os.Build.VERSION.SDK_INT >= 28) pkg.longVersionCode else @Suppress("DEPRECATION") pkg.versionCode.toLong()
-                    Text("原生预览版 ${pkg.versionName} ($versionCode)", color = skin.muted.copy(alpha = 0.7f), fontSize = 11.sp, modifier = Modifier.padding(top = 14.dp))
+                    val uriHandler = LocalUriHandler.current
+                    Row(Modifier.padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text("登录即表示同意", color = skin.muted, fontSize = 12.sp)
+                        PressBox(onClick = { uriHandler.openUri("https://app.aiyz.cloud/terms.html") }, pressedScale = 0.96f) { Text("《用户协议》", color = skin.accent, fontSize = 12.sp, modifier = Modifier.padding(2.dp)) }
+                        Text("和", color = skin.muted, fontSize = 12.sp)
+                        PressBox(onClick = { uriHandler.openUri("https://app.aiyz.cloud/privacy.html") }, pressedScale = 0.96f) { Text("《隐私政策》", color = skin.accent, fontSize = 12.sp, modifier = Modifier.padding(2.dp)) }
+                    }
+                    Text("灼记原生 ${pkg.versionName} ($versionCode)", color = skin.muted.copy(alpha = 0.7f), fontSize = 11.sp, modifier = Modifier.padding(top = 10.dp))
                     Spacer(Modifier.height(36.dp))
                 }
             }

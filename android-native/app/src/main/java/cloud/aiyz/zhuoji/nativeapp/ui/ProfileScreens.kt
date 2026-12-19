@@ -109,7 +109,7 @@ fun ProfileScreen(
                 Column(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     val pkg = ctx.packageManager.getPackageInfo(ctx.packageName, 0)
                     val code = if (android.os.Build.VERSION.SDK_INT >= 28) pkg.longVersionCode else @Suppress("DEPRECATION") pkg.versionCode.toLong()
-                    Text("灼记原生安卓 · 预览版 ${pkg.versionName} ($code)", color = skin.muted, fontSize = 12.sp)
+                    Text("灼记原生安卓 ${pkg.versionName} ($code)", color = skin.muted, fontSize = 12.sp)
                     Text("界面 Kotlin Compose · 数据接口 api.aiyz.cloud", color = skin.muted.copy(alpha = 0.75f), fontSize = 11.sp, modifier = Modifier.padding(top = 4.dp))
                 }
                 Spacer(Modifier.height(20.dp))
@@ -169,6 +169,11 @@ fun EditProfileScreen(onBack: () -> Unit) {
     var pendingBitmap by remember { mutableStateOf<android.graphics.Bitmap?>(null) }
     var saving by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf("") }
+    var phone by remember { mutableStateOf("") }
+    var smsCode by remember { mutableStateOf("") }
+    var codeSent by remember { mutableStateOf(false) }
+    var codeSending by remember { mutableStateOf(false) }
+    var binding by remember { mutableStateOf(false) }
 
     val gallery = rememberGalleryPicker(multi = false) { bmps -> bmps.firstOrNull()?.let { pendingBitmap = it } }
     val camera = rememberCameraPicker { bmp -> pendingBitmap = bmp }
@@ -201,6 +206,50 @@ fun EditProfileScreen(onBack: () -> Unit) {
                 Spacer(Modifier.height(10.dp))
                 ZField(label = "昵称", value = nick, onValueChange = { nick = it }, placeholder = "别人看到的名字")
                 Text("@${user?.username ?: ""}（登录用户名不可修改）", color = skin.muted, fontSize = 12.sp)
+                Column {
+                    Text("手机号", color = skin.muted, fontSize = 12.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(bottom = 6.dp))
+                    if ((AuthStore.user?.phone ?: "").isNotEmpty()) {
+                        val p = AuthStore.user?.phone ?: ""
+                        Row(Modifier.fillMaxWidth().softCard(skin).padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text(p, color = skin.ink, fontSize = 15.sp, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
+                            Text("已绑定", color = skin.accent, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                        }
+                    } else {
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            ZField(value = phone, onValueChange = { phone = it }, placeholder = "11 位手机号")
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                ZField(value = smsCode, onValueChange = { smsCode = it }, placeholder = "6 位验证码", modifier = Modifier.weight(1f))
+                                PressBox(onClick = {
+                                    if (codeSending) return@PressBox
+                                    val p = phone.trim()
+                                    if (p.length != 11) { error = "请填 11 位手机号"; return@PressBox }
+                                    error = ""; codeSending = true
+                                    scope.launch {
+                                        try { AuthStore.phoneSendCode(p, "bind"); codeSent = true; toast("验证码已发送") }
+                                        catch (e: ApiException) { error = e.message ?: "验证码发送失败" }
+                                        catch (e: Exception) { error = "验证码发送失败，稍后再试" }
+                                        codeSending = false
+                                    }
+                                }, pressedScale = 0.95f) {
+                                    Text(if (codeSending) "发送中…" else if (codeSent) "重新获取" else "获取验证码", color = skin.onAccent, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+                                        modifier = Modifier.height(48.dp).background(skin.accent, RoundedCornerShape(12.dp)).padding(horizontal = 12.dp, vertical = 14.dp))
+                                }
+                            }
+                            PrimaryButton(if (binding) "绑定中…" else "绑定手机号", loading = binding, onClick = {
+                                if (binding) return@PrimaryButton
+                                val p = phone.trim(); val c = smsCode.trim()
+                                if (p.length != 11 || c.length != 6) { error = "手机号 11 位、验证码 6 位都要填"; return@PrimaryButton }
+                                error = ""; binding = true
+                                scope.launch {
+                                    try { AuthStore.phoneBind(p, c); phone = ""; smsCode = ""; codeSent = false; toast("手机号已绑定") }
+                                    catch (e: ApiException) { error = e.message ?: "绑定失败" }
+                                    catch (e: Exception) { error = "绑定失败，稍后再试" }
+                                    binding = false
+                                }
+                            })
+                        }
+                    }
+                }
                 Column {
                     Text("称号", color = skin.muted, fontSize = 12.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(bottom = 6.dp))
                     Column(Modifier.fillMaxWidth().softCard(skin)) {
@@ -355,6 +404,46 @@ fun NotificationsScreen(onBack: () -> Unit) {
                         }
                     }
                     Spacer(Modifier.height(20.dp))
+                }
+            }
+        }
+    }
+}
+
+
+@Composable
+fun BlockedUsersScreen(onBack: () -> Unit) {
+    val skin = LocalSkin.current
+    val scope = rememberCoroutineScope()
+    var blocks by remember { mutableStateOf<List<BlockedUser>>(emptyList()) }
+    var loading by remember { mutableStateOf(true) }
+    var error by remember { mutableStateOf("") }
+    LaunchedEffect(Unit) {
+        try { blocks = Api.loadBlocks() } catch (e: Exception) { error = "加载失败，稍后再试" }
+        loading = false
+    }
+    SkinBackground {
+        Column(Modifier.fillMaxSize()) {
+            ScreenHeader(title = "黑名单", onBack = onBack)
+            when {
+                loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = skin.accent, strokeWidth = 2.dp) }
+                blocks.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text(error.ifEmpty { "还没有拉黑任何人" }, color = skin.muted, fontSize = 14.sp) }
+                else -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
+                    Column(Modifier.fillMaxWidth().softCard(skin)) {
+                        blocks.forEachIndexed { idx, item ->
+                            Row(Modifier.fillMaxWidth().height(50.dp).padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Text(item.display, color = skin.ink, fontSize = 15.sp, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
+                                PressBox(onClick = {
+                                    scope.launch {
+                                        try { Api.unblockUser(item.userId); blocks = blocks.filter { it.userId != item.userId } }
+                                        catch (e: ApiException) { toast(e.message ?: "操作失败") }
+                                        catch (e: Exception) { toast("操作失败，稍后再试") }
+                                    }
+                                }, pressedScale = 0.94f) { Text("解除拉黑", color = skin.accent, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(6.dp)) }
+                            }
+                            if (idx < blocks.size - 1) HorizontalDivider(color = skin.line, modifier = Modifier.padding(start = 14.dp))
+                        }
+                    }
                 }
             }
         }

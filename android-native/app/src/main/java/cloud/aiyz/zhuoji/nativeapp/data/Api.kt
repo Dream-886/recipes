@@ -63,6 +63,7 @@ data class ApiUser(
     val admin: Boolean = false,
     val approved: Boolean = true,
     val title: String = "",
+    val phone: String = "",
     val levelName: String = "新手",
     val levelFloor: Int = 0,
     val nextAt: Int? = null,
@@ -149,7 +150,7 @@ fun parseUser(o: JSONObject?): ApiUser {
     return ApiUser(
         id = o.s("id"), username = o.s("username"), nick = o.s("nick"), avatar = o.s("avatar"),
         points = o.i("points"), admin = o.b("admin"), approved = if (o.has("approved")) o.b("approved") else true,
-        title = o.s("title"), levelName = o.s("levelName").ifEmpty { "新手" },
+        title = o.s("title"), phone = o.s("phone"), levelName = o.s("levelName").ifEmpty { "新手" },
         levelFloor = o.i("levelFloor"),
         nextAt = if (o.has("nextAt") && !o.isNull("nextAt")) o.i("nextAt") else null,
         nextName = o.sn("nextName")
@@ -379,6 +380,41 @@ object Api {
 
     suspend fun updateProfile(nick: String, avatar: String, title: String): ApiUser? =
         parseUser(post("/api/auth/profile", JSONObject().put("nick", nick).put("avatar", avatar).put("title", title)).optJSONObject("user"))
+}
+
+data class BlockedUser(val userId: String, val nick: String, val username: String) {
+    val display: String get() = nick.ifEmpty { if (username.isNotEmpty()) "@$username" else userId }
+}
+
+// 手机号验证码登录 / 绑定 / 注销 / UGC
+suspend fun Api.phoneSendCode(phone: String, purpose: String) {
+    post("/api/auth/phone/send-code", JSONObject().put("phone", phone).put("purpose", purpose))
+}
+suspend fun Api.phoneLogin(phone: String, code: String, invite: String = ""): JSONObject {
+    val body = JSONObject().put("phone", phone).put("code", code)
+    if (invite.isNotBlank()) body.put("inviteCode", invite.trim())
+    return post("/api/auth/phone/login", body)
+}
+suspend fun Api.phoneBind(phone: String, code: String) {
+    post("/api/auth/phone/bind", JSONObject().put("phone", phone).put("code", code))
+}
+suspend fun Api.deleteAccount() {
+    post("/api/auth/delete", JSONObject().put("confirm", "注销"))
+}
+suspend fun Api.reportRecipe(recipeId: String, reason: String, detail: String = "") {
+    post("/api/recipes/$recipeId/report", JSONObject().put("reason", reason).put("detail", detail))
+}
+suspend fun Api.loadBlocks(): List<BlockedUser> =
+    get("/api/blocks").arr("blocks").objs().map { BlockedUser(it.s("userId"), it.s("nick"), it.s("username")) }
+suspend fun Api.blockUser(userId: String) {
+    post("/api/blocks", JSONObject().put("userId", userId))
+}
+suspend fun Api.unblockUser(userId: String) {
+    delete("/api/blocks/$userId")
+}
+suspend fun Api.adminReports(): JSONObject = get("/api/admin/reports")
+suspend fun Api.handleReport(id: String, action: String, hideRecipe: Boolean) {
+    post("/api/admin/reports/$id", JSONObject().put("action", action).put("hideRecipe", hideRecipe))
 }
 
 fun compressBitmap(bitmap: Bitmap, maxSide: Int, quality: Int): ByteArray? {
