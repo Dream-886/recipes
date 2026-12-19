@@ -8,11 +8,36 @@ final class AuthStore: ObservableObject {
     @Published var stats: UserStats?
     @Published var regMode = "open"
     @Published var skin = "paper"
-    @Published var nativeSkin = "paper"
+    @Published var nativeSkin = "paper" {
+        didSet {
+            UserDefaults.standard.set(nativeSkin, forKey: "zhuoji.nativeSkin")
+            SkinState.current = nativeSkin
+        }
+    }
     @Published var shareStyle = "j"
 
     private let api = APIClient.shared
     private var started = false
+
+    init() {
+        let cached = UserDefaults.standard.string(forKey: "zhuoji.nativeSkin") ?? "paper"
+        nativeSkin = cached
+        SkinState.current = cached
+    }
+
+    /// 从云端拉取全站原生皮肤（未登录也可读），失败时自动重试几次；成功会写进本地缓存。
+    func reloadSkin() async {
+        for attempt in 0..<3 {
+            if let sk: SkinResponse = try? await api.get("/api/skin") {
+                if let value = sk.nativeSkin, !value.isEmpty {
+                    if nativeSkin != value { nativeSkin = value } else { SkinState.current = value }
+                }
+                if let share = sk.shareStyle, !share.isEmpty { shareStyle = share }
+                return
+            }
+            if attempt < 2 { try? await Task.sleep(nanoseconds: 400_000_000) }
+        }
+    }
 
     func bootstrap() async {
         if started { return }
@@ -20,11 +45,7 @@ final class AuthStore: ObservableObject {
 
         let mode: AuthModeResponse? = try? await api.get("/api/auth/mode")
         regMode = mode?.mode ?? "open"
-        let sk: SkinResponse? = try? await api.get("/api/skin")
-        skin = sk?.skin ?? "paper"
-        nativeSkin = sk?.nativeSkin ?? "paper"
-        SkinState.current = nativeSkin
-        shareStyle = sk?.shareStyle ?? "j"
+        await reloadSkin()
 
         if TokenStore.shared.hasToken {
             await refreshMe(silent: true)
@@ -84,6 +105,7 @@ final class AuthStore: ObservableObject {
         TokenStore.shared.token = data.token
         user = data.user
         await refreshMe(silent: true)
+        await reloadSkin()
     }
 
     func logout() async {

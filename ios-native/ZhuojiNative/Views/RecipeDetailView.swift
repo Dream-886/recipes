@@ -23,6 +23,7 @@ struct RecipeDetailView: View {
     @State private var showBlockConfirm = false
     @State private var reporting = false
     @State private var blocking = false
+    @State private var showShareScreen = false
 
     init(recipe: Recipe, onChange: @escaping () -> Void = {}) {
         self.recipe = recipe
@@ -64,60 +65,6 @@ struct RecipeDetailView: View {
                             .font(.system(size: 12))
                             .foregroundStyle(Theme.muted)
                     }
-                    if !canEdit {
-                        Button {
-                            copyRecipe()
-                        } label: {
-                            HStack(spacing: 6) {
-                                if copying {
-                                    ProgressView().tint(.white)
-                                } else {
-                                    Image(systemName: copied ? "checkmark" : "plus")
-                                }
-                                Text(copied ? "已添加到我的菜谱" : (copying ? "正在添加…" : "添加到我的菜谱"))
-                                    .font(.system(size: 15, weight: .semibold))
-                            }
-                            .foregroundStyle(Theme.onAccent)
-                            .frame(maxWidth: .infinity)
-                            .frame(height: 50)
-                            .background(copied ? Theme.muted : Theme.accent)
-                            .clipShape(RoundedRectangle(cornerRadius: 15, style: .continuous))
-                        }
-                        .disabled(copying || copied)
-                        HStack(spacing: 10) {
-                            Button {
-                                showReportDialog = true
-                            } label: {
-                                Text(reporting ? "提交中…" : "举报")
-                                    .font(.system(size: 14, weight: .semibold))
-                                    .foregroundStyle(Theme.ink)
-                                    .frame(maxWidth: .infinity)
-                                    .frame(height: 44)
-                                    .background(Theme.card)
-                                    .clipShape(RoundedRectangle(cornerRadius: 13, style: .continuous))
-                                    .overlay(RoundedRectangle(cornerRadius: 13, style: .continuous).stroke(Theme.line, lineWidth: 1))
-                            }
-                            .buttonStyle(.plain)
-                            .disabled(reporting)
-                            if !recipe.authorId.isEmpty {
-                                Button {
-                                    showBlockConfirm = true
-                                } label: {
-                                    Text(blocking ? "处理中…" : "拉黑作者")
-                                        .font(.system(size: 14, weight: .semibold))
-                                        .foregroundStyle(Theme.danger)
-                                        .frame(maxWidth: .infinity)
-                                        .frame(height: 44)
-                                        .background(Theme.card)
-                                        .clipShape(RoundedRectangle(cornerRadius: 13, style: .continuous))
-                                        .overlay(RoundedRectangle(cornerRadius: 13, style: .continuous).stroke(Theme.line, lineWidth: 1))
-                                }
-                                .buttonStyle(.plain)
-                                .disabled(blocking)
-                            }
-                        }
-                        .padding(.top, 10)
-                    }
                 }
                 .padding(.horizontal, 16)
                 .padding(.bottom, 32)
@@ -128,8 +75,13 @@ struct RecipeDetailView: View {
         .toolbar(.visible, for: .navigationBar)
         .toolbar {
             ToolbarItem(placement: .navigationBarTrailing) {
-                if canEdit {
-                    Menu {
+                Menu {
+                    Button {
+                        showShareScreen = true
+                    } label: {
+                        Label("分享", systemImage: "square.and.arrow.up")
+                    }
+                    if canEdit {
                         Button {
                             editorTarget = EditorTarget(draft: RecipeDraft.from(recipe: recipe))
                         } label: {
@@ -140,11 +92,34 @@ struct RecipeDetailView: View {
                         } label: {
                             Label("删除菜谱", systemImage: "trash")
                         }
-                    } label: {
-                        Image(systemName: "ellipsis.circle")
+                    } else {
+                        Button {
+                            copyRecipe()
+                        } label: {
+                            Label(copied ? "已添加到我的菜谱" : (copying ? "正在添加…" : "添加到我的菜谱"), systemImage: copied ? "checkmark" : "plus")
+                        }
+                        .disabled(copying || copied)
+                        Button {
+                            showReportDialog = true
+                        } label: {
+                            Label("举报", systemImage: "exclamationmark.triangle")
+                        }
+                        if !recipe.authorId.isEmpty {
+                            Button {
+                                showBlockConfirm = true
+                            } label: {
+                                Label("拉黑作者", systemImage: "hand.raised")
+                            }
+                        }
                     }
+                } label: {
+                    Image(systemName: "ellipsis.circle")
                 }
             }
+        }
+        .navigationDestination(isPresented: $showShareScreen) {
+            RecipeShareView(recipe: recipe)
+                .toolbar(.visible, for: .navigationBar)
         }
         .confirmationDialog("举报原因", isPresented: $showReportDialog, titleVisibility: .visible) {
             ForEach(["垃圾广告", "色情低俗", "违法违规", "侵权抄袭", "其他"], id: \.self) { reason in

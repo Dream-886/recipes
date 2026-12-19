@@ -152,6 +152,7 @@ struct MainTabView: View {
         .animation(.easeInOut(duration: 0.18), value: dockVisible)
         .tint(Theme.accent)
         .task {
+            await auth.reloadSkin()
             await loadStartupContent()
         }
         .sheet(item: $notice) { item in

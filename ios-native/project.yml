@@ -22,7 +22,7 @@ targets:
         CFBundleLocalizations:
           - zh-Hans
           - zh-Hant
-        CFBundleShortVersionString: "1.3.7"
+        CFBundleShortVersionString: "1.3.8"
         CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
         UILaunchScreen: {}
         UISupportedInterfaceOrientations:
@@ -38,7 +38,7 @@ targets:
         PRODUCT_NAME: Zhuoji
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         TARGETED_DEVICE_FAMILY: "1"
-        MARKETING_VERSION: "1.3.7"
+        MARKETING_VERSION: "1.3.8"
         CURRENT_PROJECT_VERSION: "1"
         SWIFT_VERSION: "5.0"
         ENABLE_USER_SCRIPT_SANDBOXING: NO

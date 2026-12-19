@@ -94,7 +94,7 @@ struct SearchView: View {
     var body: some View {
         NavigationStack(path: $path) {
             ZStack {
-                Color.white.ignoresSafeArea()
+                SkinBackground()
                 VStack(spacing: 0) {
                     topBar
                     scopeSwitch
@@ -127,7 +127,7 @@ struct SearchView: View {
                                                 .foregroundStyle(Theme.ink)
                                                 .padding(.horizontal, 16)
                                                 .frame(height: 40)
-                                                .background(Color(hex: "F4F4F6"))
+                                                .background(Theme.card)
                                                 .clipShape(Capsule())
                                         }
                                         .buttonStyle(.plain)
@@ -175,7 +175,7 @@ struct SearchView: View {
             HStack(spacing: 8) {
                 Image(systemName: "magnifyingglass")
                     .font(.system(size: 16, weight: .semibold))
-                    .foregroundStyle(Color(hex: "8E8E93"))
+                    .foregroundStyle(Theme.muted)
                 TextField("搜菜名、食材、做法", text: $query)
                     .font(.system(size: 16))
                     .foregroundStyle(Theme.ink)
@@ -188,14 +188,14 @@ struct SearchView: View {
                     } label: {
                         Image(systemName: "xmark.circle.fill")
                             .font(.system(size: 16))
-                            .foregroundStyle(Color(hex: "C7C7CC"))
+                            .foregroundStyle(Theme.muted.opacity(0.6))
                     }
                     .buttonStyle(.plain)
                 }
             }
             .padding(.horizontal, 14)
             .frame(height: 44)
-            .background(Color(hex: "F2F2F2"))
+            .background(Theme.paperDeep)
             .clipShape(Capsule())
 
             Button("取消") {
@@ -215,7 +215,7 @@ struct SearchView: View {
             scopeButton(.square, title: "广场 \(squarePool.count)")
         }
         .padding(2)
-        .background(Color(hex: "F2F2F2"))
+        .background(Theme.paperDeep)
         .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
     }
 
@@ -226,10 +226,10 @@ struct SearchView: View {
         } label: {
             Text(title)
                 .font(.system(size: 13, weight: on ? .semibold : .medium))
-                .foregroundStyle(on ? Theme.ink : Color(hex: "8E8E93"))
+                .foregroundStyle(on ? Theme.ink : Theme.muted)
                 .frame(maxWidth: .infinity)
                 .frame(height: 34)
-                .background(on ? Color.white : Color.clear)
+                .background(on ? Theme.card : Color.clear)
                 .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
                 .shadow(color: on ? Color.black.opacity(0.10) : Color.clear, radius: 2, x: 0, y: 1)
         }
@@ -257,11 +257,12 @@ struct FlowingTagLayout: View {
                 } label: {
                     Text(tag)
                         .font(.system(size: 13))
-                        .foregroundStyle(Color(hex: "1C1C1E"))
+                        .foregroundStyle(Theme.ink)
                         .padding(.horizontal, 14)
                         .frame(height: 36)
-                        .background(Color(hex: "F4F4F6"))
+                        .background(Theme.card)
                         .clipShape(Capsule())
+                        .overlay(Capsule().stroke(Theme.line, lineWidth: 1))
                 }
                 .buttonStyle(.plain)
             }
