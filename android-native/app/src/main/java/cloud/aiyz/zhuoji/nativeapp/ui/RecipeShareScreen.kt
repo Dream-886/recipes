@@ -1,4 +1,4 @@
-package cloud.aiyz.zhuoji.native.ui
+package cloud.aiyz.zhuoji.nativeapp.ui
 
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -34,7 +34,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.FileProvider
-import cloud.aiyz.zhuoji.native.data.*
+import cloud.aiyz.zhuoji.nativeapp.data.*
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
