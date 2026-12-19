@@ -104,7 +104,7 @@ object AuthStore {
         return try { Api.get("/api/auth/points").arr("list").objs().map(::parsePoints) } catch (_: Exception) { emptyList() }
     }
 
-    fun setNativeSkin(id: String) {
+    fun applyNativeSkin(id: String) {
         nativeSkin = id
         if (::prefs.isInitialized) prefs.edit().putString("nativeSkin", id).apply()
     }
@@ -114,7 +114,7 @@ object AuthStore {
             try {
                 val sk = Api.get("/api/skin")
                 val n = sk.sn("nativeSkin")
-                if (!n.isNullOrEmpty()) setNativeSkin(n)
+                if (!n.isNullOrEmpty()) applyNativeSkin(n)
                 sk.sn("shareStyle")?.takeIf { it.isNotEmpty() }?.let {
                     shareStyle = it
                     if (::prefs.isInitialized) prefs.edit().putString("shareStyle", it).apply()
