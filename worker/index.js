@@ -3059,7 +3059,7 @@ const PRIVACY_HTML = `<!doctype html><html lang="zh-CN"><head><meta charset="utf
 <h2>六、未成年人保护</h2><p>如你未满 14 周岁，请在监护人同意和指导下使用本服务。如我们发现在未获得监护人同意的情况下收集了未成年人信息，会尽快删除。</p>
 <h2>七、AI 生成内容说明</h2><p>灼记的菜谱识别、配方反推和 AI 配图由生成式人工智能辅助生成，结果仅供参考，可能存在不准确或不完整之处，请在烹饪前自行核实食材、过敏原、食品安全和操作步骤。</p>
 <h2>八、政策更新</h2><p>本政策可能随功能变化而更新，更新后会在本页面公布并注明日期；重大变化会在 App 内提示。</p>
-<h2>九、联系我们</h2><p>如对本政策或个人信息处理有疑问、意见或投诉，可通过项目仓库 <a href="https://github.com/Dream-886/recipes/issues">https://github.com/Dream-886/recipes/issues</a> 联系我们，我们会在合理时间内回复。</p>
+<h2>九、联系我们</h2><p>如对本政策或个人信息处理有疑问、意见或投诉，可通过邮箱 <a href="mailto:15903986083@163.com">15903986083@163.com</a> 联系我们，我们会在合理时间内回复。</p>
 <footer>© 灼记 · 本政策适用于灼记网页端及 iOS / Android 原生 App。</footer>
 </main></body></html>`;
 const TERMS_HTML = `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>灼记用户协议</title><style>${LEGAL_CSS}</style></head><body><main>
@@ -3091,7 +3091,7 @@ const TERMS_HTML = `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8
 </ul>
 <h2>八、协议变更与终止</h2><p>我们可能根据法律法规或功能变化更新本协议，更新后会在本页面公布并注明日期；重大变更会在 App 内提示。如你不同意变更后的协议，可以停止使用并注销账号。如你严重违反本协议，我们有权限制或终止向你提供服务。</p>
 <h2>九、法律适用与争议解决</h2><p>本协议的订立、执行和解释适用中华人民共和国法律。如发生争议，双方应先友好协商；协商不成的，可向有管辖权的法院提起诉讼。</p>
-<h2>十、联系我们</h2><p>如对本协议有疑问、意见或投诉，可通过项目仓库 <a href="https://github.com/Dream-886/recipes/issues">https://github.com/Dream-886/recipes/issues</a> 联系我们。</p>
+<h2>十、联系我们</h2><p>如对本协议有疑问、意见或投诉，可通过邮箱 <a href="mailto:15903986083@163.com">15903986083@163.com</a> 联系我们。</p>
 <footer>© 灼记 · 本协议适用于灼记网页端及 iOS / Android 原生 App。</footer>
 </main></body></html>`;
 
