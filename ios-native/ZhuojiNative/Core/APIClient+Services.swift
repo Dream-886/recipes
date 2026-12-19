@@ -144,6 +144,11 @@ extension APIClient {
     }
     func handleAdminReport(id: String, action: String, hideRecipe: Bool) async throws {
         let path = "/api/admin/reports/" + (id.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? id)
-        let _: ReportActionResponse = try await post(path, body: ["action": action, "hideRecipe": hideRecipe])
+        let _: ReportActionResponse = try await post(path, body: ReportHandleBody(action: action, hideRecipe: hideRecipe))
     }
+}
+
+struct ReportHandleBody: Encodable {
+    let action: String
+    let hideRecipe: Bool
 }
