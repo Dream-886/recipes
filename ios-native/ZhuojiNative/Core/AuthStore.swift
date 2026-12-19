@@ -8,6 +8,7 @@ final class AuthStore: ObservableObject {
     @Published var stats: UserStats?
     @Published var regMode = "open"
     @Published var skin = "paper"
+    @Published var nativeSkin = "paper"
     @Published var shareStyle = "j"
 
     private let api = APIClient.shared
@@ -21,7 +22,8 @@ final class AuthStore: ObservableObject {
         regMode = mode?.mode ?? "open"
         let sk: SkinResponse? = try? await api.get("/api/skin")
         skin = sk?.skin ?? "paper"
-        SkinState.current = skin
+        nativeSkin = sk?.nativeSkin ?? "paper"
+        SkinState.current = nativeSkin
         shareStyle = sk?.shareStyle ?? "j"
 
         if TokenStore.shared.hasToken {

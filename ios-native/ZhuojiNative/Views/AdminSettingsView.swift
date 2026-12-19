@@ -59,8 +59,9 @@ struct AdminSettingsHubView: View {
 
 private let skinOptions: [(id: String, name: String)] = [
     ("paper", "暖纸手记"),
-    ("pocket", "磨砂收纳"),
-    ("glass", "暖橙玻璃"),
+    ("obsidian", "墨夜鎏金"),
+    ("scrapbook", "水彩手账"),
+    ("xstyle", "X 极简黑白"),
 ]
 
 // MARK: - 界面风格
@@ -68,7 +69,7 @@ private let skinOptions: [(id: String, name: String)] = [
 struct AppearanceSettingsView: View {
     @EnvironmentObject private var auth: AuthStore
 
-    @State private var skin = "paper"
+    @State private var nativeSkin = "paper"
     @State private var shareStyle = "j"
     @State private var loading = true
     @State private var busy = false
@@ -89,7 +90,7 @@ struct AppearanceSettingsView: View {
                         VStack(spacing: 0) {
                             ForEach(Array(skinOptions.enumerated()), id: \.offset) { index, item in
                                 Button {
-                                    save(AdminSettingsPatch(skin: item.id))
+                                    save(AdminSettingsPatch(nativeSkin: item.id))
                                 } label: {
                                     HStack(spacing: 12) {
                                         let swatch = Theme.palette(for: item.id)
@@ -106,10 +107,10 @@ struct AppearanceSettingsView: View {
                                                 .stroke(Theme.line, lineWidth: 1)
                                         )
                                         Text(item.name)
-                                            .font(.system(size: 15, weight: skin == item.id ? .semibold : .regular))
+                                            .font(.system(size: 15, weight: nativeSkin == item.id ? .semibold : .regular))
                                             .foregroundStyle(Theme.ink)
                                         Spacer()
-                                        if skin == item.id {
+                                        if nativeSkin == item.id {
                                             Image(systemName: "checkmark")
                                                 .font(.system(size: 13, weight: .bold))
                                                 .foregroundStyle(Theme.accent)
@@ -202,7 +203,7 @@ struct AppearanceSettingsView: View {
 
     private func load() async {
         if let res: AdminSettings = try? await APIClient.shared.get("/api/admin/settings") {
-            skin = res.skin ?? skin
+            nativeSkin = res.nativeSkin ?? nativeSkin
             shareStyle = res.shareStyle ?? shareStyle
         }
         loading = false
@@ -215,9 +216,9 @@ struct AppearanceSettingsView: View {
         Task { @MainActor in
             do {
                 let res: AdminSettings = try await APIClient.shared.post("/api/admin/settings", body: patch)
-                if let value = res.skin {
-                    skin = value
-                    auth.skin = value
+                if let value = res.nativeSkin {
+                    nativeSkin = value
+                    auth.nativeSkin = value
                     SkinState.current = value
                 }
                 if let value = res.shareStyle {
@@ -310,7 +311,7 @@ struct AccountSettingsView: View {
                                     saveRegistration()
                                 }
                                 .font(.system(size: 14, weight: .semibold))
-                                .foregroundStyle(.white)
+                                .foregroundStyle(Theme.onAccent)
                                 .padding(.horizontal, 18)
                                 .frame(height: 46)
                                 .background(Theme.accent)
@@ -322,7 +323,7 @@ struct AccountSettingsView: View {
                                 saveRegistration()
                             }
                             .font(.system(size: 14, weight: .semibold))
-                            .foregroundStyle(.white)
+                            .foregroundStyle(Theme.onAccent)
                             .frame(maxWidth: .infinity)
                             .frame(height: 46)
                             .background(Theme.accent)
@@ -383,7 +384,7 @@ struct AccountSettingsView: View {
                             addTitle()
                         }
                         .font(.system(size: 14, weight: .semibold))
-                        .foregroundStyle(.white)
+                        .foregroundStyle(Theme.onAccent)
                         .frame(maxWidth: .infinity)
                         .frame(height: 46)
                         .background(Theme.accent)
@@ -763,7 +764,7 @@ struct AISettingsView: View {
                 saveLimits()
             }
             .font(.system(size: 14, weight: .semibold))
-            .foregroundStyle(.white)
+            .foregroundStyle(Theme.onAccent)
             .frame(maxWidth: .infinity)
             .frame(height: 46)
             .background(Theme.accent)
@@ -881,7 +882,7 @@ struct AISettingsView: View {
                             fillMissingCovers()
                         }
                         .font(.system(size: 13, weight: .semibold))
-                        .foregroundStyle(.white)
+                        .foregroundStyle(Theme.onAccent)
                         .padding(.horizontal, 16)
                         .frame(height: 36)
                         .background(((covers?.missing ?? 0) > 0 && aiCoverEnabled && !busy) ? Theme.accent : Theme.muted.opacity(0.45))
@@ -1232,7 +1233,7 @@ struct ContentSettingsView: View {
                             sendNotice()
                         }
                         .font(.system(size: 14, weight: .semibold))
-                        .foregroundStyle(.white)
+                        .foregroundStyle(Theme.onAccent)
                         .frame(maxWidth: .infinity)
                         .frame(height: 46)
                         .background(Theme.accent)
@@ -1327,7 +1328,7 @@ struct ContentSettingsView: View {
                 saveSiteConfig()
             }
             .font(.system(size: 14, weight: .semibold))
-            .foregroundStyle(.white)
+            .foregroundStyle(Theme.onAccent)
             .frame(maxWidth: .infinity)
             .frame(height: 46)
             .background(Theme.accent)

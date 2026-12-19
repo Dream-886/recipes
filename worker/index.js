@@ -263,6 +263,9 @@ const unauthorized = () => json({ error: '请先登录' }, 401);
 // 全站三套界面：暖纸手记（现有）、磨砂收纳、暖橙玻璃。
 const SKIN_IDS = ['paper', 'pocket', 'glass'];
 const SKIN_NAMES = { paper: '暖纸手记', pocket: '磨砂收纳', glass: '暖橙玻璃' };
+// 原生 App 独立的四套界面风格（不动网页端皮肤）。
+const NATIVE_SKIN_IDS = ['paper', 'obsidian', 'scrapbook', 'xstyle'];
+const NATIVE_SKIN_NAMES = { paper: '暖纸手记', obsidian: '墨夜鎏金', scrapbook: '水彩手账', xstyle: 'X 极简黑白' };
 
 // 全站「分享给朋友」页面的 19 套设计，管理员统一切换。
 const SHARE_STYLE_IDS = ['j','k','l','m','n','o','p','q','r','s'];
@@ -306,6 +309,7 @@ async function readSettings(env) {
     regCode: map.reg_code || '',
     // 全站界面风格：由管理员在后台切换，所有用户共用同一套；默认保留现在的暖纸手记。
     skin: SKIN_IDS.includes(map.ui_skin) ? map.ui_skin : 'paper',
+    nativeSkin: NATIVE_SKIN_IDS.includes(map.native_skin) ? map.native_skin : 'paper',
     // 全站分享页风格：19 套设计里选一套，默认暖纸三卡。
     shareStyle: SHARE_STYLE_IDS.includes(map.share_style) ? map.share_style : 'j',
     // AI 配图：模型默认 Seedream 4.0（4.5 目前方舟无法开通），配图开关默认开启。
@@ -2422,6 +2426,12 @@ async function adminSetSettings(request, env, me) {
     changes.push(`界面风格 ${SKIN_NAMES[body.skin] || body.skin}`);
     changed = true;
   }
+  if (typeof body.nativeSkin === 'string') {
+    if (!NATIVE_SKIN_IDS.includes(body.nativeSkin)) return json({ error: '没有这套原生界面风格' }, 400);
+    await writeSetting(env, 'native_skin', body.nativeSkin);
+    changes.push(`原生界面风格 ${NATIVE_SKIN_NAMES[body.nativeSkin] || body.nativeSkin}`);
+    changed = true;
+  }
   if (typeof body.shareStyle === 'string') {
     if (!SHARE_STYLE_IDS.includes(body.shareStyle)) return json({ error: '没有这款分享页风格' }, 400);
     await writeSetting(env, 'share_style', body.shareStyle);
@@ -2700,7 +2710,7 @@ async function handle(request, env) {
       // 全站界面风格：公开接口，没登录时登录页也要按管理员选的那套来显示。
       if (path === '/api/skin' && request.method === 'GET') {
         const site = await readSettings(env);
-        return json({ skin: site.skin, shareStyle: site.shareStyle });
+        return json({ skin: site.skin, nativeSkin: site.nativeSkin, shareStyle: site.shareStyle });
       }
       if (path === '/api/auth/register' && request.method === 'POST') return register(request, env);
       if (path === '/api/auth/login' && request.method === 'POST') return login(request, env);

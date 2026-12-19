@@ -1,8 +1,8 @@
 import Foundation
 import SwiftUI
 
-/// 当前生效的全站界面风格（paper 暖纸手记 / pocket 磨砂收纳 / glass 暖橙玻璃）。
-/// 由管理员后台统一设置，原生版启动时从 /api/skin 读取；颜色随它切换，排版保持不变。
+/// 当前生效的原生界面风格（paper 暖纸手记 / obsidian 墨夜鎏金 / scrapbook 水彩手账 / xstyle X 极简黑白）。
+/// 由管理员在原生设置里统一选择（settings.native_skin），不影响网页端。
 enum SkinState {
     static var current = "paper"
 }
@@ -22,6 +22,10 @@ struct SkinPalette {
     let accentSoft: Color
     let danger: Color
     let cardShadow: Color
+    let onAccent: Color
+    let dockStroke: Color
+    let dockLiquid: Color
+    let glassColors: [Color]
 }
 
 enum Theme {
@@ -31,39 +35,80 @@ enum Theme {
 
     static func palette(for id: String) -> SkinPalette {
         switch id {
-        case "pocket":
+        case "obsidian":
             return SkinPalette(
-                id: "pocket",
-                name: "磨砂收纳",
-                background: Color(hex: "EEF3FB"),
-                backgroundBottom: Color(hex: "E0E8F4"),
-                paperDeep: Color(hex: "DCE5F2"),
-                card: Color.white.opacity(0.78),
-                cardStroke: Color.white,
-                ink: Color(hex: "182031"),
-                muted: Color(hex: "66748B"),
-                line: Color(hex: "D6DFEC"),
-                accent: Color(hex: "FF5A1A"),
-                accentSoft: Color(hex: "FFE0D1"),
-                danger: Color(hex: "E5483B"),
-                cardShadow: Color(hex: "1B2A4A").opacity(0.16)
+                id: "obsidian",
+                name: "墨夜鎏金",
+                background: Color(hex: "0D0D0F"),
+                backgroundBottom: Color(hex: "191511"),
+                paperDeep: Color.white.opacity(0.08),
+                card: Color.white.opacity(0.06),
+                cardStroke: Color.white.opacity(0.10),
+                ink: Color(hex: "F4EFE5"),
+                muted: Color(hex: "A69C8C"),
+                line: Color.white.opacity(0.10),
+                accent: Color(hex: "E8B86A"),
+                accentSoft: Color(hex: "E8B86A").opacity(0.18),
+                danger: Color(hex: "E0574A"),
+                cardShadow: Color.black.opacity(0.55),
+                onAccent: Color(hex: "1A140C"),
+                dockStroke: Color.white.opacity(0.12),
+                dockLiquid: Color.white.opacity(0.10),
+                glassColors: [
+                    Color(hex: "2A2621").opacity(0.88),
+                    Color(hex: "181512").opacity(0.86),
+                    Color(hex: "100E0C").opacity(0.90),
+                ]
             )
-        case "glass":
+        case "scrapbook":
             return SkinPalette(
-                id: "glass",
-                name: "暖橙玻璃",
-                background: Color(hex: "FFF7EF"),
-                backgroundBottom: Color(hex: "FFE2C6"),
-                paperDeep: Color(hex: "FFDCC0"),
-                card: Color.white.opacity(0.72),
-                cardStroke: Color(hex: "FFE2CB"),
-                ink: Color(hex: "3A2316"),
-                muted: Color(hex: "9B7962"),
-                line: Color(hex: "F2D2BA"),
-                accent: Color(hex: "FF6212"),
-                accentSoft: Color(hex: "FFDFC7"),
-                danger: Color(hex: "E04A3A"),
-                cardShadow: Color(hex: "FF6B1A").opacity(0.20)
+                id: "scrapbook",
+                name: "水彩手账",
+                background: Color(hex: "FBF4E6"),
+                backgroundBottom: Color(hex: "F5EBD8"),
+                paperDeep: Color(hex: "F5E7CF"),
+                card: Color(hex: "FFF8EC"),
+                cardStroke: Color(hex: "EADFC8"),
+                ink: Color(hex: "3B3128"),
+                muted: Color(hex: "8D7A66"),
+                line: Color(hex: "E5D8C0"),
+                accent: Color(hex: "E46A4A"),
+                accentSoft: Color(hex: "FBE3D9"),
+                danger: Color(hex: "D6553E"),
+                cardShadow: Color(hex: "805A28").opacity(0.18),
+                onAccent: Color.white,
+                dockStroke: Color(hex: "8D7A66").opacity(0.28),
+                dockLiquid: Color(hex: "E46A4A").opacity(0.16),
+                glassColors: [
+                    Color(hex: "FFFCF4").opacity(0.94),
+                    Color(hex: "F9F0DF").opacity(0.88),
+                    Color(hex: "F4E9D4").opacity(0.90),
+                ]
+            )
+        case "xstyle":
+            return SkinPalette(
+                id: "xstyle",
+                name: "X 极简黑白",
+                background: Color(hex: "FFFFFF"),
+                backgroundBottom: Color(hex: "FFFFFF"),
+                paperDeep: Color(hex: "F7F9FA"),
+                card: Color(hex: "FFFFFF"),
+                cardStroke: Color(hex: "EFF3F4"),
+                ink: Color(hex: "0F1419"),
+                muted: Color(hex: "536471"),
+                line: Color(hex: "EFF3F4"),
+                accent: Color(hex: "1D9BF0"),
+                accentSoft: Color(hex: "E8F5FE"),
+                danger: Color(hex: "F4212E"),
+                cardShadow: Color.black.opacity(0.04),
+                onAccent: Color.white,
+                dockStroke: Color(hex: "EFF3F4"),
+                dockLiquid: Color(hex: "E8F5FE"),
+                glassColors: [
+                    Color.white.opacity(0.97),
+                    Color.white.opacity(0.90),
+                    Color.white.opacity(0.94),
+                ]
             )
         default:
             return SkinPalette(
@@ -80,7 +125,15 @@ enum Theme {
                 accent: Color(hex: "E85A12"),
                 accentSoft: Color(hex: "F6E7D8"),
                 danger: Color(hex: "D64A37"),
-                cardShadow: Color.black.opacity(0.05)
+                cardShadow: Color.black.opacity(0.05),
+                onAccent: Color.white,
+                dockStroke: Color.white.opacity(0.7),
+                dockLiquid: Color.black.opacity(0.065),
+                glassColors: [
+                    Color(hex: "FFFDF8").opacity(0.86),
+                    Color(hex: "FCF9F2").opacity(0.72),
+                    Color(hex: "F8F4EC").opacity(0.82),
+                ]
             )
         }
     }
@@ -96,56 +149,75 @@ enum Theme {
     static var accentSoft: Color { palette.accentSoft }
     static var danger: Color { palette.danger }
     static var cardShadow: Color { palette.cardShadow }
+    static var onAccent: Color { palette.onAccent }
+    static var dockStroke: Color { palette.dockStroke }
+    static var dockLiquid: Color { palette.dockLiquid }
+    static var glassColors: [Color] { palette.glassColors }
 }
 
-/// 全站背景：暖纸是纯纸色，磨砂收纳是浅灰紫渐变，暖橙玻璃是奶白底 + 暖橙光球。
+/// 全站背景，按当前原生皮肤切换。
 struct SkinBackground: View {
     var body: some View {
         let palette = Theme.palette
         ZStack {
-            LinearGradient(
-                colors: [palette.background, palette.backgroundBottom],
-                startPoint: .top,
-                endPoint: .bottom
-            )
-            if palette.id == "glass" {
+            if palette.id == "xstyle" {
+                Color.white
+            } else {
+                LinearGradient(
+                    colors: [palette.background, palette.backgroundBottom],
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
+            }
+            if palette.id == "obsidian" {
                 GeometryReader { geo in
                     ZStack {
                         Circle()
-                            .fill(Color(hex: "FF7A2E").opacity(0.36))
-                            .frame(width: 360, height: 360)
-                            .blur(radius: 55)
-                            .position(x: geo.size.width * 0.86, y: geo.size.height * 0.06)
-                        Circle()
-                            .fill(Color(hex: "FFB25E").opacity(0.30))
+                            .fill(Color(hex: "C9852E").opacity(0.38))
                             .frame(width: 300, height: 300)
                             .blur(radius: 55)
-                            .position(x: geo.size.width * 0.04, y: geo.size.height * 0.42)
+                            .position(x: geo.size.width * 0.86, y: 70)
                         Circle()
-                            .fill(Color(hex: "FF8A4C").opacity(0.18))
+                            .fill(Color(hex: "7A4A1C").opacity(0.34))
                             .frame(width: 280, height: 280)
+                            .blur(radius: 55)
+                            .position(x: geo.size.width * 0.04, y: geo.size.height * 0.4)
+                        Circle()
+                            .fill(Color(hex: "E8B86A").opacity(0.2))
+                            .frame(width: 260, height: 260)
                             .blur(radius: 60)
-                            .position(x: geo.size.width * 0.9, y: geo.size.height * 0.8)
+                            .position(x: geo.size.width * 0.9, y: geo.size.height * 0.78)
                     }
                 }
-            } else if palette.id == "pocket" {
+            } else if palette.id == "scrapbook" {
+                Canvas { context, size in
+                    let spacing: CGFloat = 18
+                    let shading = GraphicsContext.Shading.color(Color(hex: "8D7A66").opacity(0.16))
+                    var y: CGFloat = 9
+                    while y < size.height {
+                        var x: CGFloat = 9
+                        while x < size.width {
+                            context.fill(
+                                Path(ellipseIn: CGRect(x: x - 0.8, y: y - 0.8, width: 1.6, height: 1.6)),
+                                with: shading
+                            )
+                            x += spacing
+                        }
+                        y += spacing
+                    }
+                }
                 GeometryReader { geo in
                     ZStack {
                         Circle()
-                            .fill(Color(hex: "AFC6F4").opacity(0.55))
-                            .frame(width: 280, height: 280)
-                            .blur(radius: 50)
-                            .position(x: geo.size.width * 0.1, y: geo.size.height * 0.12)
-                        Circle()
-                            .fill(Color(hex: "D9C9FA").opacity(0.48))
-                            .frame(width: 300, height: 300)
-                            .blur(radius: 55)
-                            .position(x: geo.size.width * 0.92, y: geo.size.height * 0.52)
-                        Circle()
-                            .fill(Color(hex: "FFD4BE").opacity(0.35))
+                            .fill(Color(hex: "FFD9C8").opacity(0.4))
                             .frame(width: 240, height: 240)
                             .blur(radius: 45)
-                            .position(x: geo.size.width * 0.82, y: geo.size.height * 0.08)
+                            .position(x: geo.size.width * 0.1, y: 90)
+                        Circle()
+                            .fill(Color(hex: "D9ECCF").opacity(0.38))
+                            .frame(width: 260, height: 260)
+                            .blur(radius: 50)
+                            .position(x: geo.size.width * 0.9, y: geo.size.height * 0.55)
                     }
                 }
             }

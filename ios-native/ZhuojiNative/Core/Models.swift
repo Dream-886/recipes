@@ -176,6 +176,7 @@ struct AuthModeResponse: Codable {
 
 struct SkinResponse: Codable {
     let skin: String
+    let nativeSkin: String?
     let shareStyle: String?
 }
 

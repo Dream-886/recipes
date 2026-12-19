@@ -33,6 +33,7 @@ struct AdminSettings: Codable {
     let regMode: String?
     let regCode: String?
     let skin: String?
+    let nativeSkin: String?
     let shareStyle: String?
     let imageModel: String?
     let aiCoverEnabled: Bool?
@@ -44,6 +45,7 @@ struct AdminSettings: Codable {
         regMode = try? c.decodeIfPresent(String.self, forKey: .regMode)
         regCode = try? c.decodeIfPresent(String.self, forKey: .regCode)
         skin = try? c.decodeIfPresent(String.self, forKey: .skin)
+        nativeSkin = try? c.decodeIfPresent(String.self, forKey: .nativeSkin)
         shareStyle = try? c.decodeIfPresent(String.self, forKey: .shareStyle)
         imageModel = try? c.decodeIfPresent(String.self, forKey: .imageModel)
         aiCoverEnabled = try? c.decodeIfPresent(Bool.self, forKey: .aiCoverEnabled)
@@ -52,7 +54,7 @@ struct AdminSettings: Codable {
     }
 
     enum CodingKeys: String, CodingKey {
-        case regMode, regCode, skin, shareStyle, imageModel, aiCoverEnabled, titles, limits
+        case regMode, regCode, skin, nativeSkin, shareStyle, imageModel, aiCoverEnabled, titles, limits
     }
 }
 
@@ -60,6 +62,7 @@ struct AdminSettingsPatch: Encodable {
     var regMode: String? = nil
     var regCode: String? = nil
     var skin: String? = nil
+    var nativeSkin: String? = nil
     var shareStyle: String? = nil
     var imageModel: String? = nil
     var aiCoverEnabled: Bool? = nil

@@ -8,7 +8,7 @@ struct ZhuojiApp: App {
         WindowGroup {
             RootView()
                 .environmentObject(auth)
-                .preferredColorScheme(.light)
+                .preferredColorScheme(auth.nativeSkin == "obsidian" ? .dark : .light)
                 .tint(Theme.accent)
         }
     }

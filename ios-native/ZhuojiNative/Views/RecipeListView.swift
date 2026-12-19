@@ -342,7 +342,7 @@ struct RecipeListView: View {
                 } label: {
                     Text("重试")
                         .font(.system(size: 14, weight: .semibold))
-                        .foregroundStyle(.white)
+                        .foregroundStyle(Theme.onAccent)
                         .padding(.horizontal, 24)
                         .frame(height: 42)
                         .background(Theme.accent)
@@ -365,7 +365,7 @@ struct RecipeListView: View {
                             Text("识别一张配方")
                         }
                         .font(.system(size: 14, weight: .semibold))
-                        .foregroundStyle(.white)
+                        .foregroundStyle(Theme.onAccent)
                         .padding(.horizontal, 18)
                         .frame(height: 42)
                         .background(Theme.accent)

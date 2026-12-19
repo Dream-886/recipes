@@ -73,7 +73,7 @@ struct RecipeDetailView: View {
                                 Text(copied ? "已添加到我的菜谱" : (copying ? "正在添加…" : "添加到我的菜谱"))
                                     .font(.system(size: 15, weight: .semibold))
                             }
-                            .foregroundStyle(.white)
+                            .foregroundStyle(Theme.onAccent)
                             .frame(maxWidth: .infinity)
                             .frame(height: 50)
                             .background(copied ? Theme.muted : Theme.accent)
@@ -405,7 +405,7 @@ struct RecipeDetailView: View {
                         HStack(alignment: .top, spacing: 12) {
                             Text("\(index + 1)")
                                 .font(.system(size: 13, weight: .bold))
-                                .foregroundStyle(.white)
+                                .foregroundStyle(Theme.onAccent)
                                 .frame(width: 24, height: 24)
                                 .background(Theme.accent)
                                 .clipShape(Circle())

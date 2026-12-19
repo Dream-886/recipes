@@ -264,7 +264,7 @@ struct ProfileView: View {
             if badge > 0 {
                 Text("\(badge)")
                     .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(.white)
+                    .foregroundStyle(Theme.onAccent)
                     .padding(.horizontal, 7)
                     .frame(minWidth: 20, minHeight: 20)
                     .background(Theme.accent)

@@ -626,7 +626,7 @@ struct ScanView: View {
                     if done >= 0 && index < done {
                         Image(systemName: "checkmark")
                             .font(.system(size: 9, weight: .bold))
-                            .foregroundStyle(.white)
+                            .foregroundStyle(Theme.onAccent)
                             .frame(width: 16, height: 16)
                             .background(Theme.accent)
                             .clipShape(Circle())
@@ -823,7 +823,7 @@ struct ScanView: View {
     private func primaryButtonLabel(_ title: String, disabled: Bool) -> some View {
         Text(title)
             .font(.system(size: 15, weight: .semibold))
-            .foregroundStyle(.white)
+            .foregroundStyle(Theme.onAccent)
             .frame(maxWidth: .infinity)
             .frame(height: 48)
             .background(disabled ? Theme.muted.opacity(0.45) : Theme.accent)

@@ -5,7 +5,7 @@ struct RootView: View {
     @EnvironmentObject private var auth: AuthStore
 
     var body: some View {
-        SkinState.current = auth.skin
+        SkinState.current = auth.nativeSkin
         return ZStack {
             SkinBackground()
             if !auth.ready {
@@ -166,7 +166,7 @@ struct ActivitySheetView: View {
                 Button(action: onConfirm) {
                     Text((activity.buttonText ?? "").isEmpty ? "知道了" : (activity.buttonText ?? "知道了"))
                         .font(.system(size: 16, weight: .semibold))
-                        .foregroundStyle(.white)
+                        .foregroundStyle(Theme.onAccent)
                         .frame(maxWidth: .infinity)
                         .frame(height: 50)
                         .background(Theme.accent)
@@ -204,7 +204,7 @@ struct NoticeSheetView: View {
                 Button(action: onConfirm) {
                     Text("知道了")
                         .font(.system(size: 16, weight: .semibold))
-                        .foregroundStyle(.white)
+                        .foregroundStyle(Theme.onAccent)
                         .frame(maxWidth: .infinity)
                         .frame(height: 50)
                         .background(Theme.accent)

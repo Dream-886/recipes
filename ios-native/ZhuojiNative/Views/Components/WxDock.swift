@@ -14,7 +14,7 @@ struct WxDock: View {
         HStack(alignment: .center) {
             ZStack(alignment: .leading) {
                 Capsule()
-                    .fill(Color(hex: "000000").opacity(0.065))
+                    .fill(Theme.dockLiquid)
                     .frame(width: 89.9, height: 53.7)
                     .offset(x: 3.8 + CGFloat(index) * 89.9, y: 0)
                 HStack(spacing: 0) {
@@ -28,7 +28,7 @@ struct WxDock: View {
             .clipShape(Capsule())
             .overlay(
                 Capsule()
-                    .stroke(Color.white.opacity(0.7), lineWidth: 0.6)
+                    .stroke(Theme.dockStroke, lineWidth: 0.6)
             )
             .shadow(color: Color.black.opacity(0.12), radius: 14, x: 0, y: 8)
 
@@ -41,7 +41,7 @@ struct WxDock: View {
                     .frame(width: 61.3, height: 61.3)
                     .background(GlassMaterial())
                     .clipShape(Circle())
-                    .overlay(Circle().stroke(Color.white.opacity(0.7), lineWidth: 0.6))
+                    .overlay(Circle().stroke(Theme.dockStroke, lineWidth: 0.6))
                     .shadow(color: Color.black.opacity(0.12), radius: 14, x: 0, y: 8)
             }
             .buttonStyle(.plain)
@@ -71,33 +71,10 @@ struct WxDock: View {
 }
 
 struct GlassMaterial: View {
-    private var colors: [Color] {
-        switch Theme.palette.id {
-        case "pocket":
-            return [
-                Color.white.opacity(0.92),
-                Color(hex: "E9F0FC").opacity(0.76),
-                Color(hex: "D9E5F6").opacity(0.84),
-            ]
-        case "glass":
-            return [
-                Color.white.opacity(0.94),
-                Color(hex: "FFF1E4").opacity(0.78),
-                Color(hex: "FFE0C8").opacity(0.86),
-            ]
-        default:
-            return [
-                Color(hex: "FFFDF8").opacity(0.86),
-                Color(hex: "FCF9F2").opacity(0.72),
-                Color(hex: "F8F4EC").opacity(0.82),
-            ]
-        }
-    }
-
     var body: some View {
         ZStack {
             Rectangle().fill(.ultraThinMaterial)
-            LinearGradient(colors: colors, startPoint: .top, endPoint: .bottom)
+            LinearGradient(colors: Theme.glassColors, startPoint: .top, endPoint: .bottom)
         }
     }
 }

@@ -87,7 +87,7 @@ struct LoginView: View {
                             Spacer()
                         }
                         .frame(height: 52)
-                        .foregroundStyle(.white)
+                        .foregroundStyle(Theme.onAccent)
                         .background(Theme.accent)
                         .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
                     }
@@ -269,7 +269,7 @@ struct RecoverView: View {
                             Spacer()
                         }
                         .frame(height: 50)
-                        .foregroundStyle(.white)
+                        .foregroundStyle(Theme.onAccent)
                         .background(Theme.accent)
                         .clipShape(RoundedRectangle(cornerRadius: 15, style: .continuous))
                     }

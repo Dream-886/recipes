@@ -316,7 +316,7 @@ struct EditorView: View {
                     HStack(alignment: .top, spacing: 10) {
                         Text("\(index + 1)")
                             .font(.system(size: 13, weight: .bold))
-                            .foregroundStyle(.white)
+                            .foregroundStyle(Theme.onAccent)
                             .frame(width: 24, height: 24)
                             .background(Theme.accent)
                             .clipShape(Circle())
