@@ -53,7 +53,7 @@ fun SettingsScreen(onBack: () -> Unit, onOpenChangelog: () -> Unit) {
             Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
                 SectionTitle("关于")
                 Column(Modifier.fillMaxWidth().softCard(skin)) {
-                    InfoRow("版本", pkg.versionName, skin)
+                    InfoRow("版本", pkg.versionName ?: "", skin)
                     HorizontalDivider(color = skin.line, modifier = Modifier.padding(horizontal = 14.dp))
                     InfoRow("构建", build, skin)
                     HorizontalDivider(color = skin.line, modifier = Modifier.padding(horizontal = 14.dp))

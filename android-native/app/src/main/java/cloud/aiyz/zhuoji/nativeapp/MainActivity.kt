@@ -30,6 +30,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
+import cloud.aiyz.zhuoji.nativeapp.R
 import cloud.aiyz.zhuoji.nativeapp.data.AuthStore
 import cloud.aiyz.zhuoji.nativeapp.data.Recipe
 import cloud.aiyz.zhuoji.nativeapp.data.RecipeDraft
@@ -58,6 +59,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         AuthStore.init(this)
+        initToast(this)
         setContent {
             val skin = skinById(AuthStore.nativeSkin)
             val view = LocalView.current

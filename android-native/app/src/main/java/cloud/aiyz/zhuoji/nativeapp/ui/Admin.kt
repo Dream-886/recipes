@@ -661,7 +661,7 @@ private fun AiSub() {
         })
         SectionTitle("AI 配图")
         Text("配图模型 · Seedream", color = skin.ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-        val coverModels = covers?.arr("models").objs()?.map { it.s("id") to it.s("label") }?.ifEmpty { null } ?: listOf("4.0" to "Seedream 4.0", "5.0-flash" to "Seedream 5.0-flash", "5.5" to "Seedream 5.5")
+        val coverModels = covers?.optJSONArray("models")?.objs()?.map { it.s("id") to it.s("label") }?.ifEmpty { null } ?: listOf("4.0" to "Seedream 4.0", "5.0-flash" to "Seedream 5.0-flash", "5.5" to "Seedream 5.5")
         Column(Modifier.fillMaxWidth().softCard(skin)) {
             coverModels.forEachIndexed { idx, (id, label) ->
                 PressBox(onClick = { savePatch(JSONObject().put("imageModel", id), "AI 配图模型已切换") }, enabled = !busy && !coverRunning, modifier = Modifier.fillMaxWidth(), pressedScale = 0.99f) {

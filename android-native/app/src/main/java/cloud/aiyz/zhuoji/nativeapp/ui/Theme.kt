@@ -36,6 +36,7 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import android.widget.Toast
+import android.content.Context
 
 data class Skin(
     val id: String, val name: String,
@@ -252,10 +253,10 @@ fun SectionTitle(title: String, detail: String? = null) {
     }
 }
 
-@Composable
+private var appCtx: Context? = null
+fun initToast(ctx: Context) { appCtx = ctx.applicationContext }
 fun toast(text: String) {
-    val ctx = LocalContext.current
-    Toast.makeText(ctx, text, Toast.LENGTH_SHORT).show()
+    appCtx?.let { Toast.makeText(it, text, Toast.LENGTH_SHORT).show() }
 }
 
 fun String.timeText(): String {
