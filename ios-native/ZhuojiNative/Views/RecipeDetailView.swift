@@ -17,6 +17,8 @@ struct RecipeDetailView: View {
     @State private var subOpenIndex: Int?
     @StateObject private var timerModel = StepTimerModel()
     @State private var showTimerSheet = false
+    @State private var copying = false
+    @State private var copied = false
 
     init(recipe: Recipe, onChange: @escaping () -> Void = {}) {
         self.recipe = recipe
