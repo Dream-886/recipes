@@ -1072,7 +1072,7 @@ struct AISettingsView: View {
                 )
                 if let value = res.aiCoverEnabled { aiCoverEnabled = value }
                 await loadCovers()
-                flash(value ? "AI 配图已开启" : "AI 配图已停用")
+                flash(enabled ? "AI 配图已开启" : "AI 配图已停用")
             } catch let error as APIClient.APIError {
                 errorText = error.message
             } catch {
