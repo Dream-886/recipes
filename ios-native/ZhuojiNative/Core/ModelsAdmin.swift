@@ -131,11 +131,17 @@ struct AdminQuotaModels: Codable {
     let lite: QuotaModelInfo?
 }
 
+struct AdminPricing: Codable {
+    let input: Double?
+    let output: Double?
+}
+
 struct AdminLiteQuota: Codable {
     let model: String?
     let enabled: Bool?
     let free: FreeQuota?
     let usage: QuotaUsage?
+    let pricing: AdminPricing?
 }
 
 struct AdminQuota: Codable {
@@ -148,6 +154,8 @@ struct AdminQuota: Codable {
     let models: AdminQuotaModels?
     let dailyLimit: Int?
     let error: String?
+    let model: String?
+    let baseline: UsageStat?
 }
 
 struct CoverModelInfo: Codable, Identifiable {

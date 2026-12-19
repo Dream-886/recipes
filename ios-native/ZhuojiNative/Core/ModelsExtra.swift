@@ -177,11 +177,50 @@ struct AdminPending: Codable {
     let hidden: Int?
 }
 
+struct AdminDashToday: Codable {
+    let newUsers: Int?
+    let newRecipes: Int?
+    let scans: Int?
+}
+
+struct AdminDashDay: Codable {
+    let start: Double?
+    let calls: Int?
+}
+
+struct AdminDashWeek: Codable {
+    let active: Int?
+    let days: [AdminDashDay]?
+}
+
+struct AdminDashMonth: Codable {
+    let calls: Int?
+    let tokens: Int?
+}
+
+struct AdminDashStorage: Codable {
+    let photos: Int?
+    let bytes: Double?
+}
+
+struct AdminModelDash: Codable {
+    let model: String?
+    let free: FreeQuota?
+    let usage: QuotaUsage?
+}
+
 struct AdminOverview: Codable {
     let users: Int?
     let recipes: Int?
     let photos: Int?
     let pending: AdminPending?
+    let today: AdminDashToday?
+    let week: AdminDashWeek?
+    let month: AdminDashMonth?
+    let storage: AdminDashStorage?
+    let aiPro: AdminModelDash?
+    let aiLite: AdminModelDash?
+    let aiImage: ImageQuotaInfo?
 }
 
 struct AdminUserRow: Codable, Identifiable {

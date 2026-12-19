@@ -38,6 +38,7 @@ struct AdminView: View {
     @State private var pendingDeleteUser: AdminUserRow?
     @State private var editingUser: AdminUserRow?
     @State private var titles: [TitleItem] = []
+    @State private var logFilter = "all"
 
     var body: some View {
         ZStack {
@@ -124,28 +125,124 @@ struct AdminView: View {
     // MARK: - 概览
 
     private var overviewTab: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            SectionTitle("站点概览")
+        VStack(alignment: .leading, spacing: 18) {
             LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 12) {
-                statCard(value: "\(overview?.users ?? 0)", label: "用户", icon: "person.2")
-                statCard(value: "\(overview?.recipes ?? 0)", label: "菜谱", icon: "book.closed")
-                statCard(value: "\(overview?.photos ?? 0)", label: "照片", icon: "photo")
-                statCard(value: "\(overview?.pending?.users ?? 0) / \(overview?.pending?.hidden ?? 0)", label: "待审核 / 已隐藏", icon: "clock")
+                kpiCard("今日新注册", value: "\(overview?.today?.newUsers ?? 0)", unit: "")
+                kpiCard("今日识别", value: "\(overview?.today?.scans ?? 0)", unit: "次")
+                kpiCard("今日新增菜谱", value: "\(overview?.today?.newRecipes ?? 0)", unit: "")
+                kpiCard("7 天活跃", value: "\(overview?.week?.active ?? 0)", unit: "人")
+            }
+
+            panelSection("本月识别") {
+                infoRow("次数", "\(overview?.month?.calls ?? 0) 次")
+                rowDivider
+                infoRow("token 用量", "\(wan(overview?.month?.tokens ?? 0)) token")
+                rowDivider
+                weekBarsPanel
+            }
+
+            panelSection("待处理") {
+                infoRow("待审核账号", "\(overview?.pending?.users ?? 0) 个")
+                rowDivider
+                infoRow("已隐藏菜谱", "\(overview?.pending?.hidden ?? 0) 道")
+                rowDivider
+                infoRow(
+                    "照片占用",
+                    "\(overview?.storage?.photos ?? overview?.photos ?? 0) 张 · \(Int(((overview?.storage?.bytes ?? 0) / 1048576).rounded())) MB"
+                )
+            }
+
+            panelSection("豆包额度") {
+                freeQuotaRow(
+                    label: "免费额度",
+                    free: overview?.aiPro?.free
+                )
+                rowDivider
+                infoRow(
+                    "已用额度",
+                    overview?.aiPro?.free != nil ? "\(wan(overview?.aiPro?.free?.used ?? 0)) token" : "—"
+                )
+                rowDivider
+                infoRow(
+                    "本月识别",
+                    "\(overview?.aiPro?.usage?.month?.calls ?? 0) 次 · \(wan(overview?.aiPro?.usage?.month?.total ?? 0)) token"
+                )
+                rowDivider
+                infoRow("今天识别", "\(overview?.aiPro?.usage?.today?.calls ?? 0) 次")
+                rowDivider
+                infoRow("模型", overview?.aiPro?.model ?? "—")
+            }
+
+            panelSection("复核模型额度") {
+                freeQuotaRow(label: "Lite 免费额度", free: overview?.aiLite?.free)
+                rowDivider
+                infoRow(
+                    "已用额度",
+                    overview?.aiLite?.free != nil ? "\(wan(overview?.aiLite?.free?.used ?? 0)) token" : "—"
+                )
+                rowDivider
+                infoRow(
+                    "本月复核",
+                    "\(overview?.aiLite?.usage?.month?.calls ?? 0) 次 · \(wan(overview?.aiLite?.usage?.month?.total ?? 0)) token"
+                )
+                rowDivider
+                infoRow("今天复核", "\(overview?.aiLite?.usage?.today?.calls ?? 0) 次")
+                rowDivider
+                infoRow("模型", overview?.aiLite?.model ?? "—")
+            }
+
+            panelSection("AI 配图额度") {
+                if let models = overview?.aiImage?.models, !models.isEmpty {
+                    ForEach(Array(models.enumerated()), id: \.element.id) { index, model in
+                        infoRow(model.label, imageQuotaText(model))
+                        if index < models.count - 1 {
+                            rowDivider
+                        }
+                    }
+                    rowDivider
+                }
+                infoRow("当前模型", currentImageModelLabel)
             }
         }
     }
 
-    private func statCard(value: String, label: String, icon: String) -> some View {
+    private var currentImageModelLabel: String {
+        guard let image = overview?.aiImage else { return "—" }
+        let id = image.imageModel ?? ""
+        if let hit = image.models?.first(where: { $0.id == id }) {
+            return hit.label
+        }
+        return id.isEmpty ? "—" : id
+    }
+
+    private func imageQuotaText(_ model: ImageQuotaModel) -> String {
+        var text: String
+        if let total = model.freeTotal, total > 0 {
+            text = "剩 \(model.freeRemaining ?? 0) / 共 \(total) 张"
+        } else {
+            text = "无免费额度 · 按量计费"
+        }
+        if let used = model.used, used > 0 {
+            text += " · 已用 \(used)"
+        }
+        return text
+    }
+
+    private func kpiCard(_ title: String, value: String, unit: String) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            Image(systemName: icon)
-                .font(.system(size: 16))
-                .foregroundStyle(Theme.accent)
-            Text(value)
-                .font(.system(size: 26, weight: .bold, design: .serif))
-                .foregroundStyle(Theme.ink)
-            Text(label)
-                .font(.system(size: 12))
+            Text(title)
+                .font(.system(size: 12, weight: .medium))
                 .foregroundStyle(Theme.muted)
+            HStack(alignment: .firstTextBaseline, spacing: 3) {
+                Text(value)
+                    .font(.system(size: 26, weight: .bold, design: .serif))
+                    .foregroundStyle(Theme.ink)
+                if !unit.isEmpty {
+                    Text(unit)
+                        .font(.system(size: 12))
+                        .foregroundStyle(Theme.muted)
+                }
+            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(14)
@@ -153,8 +250,140 @@ struct AdminView: View {
         .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
         .overlay(
             RoundedRectangle(cornerRadius: 18, style: .continuous)
-                .stroke(Theme.line, lineWidth: 1)
+                .stroke(Theme.cardStroke, lineWidth: 1)
         )
+        .shadow(color: Theme.cardShadow, radius: 6, x: 0, y: 2)
+    }
+
+    private func panelSection<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 6) {
+                Image(systemName: title.contains("额度") ? "sparkles" : (title == "本月识别" ? "sparkles" : "info.circle"))
+                    .font(.system(size: 13))
+                Text(title)
+                    .font(.system(size: 13, weight: .semibold))
+            }
+            .foregroundStyle(Theme.muted)
+            .padding(.leading, 2)
+            VStack(spacing: 0) {
+                content()
+            }
+            .background(Theme.card)
+            .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 18, style: .continuous)
+                    .stroke(Theme.line, lineWidth: 1)
+            )
+        }
+    }
+
+    private var rowDivider: some View {
+        Rectangle().fill(Theme.line).frame(height: 1).padding(.leading, 14)
+    }
+
+    private func infoRow(_ label: String, _ value: String) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 10) {
+            Text(label)
+                .font(.system(size: 14))
+                .foregroundStyle(Theme.ink)
+            Spacer(minLength: 8)
+            Text(value)
+                .font(.system(size: 13))
+                .foregroundStyle(Theme.muted)
+                .multilineTextAlignment(.trailing)
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 13)
+    }
+
+    @ViewBuilder
+    private func freeQuotaRow(label: String, free: FreeQuota?) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .firstTextBaseline) {
+                Text(label)
+                    .font(.system(size: 14))
+                    .foregroundStyle(Theme.ink)
+                Spacer(minLength: 8)
+                if let free {
+                    Text("剩 \(wan(free.remaining ?? 0)) / 共 \(wan(free.total ?? 0)) token")
+                        .font(.system(size: 13))
+                        .foregroundStyle(Theme.muted)
+                } else {
+                    Text("—")
+                        .font(.system(size: 13))
+                        .foregroundStyle(Theme.muted)
+                }
+            }
+            if let free, let total = free.total, total > 0 {
+                GeometryReader { geo in
+                    ZStack(alignment: .leading) {
+                        Capsule().fill(Theme.accent.opacity(0.16))
+                        Capsule()
+                            .fill(Theme.accent)
+                            .frame(width: geo.size.width * min(1, Double(free.remaining ?? 0) / Double(total)))
+                    }
+                }
+                .frame(height: 6)
+            }
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 13)
+    }
+
+    private var weekDays: [AdminDashDay] {
+        overview?.week?.days ?? []
+    }
+
+    private var weekBarsPanel: some View {
+        let days = weekDays
+        let maxCalls = max(1, days.map { $0.calls ?? 0 }.max() ?? 1)
+        let total = days.reduce(0) { $0 + ($1.calls ?? 0) }
+        let weekday = ["日", "一", "二", "三", "四", "五", "六"]
+        return VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Text("最近 7 天")
+                    .font(.system(size: 14))
+                    .foregroundStyle(Theme.ink)
+                Spacer()
+                Text("共 \(total) 次")
+                    .font(.system(size: 13))
+                    .foregroundStyle(Theme.muted)
+            }
+            HStack(alignment: .bottom, spacing: 10) {
+                ForEach(Array(days.enumerated()), id: \.offset) { index, day in
+                    VStack(spacing: 6) {
+                        Spacer(minLength: 0)
+                        RoundedRectangle(cornerRadius: 6, style: .continuous)
+                            .fill(index == days.count - 1 ? Theme.accent : Theme.accent.opacity(0.22))
+                            .frame(height: max(5, CGFloat(day.calls ?? 0) / CGFloat(maxCalls) * 56))
+                        Text(dayLabel(day, index: index, total: days.count, weekday: weekday))
+                            .font(.system(size: 10))
+                            .foregroundStyle(Theme.muted)
+                    }
+                    .frame(maxWidth: .infinity)
+                }
+            }
+            .frame(height: 84, alignment: .bottom)
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 13)
+    }
+
+    private func dayLabel(_ day: AdminDashDay, index: Int, total: Int, weekday: [String]) -> String {
+        if index == total - 1 { return "今" }
+        let start = day.start ?? 0
+        let date = Date(timeIntervalSince1970: start / 1000 + 8 * 3600)
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = TimeZone(identifier: "UTC") ?? .current
+        let component = cal.component(.weekday, from: date)
+        return "周\(weekday[max(0, min(6, component - 1))])"
+    }
+
+    private func wan(_ value: Int) -> String {
+        if value >= 10000 {
+            return String(format: "%.1f 万", Double(value) / 10000)
+        }
+        return "\(value)"
     }
 
     // MARK: - 用户
@@ -293,15 +522,23 @@ struct AdminView: View {
 
     private var opsTab: some View {
         VStack(alignment: .leading, spacing: 10) {
-            SectionTitle("操作日志", detail: "最近 \(logs.count) 条")
-            ForEach(logs) { log in
+            SectionTitle("操作日志", detail: "最近 \(filteredLogs.count) 条")
+            HStack(spacing: 2) {
+                logFilterButton("all", "全部")
+                logFilterButton("admin", "管理员")
+                logFilterButton("user", "用户")
+            }
+            .padding(2)
+            .background(Theme.paperDeep)
+            .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
+            ForEach(filteredLogs) { log in
                 VStack(alignment: .leading, spacing: 4) {
                     HStack {
                         Text(log.actorName.isEmpty ? "系统" : log.actorName)
                             .font(.system(size: 13, weight: .semibold))
                             .foregroundStyle(Theme.ink)
-                        Text(log.action)
-                            .font(.system(size: 11))
+                        Text(actionLabel(log.action))
+                            .font(.system(size: 11, weight: .medium))
                             .foregroundStyle(Theme.accent)
                         Spacer()
                         Text(timeText(log.createdAt))
@@ -325,6 +562,63 @@ struct AdminView: View {
                 )
             }
         }
+    }
+
+    private var adminActionSet: Set<String> {
+        ["user.update", "user.delete", "recipe.hide", "recipe.restore", "notice.send", "notice.clear", "settings.update", "title.add", "title.delete"]
+    }
+
+    private var filteredLogs: [AuditLog] {
+        switch logFilter {
+        case "admin":
+            return logs.filter { adminActionSet.contains($0.action) }
+        case "user":
+            return logs.filter { !adminActionSet.contains($0.action) }
+        default:
+            return logs
+        }
+    }
+
+    private func logFilterButton(_ key: String, _ title: String) -> some View {
+        let on = logFilter == key
+        return Button {
+            logFilter = key
+        } label: {
+            Text(title)
+                .font(.system(size: 13, weight: on ? .semibold : .regular))
+                .foregroundStyle(on ? Theme.ink : Theme.muted)
+                .frame(maxWidth: .infinity)
+                .frame(height: 32)
+                .background(on ? Theme.card : Color.clear)
+                .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func actionLabel(_ action: String) -> String {
+        let map: [String: String] = [
+            "user.update": "修改用户",
+            "user.delete": "删除用户",
+            "recipe.hide": "隐藏菜谱",
+            "recipe.restore": "恢复菜谱",
+            "notice.send": "发布公告",
+            "notice.clear": "撤回公告",
+            "settings.update": "修改站点设置",
+            "title.add": "新增称号",
+            "title.delete": "删除称号",
+            "auth.register": "注册账号",
+            "auth.login": "登录",
+            "auth.recover": "恢复码重设密码",
+            "ai.scan": "拍照识别",
+            "ai.import": "抖音图文导入",
+            "ai.formula": "配料表反推",
+            "recipe.add": "新加菜谱",
+            "recipe.edit": "编辑菜谱",
+            "recipe.copy": "收藏菜谱",
+            "recipe.delete": "删除菜谱",
+            "ai.cover": "AI 生成配图",
+        ]
+        return map[action] ?? action
     }
 
     @ViewBuilder

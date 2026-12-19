@@ -508,8 +508,11 @@ struct AISettingsView: View {
     @State private var aiLimit = ""
     @State private var photoLimit = ""
     @State private var busy = false
-    @State private var jobRunning = false
-    @State private var jobNote = ""
+    @State private var quotaBusy = false
+    @State private var coverRunning = false
+    @State private var coverCancelled = false
+    @State private var coverNote = ""
+    @State private var coverError = ""
     @State private var errorText = ""
     @State private var statusText = ""
     @State private var loading = true
@@ -525,8 +528,8 @@ struct AISettingsView: View {
                     if !statusText.isEmpty {
                         Text(statusText).font(.system(size: 13)).foregroundStyle(Theme.muted)
                     }
-
-                    quotaSection
+                    doubaoSection
+                    liteSection
                     limitsSection
                     coverSection
                 }
@@ -545,52 +548,193 @@ struct AISettingsView: View {
 
     private func money(_ value: Double?) -> String {
         guard let value else { return "—" }
-        return String(format: "¥%.2f", value)
+        return String(format: "%.2f", value)
     }
 
-    private var quotaSection: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            SectionTitle("豆包额度")
-            VStack(alignment: .leading, spacing: 12) {
-                Text(money(quota?.balance?.available))
-                    .font(.system(size: 32, weight: .bold, design: .serif))
-                    .foregroundStyle(Theme.ink)
-                HStack(spacing: 14) {
-                    Text("现金 \(money(quota?.balance?.cash))")
-                    Text("冻结 \(money(quota?.balance?.freeze))")
-                    Text("欠费 \(money(quota?.balance?.arrears))")
-                }
-                .font(.system(size: 12))
-                .foregroundStyle(Theme.muted)
-                if let error = quota?.error, !error.isEmpty {
-                    Text(error).font(.system(size: 12)).foregroundStyle(Theme.danger)
-                }
-                Rectangle().fill(Theme.line).frame(height: 1)
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("本月识别 \(quota?.usage?.month?.calls ?? 0) 次 · token \(quota?.usage?.month?.total ?? 0)")
+    private func wan(_ value: Int) -> String {
+        if value >= 10000 { return String(format: "%.1f 万", Double(value) / 10000) }
+        return "\(value)"
+    }
+
+    private func aiSection<Content: View>(_ title: String, icon: String, @ViewBuilder content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 6) {
+                Image(systemName: icon).font(.system(size: 13))
+                Text(title).font(.system(size: 13, weight: .semibold))
+            }
+            .foregroundStyle(Theme.muted)
+            .padding(.leading, 2)
+            VStack(spacing: 0) {
+                content()
+            }
+            .background(Theme.card)
+            .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 18, style: .continuous)
+                    .stroke(Theme.line, lineWidth: 1)
+            )
+        }
+    }
+
+    private var rowDivider: some View {
+        Rectangle().fill(Theme.line).frame(height: 1).padding(.leading, 14)
+    }
+
+    private func infoRow(_ label: String, _ value: String) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 10) {
+            Text(label).font(.system(size: 14)).foregroundStyle(Theme.ink)
+            Spacer(minLength: 8)
+            Text(value).font(.system(size: 13)).foregroundStyle(Theme.muted).multilineTextAlignment(.trailing)
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 12)
+    }
+
+    private func noteRow(_ text: String, warn: Bool = false) -> some View {
+        Text(text)
+            .font(.system(size: 11))
+            .lineSpacing(3)
+            .foregroundStyle(warn ? Theme.danger : Theme.muted)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 10)
+    }
+
+    private func freeRow(label: String, free: FreeQuota?) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .firstTextBaseline) {
+                Text(label).font(.system(size: 14)).foregroundStyle(Theme.ink)
+                Spacer(minLength: 8)
+                if let free {
+                    Text("剩 \(wan(free.remaining ?? 0)) / 共 \(wan(free.total ?? 0)) token")
                         .font(.system(size: 13))
-                        .foregroundStyle(Theme.ink)
-                    if let free = quota?.free {
-                        Text("主模型免费额度：剩 \(free.remaining ?? 0) / 共 \(free.total ?? 0) token")
-                            .font(.system(size: 12))
-                            .foregroundStyle(Theme.muted)
-                    }
-                    if let lite = quota?.lite?.free {
-                        Text("复核模型免费额度：剩 \(lite.remaining ?? 0) / 共 \(lite.total ?? 0) token")
-                            .font(.system(size: 12))
-                            .foregroundStyle(Theme.muted)
+                        .foregroundStyle(Theme.muted)
+                } else {
+                    Text("—").font(.system(size: 13)).foregroundStyle(Theme.muted)
+                }
+            }
+            if let free, let total = free.total, total > 0 {
+                GeometryReader { geo in
+                    ZStack(alignment: .leading) {
+                        Capsule().fill(Theme.accent.opacity(0.16))
+                        Capsule()
+                            .fill(Theme.accent)
+                            .frame(width: geo.size.width * min(1, Double(free.remaining ?? 0) / Double(total)))
                     }
                 }
-                Button("刷新额度") {
+                .frame(height: 6)
+            }
+            if let free {
+                Text("已用 \(wan(free.used ?? 0)) token")
+                    .font(.system(size: 11))
+                    .foregroundStyle(Theme.muted)
+            }
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 12)
+    }
+
+    // MARK: - 豆包额度
+
+    private var doubaoSection: some View {
+        aiSection("豆包额度", icon: "sparkles") {
+            HStack(alignment: .center) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("账户可用余额")
+                        .font(.system(size: 11))
+                        .foregroundStyle(Theme.muted)
+                    Text("¥\(money(quota?.balance?.available))")
+                        .font(.system(size: 30, weight: .bold, design: .serif))
+                        .foregroundStyle(Theme.ink)
+                }
+                Spacer()
+                Button(quotaBusy ? "刷新中" : "刷新") {
                     Task { await loadQuota() }
                 }
                 .font(.system(size: 13, weight: .semibold))
-                .foregroundStyle(Theme.accent)
-                .disabled(loading)
+                .foregroundStyle(Theme.ink)
+                .padding(.horizontal, 14)
+                .frame(height: 34)
+                .background(Theme.paperDeep)
+                .clipShape(Capsule())
+                .disabled(quotaBusy)
             }
-            .warmCard(radius: 18, padding: 16)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 14)
+
+            if let balance = quota?.balance {
+                HStack(spacing: 10) {
+                    Text("现金 ¥\(money(balance.cash))")
+                    Text("冻结 ¥\(money(balance.freeze))")
+                    Text("欠费 ¥\(money(balance.arrears))")
+                        .foregroundStyle((balance.arrears ?? 0) > 0 ? Theme.danger : Theme.muted)
+                }
+                .font(.system(size: 11))
+                .foregroundStyle(Theme.muted)
+                .padding(.horizontal, 14)
+                .padding(.bottom, 10)
+            }
+            if let quota, quota.configured == false {
+                rowDivider
+                noteRow("还没配火山引擎的 AK/SK，看不到真实余额。在控制台建一对访问密钥、只给「账单只读」权限，再把 AK 和 SK 写进 Worker 的 VOLC_AK / VOLC_SK 就行。")
+            }
+            if let balance = quota?.balance, balance.available == 0 {
+                rowDivider
+                noteRow("可用余额是 0。方舟的免费额度和资源包不体现在这里；只要识别还能用，就不用管它。")
+            }
+            if let error = quota?.error, !error.isEmpty {
+                rowDivider
+                noteRow("查余额失败：\(error)", warn: true)
+            }
+            rowDivider
+            infoRow("本月识别", "\(quota?.usage?.month?.calls ?? 0) 次")
+            rowDivider
+            VStack(alignment: .leading, spacing: 5) {
+                HStack {
+                    Text("本月 token").font(.system(size: 14)).foregroundStyle(Theme.ink)
+                    Spacer()
+                    Text("\(wan(quota?.usage?.month?.total ?? 0)) token")
+                        .font(.system(size: 13))
+                        .foregroundStyle(Theme.muted)
+                }
+                Text("输入 \(wan(quota?.usage?.month?.prompt ?? 0)) · 输出 \(wan(quota?.usage?.month?.completion ?? 0))")
+                    .font(.system(size: 11))
+                    .foregroundStyle(Theme.muted)
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 12)
+            rowDivider
+            infoRow(
+                "今天",
+                "\(quota?.usage?.today?.calls ?? 0) 次\(((quota?.dailyLimit ?? 0) > 0) ? " / 上限 \(quota?.dailyLimit ?? 0) 次" : "")"
+            )
+            rowDivider
+            freeRow(label: "免费额度", free: quota?.free)
+            rowDivider
+            infoRow("模型", quota?.model ?? "—")
+            rowDivider
+            noteRow("余额取自火山引擎账单接口，就是费用中心里那个数。免费额度是方舟给每个模型的（这一个是 50 万 token），接口查不到，所以按控制台「开通管理」里的余量起了一条基线，之后每次识别从里面扣。")
         }
     }
+
+    private var liteSection: some View {
+        aiSection("复核模型额度", icon: "sparkles") {
+            freeRow(label: "免费额度", free: quota?.lite?.free)
+            rowDivider
+            infoRow(
+                "本月复核",
+                "\(quota?.lite?.usage?.month?.calls ?? 0) 次 · \(wan(quota?.lite?.usage?.month?.total ?? 0)) token"
+            )
+            rowDivider
+            infoRow("今天", "\(quota?.lite?.usage?.today?.calls ?? 0) 次")
+            rowDivider
+            infoRow("模型", quota?.lite?.model ?? "—")
+            rowDivider
+            noteRow("复核模型用 Lite，只在「配料表反推料汁」里读标签结构化数据做配方复核，不读图。它也有 50 万 token 免费额度，超出后输入 0.8 / 输出 2.7 元每百万 token 计费；这里记的是它单独消耗的 token。")
+        }
+    }
+
+    // MARK: - 频率限制
 
     private var limitsSection: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -598,14 +742,24 @@ struct AISettingsView: View {
             Text("填 0 表示不限制。注册、登录、恢复码按次/小时，AI 识别按次/天，照片上传按次/小时。")
                 .font(.system(size: 12))
                 .foregroundStyle(Theme.muted)
-            VStack(spacing: 10) {
+            VStack(spacing: 0) {
                 limitRow("注册", text: $registerLimit)
+                rowDivider
                 limitRow("登录", text: $loginLimit)
+                rowDivider
                 limitRow("恢复码", text: $recoverLimit)
+                rowDivider
                 limitRow("AI 识别", text: $aiLimit)
+                rowDivider
                 limitRow("照片上传", text: $photoLimit)
             }
-            Button("保存频率限制") {
+            .background(Theme.card)
+            .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 18, style: .continuous)
+                    .stroke(Theme.line, lineWidth: 1)
+            )
+            Button(savingLimits ? "保存中…" : "保存频率限制") {
                 saveLimits()
             }
             .font(.system(size: 14, weight: .semibold))
@@ -614,29 +768,29 @@ struct AISettingsView: View {
             .frame(height: 46)
             .background(Theme.accent)
             .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-            .disabled(busy)
+            .disabled(savingLimits)
         }
     }
+
+    @State private var savingLimits = false
 
     private func limitRow(_ label: String, text: Binding<String>) -> some View {
         HStack(spacing: 10) {
             Text(label)
                 .font(.system(size: 14))
                 .foregroundStyle(Theme.ink)
-                .frame(width: 72, alignment: .leading)
+                .frame(width: 74, alignment: .leading)
             TextField("0", text: text)
-                .font(.system(size: 15))
+                .font(.system(size: 14))
                 .keyboardType(.numberPad)
-                .padding(.horizontal, 12)
-                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                .background(Theme.card)
-                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 12, style: .continuous)
-                        .stroke(Theme.line, lineWidth: 1)
-                )
+                .multilineTextAlignment(.trailing)
+                .foregroundStyle(Theme.muted)
         }
+        .padding(.horizontal, 14)
+        .frame(height: 46)
     }
+
+    // MARK: - AI 配图
 
     private var coverModels: [CoverModelInfo] {
         if let models = covers?.models, !models.isEmpty { return models }
@@ -648,109 +802,169 @@ struct AISettingsView: View {
     }
 
     private var coverSection: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            SectionTitle("AI 配图")
-            Text("无图菜谱保存后自动生成封面；4.0 有 200 张免费额度，5.0-flash 与 5.5 按量计费。")
-                .font(.system(size: 12))
-                .foregroundStyle(Theme.muted)
-            VStack(alignment: .leading, spacing: 10) {
-                Picker("配图模型", selection: $imageModel) {
-                    ForEach(coverModels) { model in
-                        Text(model.label).tag(model.id)
-                    }
-                }
-                .pickerStyle(.segmented)
-
-                Toggle("启用 AI 配图", isOn: $aiCoverEnabled)
+        aiSection("AI 配图", icon: "photo") {
+            VStack(alignment: .leading, spacing: 8) {
+                Text("配图模型 · Seedream")
                     .font(.system(size: 14))
-                    .tint(Theme.accent)
-
-                if let models = covers?.quota?.models {
-                    VStack(alignment: .leading, spacing: 4) {
-                        ForEach(models) { model in
-                            Text(coverQuotaText(model))
-                                .font(.system(size: 12))
-                                .foregroundStyle(Theme.muted)
+                    .foregroundStyle(Theme.ink)
+                HStack(spacing: 2) {
+                    ForEach(coverModels) { model in
+                        let on = imageModel == model.id
+                        Button {
+                            saveImageModel(model.id)
+                        } label: {
+                            Text(model.id)
+                                .font(.system(size: 12, weight: on ? .semibold : .medium))
+                                .foregroundStyle(on ? Theme.ink : Theme.muted)
+                                .frame(maxWidth: .infinity)
+                                .frame(height: 34)
+                                .background(on ? Theme.card : Color.clear)
+                                .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
                         }
+                        .buttonStyle(.plain)
+                        .disabled(busy || coverRunning || on)
                     }
                 }
-
-                Button("保存 AI 配图设置") {
-                    saveCoverSettings()
-                }
-                .font(.system(size: 14, weight: .semibold))
-                .foregroundStyle(.white)
-                .frame(maxWidth: .infinity)
-                .frame(height: 46)
-                .background(Theme.accent)
-                .clipShape(RoundedRectangle(cornerRadius: 13, style: .continuous))
-                .disabled(busy || jobRunning)
+                .padding(2)
+                .background(Theme.paperDeep)
+                .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
+                Text("4.0 有 200 张免费额度；5.0-flash（0.12 元/张）和 5.5（输出 0.13 元/张起 + 输入 0.05 元/张）没有免费额度，账户余额不足时无法调用。")
+                    .font(.system(size: 11))
+                    .lineSpacing(3)
+                    .foregroundStyle(Theme.muted)
             }
-            .warmCard(radius: 18, padding: 14)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 12)
 
-            VStack(alignment: .leading, spacing: 10) {
-                SectionTitle("无图菜谱", detail: "共 \(covers?.total ?? 0) 道 · 缺封面 \(covers?.missing ?? 0) 道")
-                if let items = covers?.items, !items.isEmpty {
-                    Button(jobRunning ? jobNote : "一键补齐缺封面") {
-                        generateAllMissing()
+            rowDivider
+            VStack(alignment: .leading, spacing: 8) {
+                Text("AI 配图").font(.system(size: 14)).foregroundStyle(Theme.ink)
+                HStack(spacing: 2) {
+                    coverEnableButton(true, title: "开启")
+                    coverEnableButton(false, title: "停用")
+                }
+                .padding(2)
+                .background(Theme.paperDeep)
+                .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 12)
+
+            rowDivider
+            infoRow("无图菜谱", "\(covers?.total ?? 0) 道")
+            rowDivider
+            infoRow("待生成", "\(covers?.missing ?? 0) 道")
+            if let models = covers?.quota?.models, !models.isEmpty {
+                ForEach(models) { model in
+                    rowDivider
+                    infoRow(model.label, coverQuotaText(model))
+                }
+            }
+            rowDivider
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(spacing: 10) {
+                    if coverRunning {
+                        Button("停止") {
+                            coverCancelled = true
+                        }
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(Theme.ink)
+                        .padding(.horizontal, 14)
+                        .frame(height: 36)
+                        .background(Theme.paperDeep)
+                        .clipShape(Capsule())
+                        Text(coverNote)
+                            .font(.system(size: 12))
+                            .foregroundStyle(Theme.muted)
+                    } else {
+                        Button("一键补齐") {
+                            fillMissingCovers()
+                        }
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 16)
+                        .frame(height: 36)
+                        .background(((covers?.missing ?? 0) > 0 && aiCoverEnabled && !busy) ? Theme.accent : Theme.muted.opacity(0.45))
+                        .clipShape(Capsule())
+                        .disabled(!((covers?.missing ?? 0) > 0 && aiCoverEnabled && !busy))
                     }
-                    .font(.system(size: 14, weight: .semibold))
-                    .foregroundStyle(.white)
-                    .frame(maxWidth: .infinity)
-                    .frame(height: 44)
-                    .background((jobRunning || (covers?.missing ?? 0) == 0) ? Theme.muted.opacity(0.45) : Theme.accent)
-                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                    .disabled(jobRunning || (covers?.missing ?? 0) == 0)
+                    Spacer()
+                }
+                if !coverError.isEmpty {
+                    Text(coverError).font(.system(size: 12)).foregroundStyle(Theme.danger)
+                }
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 12)
 
-                    ForEach(Array(items.prefix(30))) { item in
-                        HStack(spacing: 10) {
+            if let items = covers?.items, !items.isEmpty {
+                rowDivider
+                VStack(spacing: 0) {
+                    ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
+                        HStack(spacing: 8) {
                             Text(item.title)
                                 .font(.system(size: 14))
                                 .foregroundStyle(Theme.ink)
                                 .lineLimit(1)
-                            if item.hasCover == true {
-                                Text("有封面")
-                                    .font(.system(size: 10, weight: .semibold))
-                                    .foregroundStyle(Theme.muted)
-                                    .padding(.horizontal, 6)
-                                    .frame(height: 20)
-                                    .background(Theme.paperDeep)
-                                    .clipShape(Capsule())
-                            }
-                            Spacer()
+                            Spacer(minLength: 6)
+                            Text(item.hasCover == true ? "已有 AI 图" : "无图")
+                                .font(.system(size: 10, weight: .semibold))
+                                .foregroundStyle(item.hasCover == true ? Theme.accent : Theme.muted)
+                                .padding(.horizontal, 7)
+                                .frame(height: 20)
+                                .background(Theme.paperDeep)
+                                .clipShape(Capsule())
                             Button(item.hasCover == true ? "重新生成" : "生成") {
-                                generateOne(item, force: item.hasCover == true)
+                                regenerateCover(item)
                             }
                             .font(.system(size: 12, weight: .semibold))
                             .foregroundStyle(Theme.accent)
-                            .disabled(jobRunning)
+                            .padding(.horizontal, 10)
+                            .frame(height: 30)
+                            .background(Theme.paperDeep)
+                            .clipShape(Capsule())
+                            .disabled(coverRunning || !aiCoverEnabled || busy)
                         }
-                        .padding(.horizontal, 12)
-                        .frame(height: 44)
-                        .background(Theme.card)
-                        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                .stroke(Theme.line, lineWidth: 1)
-                        )
+                        .padding(.horizontal, 14)
+                        .frame(height: 46)
+                        if index < items.count - 1 {
+                            rowDivider
+                        }
                     }
-                } else {
-                    Text("没有无图菜谱")
-                        .font(.system(size: 13))
-                        .foregroundStyle(Theme.muted)
                 }
             }
         }
     }
 
-    private func coverQuotaText(_ model: ImageQuotaModel) -> String {
-        let used = model.used ?? 0
-        let total = model.freeTotal ?? 0
-        if total > 0 {
-            return "\(model.label)：已用 \(used) 张 · 免费剩 \(model.freeRemaining ?? 0) / \(total)"
+    private func coverEnableButton(_ value: Bool, title: String) -> some View {
+        let on = aiCoverEnabled == value
+        return Button {
+            saveAiCoverEnabled(value)
+        } label: {
+            Text(title)
+                .font(.system(size: 12, weight: on ? .semibold : .medium))
+                .foregroundStyle(on ? Theme.ink : Theme.muted)
+                .frame(maxWidth: .infinity)
+                .frame(height: 34)
+                .background(on ? Theme.card : Color.clear)
+                .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
         }
-        return "\(model.label)：已用 \(used) 张 · 按量计费"
+        .buttonStyle(.plain)
+        .disabled(busy || coverRunning || on)
     }
+
+    private func coverQuotaText(_ model: ImageQuotaModel) -> String {
+        var text: String
+        if let total = model.freeTotal, total > 0 {
+            text = "剩 \(model.freeRemaining ?? 0) / 共 \(total) 张"
+        } else {
+            text = "无免费额度 · 按量计费"
+        }
+        if let used = model.used, used > 0 { text += " · 已用 \(used)" }
+        return text
+    }
+
+    // MARK: - 数据加载与操作
 
     private func loadAll() async {
         loading = true
@@ -775,9 +989,11 @@ struct AISettingsView: View {
     }
 
     private func loadQuota() async {
+        quotaBusy = true
         if let res: AdminQuota = try? await APIClient.shared.get("/api/admin/ai/quota", timeout: 20) {
             quota = res
         }
+        quotaBusy = false
     }
 
     private func loadCovers() async {
@@ -789,8 +1005,8 @@ struct AISettingsView: View {
     }
 
     private func saveLimits() {
-        if busy { return }
-        busy = true
+        if savingLimits { return }
+        savingLimits = true
         errorText = ""
         let limits: [String: Int] = [
             "register": Int(registerLimit) ?? 0,
@@ -818,22 +1034,23 @@ struct AISettingsView: View {
             } catch {
                 errorText = "保存失败，稍后再试"
             }
-            busy = false
+            savingLimits = false
         }
     }
 
-    private func saveCoverSettings() {
-        if busy { return }
+    private func saveImageModel(_ id: String) {
+        if busy || coverRunning { return }
         busy = true
         errorText = ""
         Task { @MainActor in
             do {
-                let _: AdminSettings = try await APIClient.shared.post(
+                let res: AdminSettings = try await APIClient.shared.post(
                     "/api/admin/settings",
-                    body: AdminSettingsPatch(imageModel: imageModel, aiCoverEnabled: aiCoverEnabled)
+                    body: AdminSettingsPatch(imageModel: id)
                 )
+                if let value = res.imageModel { imageModel = value }
                 await loadCovers()
-                flash("AI 配图设置已保存")
+                flash("AI 配图模型已切换")
             } catch let error as APIClient.APIError {
                 errorText = error.message
             } catch {
@@ -843,16 +1060,40 @@ struct AISettingsView: View {
         }
     }
 
-    private func generateAllMissing() {
+    private func saveAiCoverEnabled(_ enabled: Bool) {
+        if busy || coverRunning { return }
+        busy = true
+        errorText = ""
+        Task { @MainActor in
+            do {
+                let res: AdminSettings = try await APIClient.shared.post(
+                    "/api/admin/settings",
+                    body: AdminSettingsPatch(aiCoverEnabled: enabled)
+                )
+                if let value = res.aiCoverEnabled { aiCoverEnabled = value }
+                await loadCovers()
+                flash(value ? "AI 配图已开启" : "AI 配图已停用")
+            } catch let error as APIClient.APIError {
+                errorText = error.message
+            } catch {
+                errorText = "保存失败，稍后再试"
+            }
+            busy = false
+        }
+    }
+
+    private func fillMissingCovers() {
         guard let items = covers?.items else { return }
         let targets = items.filter { $0.hasCover != true }
-        guard !targets.isEmpty else { return }
-        jobRunning = true
-        errorText = ""
+        guard !targets.isEmpty, !coverRunning else { return }
+        coverRunning = true
+        coverCancelled = false
+        coverError = ""
         Task { @MainActor in
             var done = 0
             for item in targets {
-                jobNote = "正在生成 \(done + 1)/\(targets.count)…"
+                if coverCancelled { break }
+                coverNote = "正在生成 \(done)/\(targets.count) · \(item.title)"
                 do {
                     let _: AdminGenerateCoverResponse = try await APIClient.shared.post(
                         "/api/admin/ai/covers",
@@ -861,38 +1102,40 @@ struct AISettingsView: View {
                     )
                     done += 1
                 } catch let error as APIClient.APIError {
-                    errorText = "生成到第 \(done + 1) 张失败：\(error.message)"
+                    coverError = "第 \(done + 1) 张失败：\(error.message)"
                     break
                 } catch {
-                    errorText = "生成到第 \(done + 1) 张失败"
+                    coverError = "第 \(done + 1) 张失败"
                     break
                 }
             }
-            jobRunning = false
-            jobNote = ""
+            coverRunning = false
+            coverCancelled = false
+            coverNote = ""
             await loadCovers()
         }
     }
 
-    private func generateOne(_ item: CoverItem, force: Bool) {
-        if jobRunning { return }
-        jobRunning = true
-        jobNote = "生成中…"
-        errorText = ""
+    private func regenerateCover(_ item: CoverItem) {
+        if coverRunning { return }
+        coverRunning = true
+        coverCancelled = false
+        coverError = ""
+        coverNote = "正在生成 · \(item.title)"
         Task { @MainActor in
             do {
                 let _: AdminGenerateCoverResponse = try await APIClient.shared.post(
                     "/api/admin/ai/covers",
-                    body: AdminCoverGenerateBody(recipeId: item.id, force: force),
+                    body: AdminCoverGenerateBody(recipeId: item.id, force: item.hasCover == true),
                     timeout: 120
                 )
             } catch let error as APIClient.APIError {
-                errorText = error.message
+                coverError = error.message
             } catch {
-                errorText = "生成失败，稍后再试"
+                coverError = "生成失败，稍后再试"
             }
-            jobRunning = false
-            jobNote = ""
+            coverRunning = false
+            coverNote = ""
             await loadCovers()
         }
     }
