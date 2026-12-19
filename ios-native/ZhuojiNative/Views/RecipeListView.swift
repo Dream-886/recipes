@@ -36,6 +36,8 @@ struct RecipeListView: View {
     @State private var errorText = ""
     @State private var query = ""
     @State private var loadedOnce = false
+    @State private var editorTarget: EditorTarget?
+    @State private var showScan = false
 
     var body: some View {
         NavigationStack {
@@ -58,7 +60,40 @@ struct RecipeListView: View {
             .toolbarBackground(Theme.paper, for: .navigationBar)
             .toolbarBackground(.visible, for: .navigationBar)
             .navigationDestination(for: Recipe.self) { recipe in
-                RecipeDetailView(recipe: recipe)
+                RecipeDetailView(recipe: recipe) {
+                    Task { await load() }
+                }
+            }
+            .toolbar {
+                if scope == .mine {
+                    ToolbarItemGroup(placement: .navigationBarTrailing) {
+                        Button {
+                            showScan = true
+                        } label: {
+                            Image(systemName: "camera.viewfinder")
+                        }
+                        .accessibilityLabel("AI 识别")
+                        Button {
+                            editorTarget = EditorTarget(draft: RecipeDraft())
+                        } label: {
+                            Image(systemName: "plus")
+                        }
+                        .accessibilityLabel("新建菜谱")
+                    }
+                }
+            }
+            .sheet(item: $editorTarget) { target in
+                EditorView(draft: target.draft) {
+                    Task { await load() }
+                }
+            }
+            .sheet(isPresented: $showScan) {
+                ScanView { draft in
+                    showScan = false
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+                        editorTarget = EditorTarget(draft: draft)
+                    }
+                }
             }
             .task {
                 if !loadedOnce {

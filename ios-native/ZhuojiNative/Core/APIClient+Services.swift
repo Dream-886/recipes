@@ -1,0 +1,52 @@
+import UIKit
+
+extension APIClient {
+    /// 上传一张照片的大图和缩略图，返回可直接存进菜谱 imageIds 的地址。
+    func uploadPhotoPair(image: UIImage, fullMax: CGFloat = 1600, thumbMax: CGFloat = 480, quality: CGFloat = 0.78) async throws -> String {
+        guard let full = ImageTools.jpeg(image, maxSide: fullMax, quality: quality) else {
+            throw APIError(status: 0, message: "照片压缩失败，换一张试试", code: "image", pending: false)
+        }
+        let key = ImageTools.randomKey()
+        try await uploadData("/api/photos?key=\(key)", data: full)
+        if let thumb = ImageTools.jpeg(image, maxSide: thumbMax, quality: 0.7) {
+            try? await uploadData("/api/photos?key=\(key)&k=thumb", data: thumb)
+        }
+        return baseURL.absoluteString + "/api/photos/\(key)"
+    }
+
+    /// 识别单张照片。豆包视觉模型通常要 30–55 秒，前端等到 90 秒。
+    func aiScan(base64: String) async throws -> AiScanResponse {
+        try await post("/api/ai/scan", body: ["image": base64, "mime": "image/jpeg"], timeout: 90)
+    }
+
+    /// 抖音图文链接导入：后端抓图集再交给豆包读图，前端等 120 秒。
+    func aiImport(text: String) async throws -> AiImportResponse {
+        try await post("/api/ai/import", body: ["text": text], timeout: 120)
+    }
+
+    /// 配料表反推料汁：最多 3 张图 + 版本（home 家庭厨房版 / factory 工厂版），等 130 秒。
+    func aiFormula(images: [String], version: String) async throws -> FormulaResponse {
+        let request = FormulaRequest(
+            images: images.map { FormulaImage(image: $0, mime: "image/jpeg") },
+            version: version
+        )
+        return try await post("/api/ai/formula", body: request, timeout: 130)
+    }
+
+    func saveRecipe(_ request: SaveRecipeRequest, timeout: TimeInterval = 60) async throws -> Recipe? {
+        let path = "/api/recipes/" + request.id.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed)!
+        let res: SaveRecipeResponse = try await put(path, body: request, timeout: timeout)
+        return res.recipe
+    }
+
+    func deleteRecipe(id: String) async throws {
+        let path = "/api/recipes/" + id.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed)!
+        let _: OkResponse = try await delete(path)
+    }
+
+    func updateProfile(nick: String, avatar: String, title: String) async throws -> ApiUser? {
+        let body = ["nick": nick, "avatar": avatar, "title": title]
+        let res: ProfileUpdateResponse = try await post("/api/auth/profile", body: body)
+        return res.user
+    }
+}

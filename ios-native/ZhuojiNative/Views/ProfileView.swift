@@ -6,6 +6,7 @@ struct ProfileView: View {
     @State private var points: [PointsEntry] = []
     @State private var showPoints = false
     @State private var showLogout = false
+    @State private var unread = 0
 
     var body: some View {
         NavigationStack {
@@ -23,6 +24,7 @@ struct ProfileView: View {
                                     .frame(maxWidth: .infinity, alignment: .leading)
                                     .padding(.horizontal, 4)
                             }
+                            accountRows
                             actionRows
                         }
                         footer
@@ -33,6 +35,7 @@ struct ProfileView: View {
                 .refreshable {
                     await auth.refreshMe()
                     points = await auth.loadPoints()
+                    await loadUnread()
                 }
             }
             .navigationTitle("我的")
@@ -41,6 +44,7 @@ struct ProfileView: View {
             .toolbarBackground(.visible, for: .navigationBar)
             .task {
                 points = await auth.loadPoints()
+                await loadUnread()
             }
             .sheet(isPresented: $showPoints) {
                 PointsSheetView(points: points)
@@ -169,12 +173,54 @@ struct ProfileView: View {
         .frame(maxWidth: .infinity)
     }
 
+    private var accountRows: some View {
+        VStack(spacing: 0) {
+            NavigationLink {
+                ProfileEditView()
+            } label: {
+                rowLabel(icon: "person.crop.circle", title: "个人资料", color: Theme.ink, iconColor: Theme.accent)
+            }
+            .buttonStyle(.plain)
+            Rectangle().fill(Theme.line).frame(height: 1).padding(.leading, 52)
+            NavigationLink {
+                NotificationsView()
+            } label: {
+                rowLabel(icon: "bell", title: "通知", color: Theme.ink, iconColor: Theme.accent, badge: unread)
+            }
+            .buttonStyle(.plain)
+            if auth.user?.admin == true {
+                Rectangle().fill(Theme.line).frame(height: 1).padding(.leading, 52)
+                NavigationLink {
+                    AdminView()
+                } label: {
+                    rowLabel(icon: "gearshape.2", title: "管理员管理", color: Theme.ink, iconColor: Theme.accent)
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .background(Theme.card)
+        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 18, style: .continuous)
+                .stroke(Theme.line, lineWidth: 1)
+        )
+    }
+
     private var actionRows: some View {
         VStack(spacing: 0) {
             Button {
                 showPoints = true
             } label: {
                 rowLabel(icon: "star.circle", title: "积分明细", color: Theme.ink, iconColor: Theme.accent)
+            }
+            .buttonStyle(.plain)
+            Rectangle().fill(Theme.line).frame(height: 1).padding(.leading, 52)
+            ShareLink(
+                item: URL(string: "https://app.aiyz.cloud/")!,
+                subject: Text("灼记"),
+                message: Text("我在灼记记录菜谱，一起来用吧")
+            ) {
+                rowLabel(icon: "square.and.arrow.up", title: "分享给朋友", color: Theme.ink, iconColor: Theme.accent)
             }
             .buttonStyle(.plain)
             Rectangle().fill(Theme.line).frame(height: 1).padding(.leading, 52)
@@ -193,7 +239,13 @@ struct ProfileView: View {
         )
     }
 
-    private func rowLabel(icon: String, title: String, color: Color, iconColor: Color) -> some View {
+    private func loadUnread() async {
+        if let res: UnreadResponse = try? await APIClient.shared.get("/api/notifications/count") {
+            unread = res.unread ?? 0
+        }
+    }
+
+    private func rowLabel(icon: String, title: String, color: Color, iconColor: Color, badge: Int = 0) -> some View {
         HStack(spacing: 12) {
             Image(systemName: icon)
                 .font(.system(size: 16))
@@ -203,6 +255,15 @@ struct ProfileView: View {
                 .font(.system(size: 15, weight: .medium))
                 .foregroundStyle(color)
             Spacer()
+            if badge > 0 {
+                Text("\(badge)")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 7)
+                    .frame(minWidth: 20, minHeight: 20)
+                    .background(Theme.accent)
+                    .clipShape(Capsule())
+            }
             Image(systemName: "chevron.right")
                 .font(.system(size: 12, weight: .semibold))
                 .foregroundStyle(Theme.muted.opacity(0.5))

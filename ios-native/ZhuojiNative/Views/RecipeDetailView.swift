@@ -1,7 +1,26 @@
 import SwiftUI
 
 struct RecipeDetailView: View {
+    @EnvironmentObject private var auth: AuthStore
+    @Environment(\.dismiss) private var dismiss
+
     let recipe: Recipe
+    let onChange: () -> Void
+
+    @State private var editorTarget: EditorTarget?
+    @State private var showDeleteConfirm = false
+    @State private var deleting = false
+    @State private var alertText = ""
+
+    init(recipe: Recipe, onChange: @escaping () -> Void = {}) {
+        self.recipe = recipe
+        self.onChange = onChange
+    }
+
+    private var canEdit: Bool {
+        guard let myId = auth.user?.id else { return false }
+        return recipe.authorId == myId || recipe.authorId.isEmpty
+    }
 
     var body: some View {
         ZStack {
@@ -33,6 +52,67 @@ struct RecipeDetailView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbarBackground(Theme.paper, for: .navigationBar)
         .toolbarBackground(.visible, for: .navigationBar)
+        .toolbar {
+            ToolbarItem(placement: .navigationBarTrailing) {
+                if canEdit {
+                    Menu {
+                        Button {
+                            editorTarget = EditorTarget(draft: RecipeDraft.from(recipe: recipe))
+                        } label: {
+                            Label("编辑菜谱", systemImage: "square.and.pencil")
+                        }
+                        Button(role: .destructive) {
+                            showDeleteConfirm = true
+                        } label: {
+                            Label("删除菜谱", systemImage: "trash")
+                        }
+                    } label: {
+                        Image(systemName: "ellipsis.circle")
+                    }
+                }
+            }
+        }
+        .sheet(item: $editorTarget) { target in
+            EditorView(draft: target.draft) {
+                onChange()
+                dismiss()
+            }
+        }
+        .confirmationDialog("确定删除这道菜谱？", isPresented: $showDeleteConfirm, titleVisibility: .visible) {
+            Button("删除", role: .destructive) {
+                deleteRecipe()
+            }
+            Button("取消", role: .cancel) {}
+        } message: {
+            Text("删除后菜谱广场和列表里都不再显示。")
+        }
+        .alert("提示", isPresented: Binding(
+            get: { !alertText.isEmpty },
+            set: { if !$0 { alertText = "" } }
+        )) {
+            Button("知道了", role: .cancel) {}
+        } message: {
+            Text(alertText)
+        }
+    }
+
+    private func deleteRecipe() {
+        if deleting { return }
+        deleting = true
+        Task { @MainActor in
+            do {
+                try await APIClient.shared.deleteRecipe(id: recipe.id)
+                deleting = false
+                onChange()
+                dismiss()
+            } catch let error as APIClient.APIError {
+                deleting = false
+                alertText = error.message
+            } catch {
+                deleting = false
+                alertText = "删除失败，稍后再试"
+            }
+        }
     }
 
     private var hero: some View {
