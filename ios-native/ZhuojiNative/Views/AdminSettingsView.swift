@@ -194,8 +194,6 @@ struct AppearanceSettingsView: View {
         }
         .navigationTitle("界面风格")
         .navigationBarTitleDisplayMode(.inline)
-        .toolbarBackground(Theme.paper, for: .navigationBar)
-        .toolbarBackground(.visible, for: .navigationBar)
         .task {
             await load()
         }
@@ -398,8 +396,6 @@ struct AccountSettingsView: View {
         }
         .navigationTitle("账号")
         .navigationBarTitleDisplayMode(.inline)
-        .toolbarBackground(Theme.paper, for: .navigationBar)
-        .toolbarBackground(.visible, for: .navigationBar)
         .task {
             await load()
         }
@@ -540,8 +536,6 @@ struct AISettingsView: View {
         }
         .navigationTitle("AI 与额度")
         .navigationBarTitleDisplayMode(.inline)
-        .toolbarBackground(Theme.paper, for: .navigationBar)
-        .toolbarBackground(.visible, for: .navigationBar)
         .task {
             await loadAll()
         }
@@ -1260,8 +1254,6 @@ struct ContentSettingsView: View {
         }
         .navigationTitle("内容")
         .navigationBarTitleDisplayMode(.inline)
-        .toolbarBackground(Theme.paper, for: .navigationBar)
-        .toolbarBackground(.visible, for: .navigationBar)
         .task {
             if let res: NoticeResponse = try? await APIClient.shared.get("/api/admin/notice") {
                 notice = res.notice

@@ -36,8 +36,6 @@ struct ProfileEditView: View {
         }
         .navigationTitle("个人资料")
         .navigationBarTitleDisplayMode(.inline)
-        .toolbarBackground(Theme.paper, for: .navigationBar)
-        .toolbarBackground(.visible, for: .navigationBar)
         .toolbar {
             ToolbarItem(placement: .confirmationAction) {
                 Button(saving ? "保存中" : "保存") {

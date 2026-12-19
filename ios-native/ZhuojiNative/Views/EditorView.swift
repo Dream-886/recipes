@@ -62,9 +62,7 @@ struct EditorView: View {
             }
             .navigationTitle(draft.existingId.isEmpty ? "新建菜谱" : "编辑菜谱")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbarBackground(Theme.paper, for: .navigationBar)
-            .toolbarBackground(.visible, for: .navigationBar)
-            .toolbar {
+                    .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
                     Button(saving ? "保存中" : "保存", action: save)
                         .font(.system(size: 15, weight: .semibold))

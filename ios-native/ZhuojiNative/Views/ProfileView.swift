@@ -41,9 +41,7 @@ struct ProfileView: View {
             .navigationTitle("我的")
             .navigationBarTitleDisplayMode(.large)
             .toolbar(.visible, for: .navigationBar)
-            .toolbarBackground(Theme.paper, for: .navigationBar)
-            .toolbarBackground(.visible, for: .navigationBar)
-            .task {
+                    .task {
                 points = await auth.loadPoints()
                 await loadUnread()
             }
@@ -332,7 +330,5 @@ struct PointsSheetView: View {
         }
         .navigationTitle("积分明细")
         .navigationBarTitleDisplayMode(.inline)
-        .toolbarBackground(Theme.paper, for: .navigationBar)
-        .toolbarBackground(.visible, for: .navigationBar)
     }
 }

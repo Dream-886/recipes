@@ -89,8 +89,6 @@ struct AdminView: View {
         }
         .navigationTitle("管理员管理")
         .navigationBarTitleDisplayMode(.inline)
-        .toolbarBackground(Theme.paper, for: .navigationBar)
-        .toolbarBackground(.visible, for: .navigationBar)
         .task {
             await loadAll()
         }
@@ -795,9 +793,7 @@ struct AdminUserEditSheet: View {
             }
             .navigationTitle("编辑用户")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbarBackground(Theme.paper, for: .navigationBar)
-            .toolbarBackground(.visible, for: .navigationBar)
-            .toolbar {
+                    .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("保存") { save() }
                         .font(.system(size: 15, weight: .semibold))

@@ -89,8 +89,6 @@ struct RecipeDetailView: View {
         .navigationTitle("菜谱详情")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(.visible, for: .navigationBar)
-        .toolbarBackground(Theme.paper, for: .navigationBar)
-        .toolbarBackground(.visible, for: .navigationBar)
         .toolbar {
             ToolbarItem(placement: .navigationBarTrailing) {
                 if canEdit {
@@ -638,8 +636,6 @@ struct StepTimerSheet: View {
         }
         .navigationTitle("计时")
         .navigationBarTitleDisplayMode(.inline)
-        .toolbarBackground(Theme.paper, for: .navigationBar)
-        .toolbarBackground(.visible, for: .navigationBar)
     }
 
     private func timerButton(_ title: String, icon: String, primary: Bool = false, action: @escaping () -> Void) -> some View {

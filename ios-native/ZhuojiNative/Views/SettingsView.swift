@@ -101,8 +101,6 @@ struct SettingsView: View {
         }
         .navigationTitle("设置")
         .navigationBarTitleDisplayMode(.inline)
-        .toolbarBackground(Theme.paper, for: .navigationBar)
-        .toolbarBackground(.visible, for: .navigationBar)
     }
 
     private func infoRow(label: String, value: String) -> some View {
@@ -187,7 +185,5 @@ struct ChangelogView: View {
         }
         .navigationTitle("更新日志")
         .navigationBarTitleDisplayMode(.inline)
-        .toolbarBackground(Theme.paper, for: .navigationBar)
-        .toolbarBackground(.visible, for: .navigationBar)
     }
 }
