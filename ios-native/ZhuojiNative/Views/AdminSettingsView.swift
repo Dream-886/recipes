@@ -902,6 +902,29 @@ struct ContentSettingsView: View {
     @State private var errorText = ""
     @State private var statusText = ""
 
+    @State private var recEnabled = false
+    @State private var recTitle = ""
+    @State private var recText = ""
+    @State private var recActionType = "none"
+    @State private var recActionValue = ""
+    @State private var recHasStart = false
+    @State private var recStart = Date()
+    @State private var recHasEnd = false
+    @State private var recEnd = Date()
+
+    @State private var actEnabled = false
+    @State private var actTitle = ""
+    @State private var actText = ""
+    @State private var actButtonText = ""
+    @State private var actActionType = "none"
+    @State private var actActionValue = ""
+    @State private var actOnce = true
+    @State private var actHasStart = false
+    @State private var actStart = Date()
+    @State private var actHasEnd = false
+    @State private var actEnd = Date()
+    @State private var savingConfig = false
+
     var body: some View {
         ZStack {
             Theme.paper.ignoresSafeArea()
@@ -970,6 +993,8 @@ struct ContentSettingsView: View {
                         .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(Theme.line, lineWidth: 1))
                         .disabled(busy)
                     }
+
+                    siteConfigSection
                 }
                 .padding(16)
                 .padding(.bottom, 24)
@@ -983,6 +1008,193 @@ struct ContentSettingsView: View {
             if let res: NoticeResponse = try? await APIClient.shared.get("/api/admin/notice") {
                 notice = res.notice
             }
+            await loadSiteConfig()
+        }
+    }
+
+    private var siteConfigSection: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            SectionTitle("首页运营配置")
+
+            VStack(alignment: .leading, spacing: 10) {
+                Toggle("推荐位", isOn: $recEnabled)
+                    .font(.system(size: 14, weight: .semibold))
+                    .tint(Theme.accent)
+                configField { TextField("推荐位标题（最多 40 字）", text: $recTitle) }
+                configField { TextField("推荐位正文（最多 200 字）", text: $recText) }
+                Picker("点击动作", selection: $recActionType) {
+                    Text("不跳转").tag("none")
+                    Text("打开菜谱").tag("recipe")
+                    Text("去广场").tag("square")
+                    Text("打开链接").tag("url")
+                }
+                if recActionType != "none" {
+                    configField {
+                        TextField(recActionType == "url" ? "https://…" : "菜谱 id / 留空", text: $recActionValue)
+                            .textInputAutocapitalization(.never)
+                            .autocorrectionDisabled()
+                    }
+                }
+                dateWindow(startOn: $recHasStart, start: $recStart, endOn: $recHasEnd, end: $recEnd)
+            }
+            .warmCard(radius: 18, padding: 14)
+
+            VStack(alignment: .leading, spacing: 10) {
+                Toggle("活动弹窗", isOn: $actEnabled)
+                    .font(.system(size: 14, weight: .semibold))
+                    .tint(Theme.accent)
+                configField { TextField("活动标题（最多 40 字）", text: $actTitle) }
+                configField { TextField("活动正文（最多 200 字）", text: $actText) }
+                configField { TextField("按钮文字（默认「知道了」）", text: $actButtonText) }
+                Picker("按钮动作", selection: $actActionType) {
+                    Text("不跳转").tag("none")
+                    Text("打开菜谱").tag("recipe")
+                    Text("去广场").tag("square")
+                    Text("打开链接").tag("url")
+                }
+                if actActionType != "none" {
+                    configField {
+                        TextField(actActionType == "url" ? "https://…" : "菜谱 id / 留空", text: $actActionValue)
+                            .textInputAutocapitalization(.never)
+                            .autocorrectionDisabled()
+                    }
+                }
+                Toggle("只显示一次", isOn: $actOnce)
+                    .font(.system(size: 13))
+                    .tint(Theme.accent)
+                dateWindow(startOn: $actHasStart, start: $actStart, endOn: $actHasEnd, end: $actEnd)
+            }
+            .warmCard(radius: 18, padding: 14)
+
+            Button(savingConfig ? "保存中…" : "保存运营配置") {
+                saveSiteConfig()
+            }
+            .font(.system(size: 14, weight: .semibold))
+            .foregroundStyle(.white)
+            .frame(maxWidth: .infinity)
+            .frame(height: 46)
+            .background(Theme.accent)
+            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .disabled(savingConfig)
+        }
+    }
+
+    @ViewBuilder
+    private func configField<Content: View>(@ViewBuilder content: () -> Content) -> some View {
+        content()
+            .font(.system(size: 14))
+            .padding(.horizontal, 12)
+            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+            .background(Theme.card)
+            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .stroke(Theme.line, lineWidth: 1)
+            )
+    }
+
+    private func dateWindow(startOn: Binding<Bool>, start: Binding<Date>, endOn: Binding<Bool>, end: Binding<Date>) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Toggle("设置生效开始时间", isOn: startOn)
+                .font(.system(size: 13))
+                .tint(Theme.accent)
+            if startOn.wrappedValue {
+                DatePicker("开始", selection: start, displayedComponents: [.date, .hourAndMinute])
+                    .font(.system(size: 13))
+            }
+            Toggle("设置生效结束时间", isOn: endOn)
+                .font(.system(size: 13))
+                .tint(Theme.accent)
+            if endOn.wrappedValue {
+                DatePicker("结束", selection: end, displayedComponents: [.date, .hourAndMinute])
+                    .font(.system(size: 13))
+            }
+        }
+    }
+
+    private func loadSiteConfig() async {
+        if let res: SiteConfigResponse = try? await APIClient.shared.get("/api/site/config") {
+            let cfg = res.siteConfig
+            if let rec = cfg?.recommend {
+                recEnabled = rec.enabled ?? false
+                recTitle = rec.title ?? ""
+                recText = rec.text ?? ""
+                let type = rec.actionType ?? "none"
+                recActionType = ["none", "recipe", "square", "url"].contains(type) ? type : "none"
+                recActionValue = rec.actionValue ?? ""
+                let start = rec.startAt ?? 0
+                let end = rec.endAt ?? 0
+                recHasStart = start > 0
+                if start > 0 { recStart = Date(timeIntervalSince1970: start / 1000) }
+                recHasEnd = end > 0
+                if end > 0 { recEnd = Date(timeIntervalSince1970: end / 1000) }
+            }
+            if let act = cfg?.activity {
+                actEnabled = act.enabled ?? false
+                actTitle = act.title ?? ""
+                actText = act.text ?? ""
+                actButtonText = act.buttonText ?? ""
+                let type = act.actionType ?? "none"
+                actActionType = ["none", "recipe", "square", "url"].contains(type) ? type : "none"
+                actActionValue = act.actionValue ?? ""
+                actOnce = act.once ?? true
+                let start = act.startAt ?? 0
+                let end = act.endAt ?? 0
+                actHasStart = start > 0
+                if start > 0 { actStart = Date(timeIntervalSince1970: start / 1000) }
+                actHasEnd = end > 0
+                if end > 0 { actEnd = Date(timeIntervalSince1970: end / 1000) }
+            }
+        }
+    }
+
+    private func saveSiteConfig() {
+        if savingConfig { return }
+        savingConfig = true
+        errorText = ""
+        let recStartMs = recHasStart ? recStart.timeIntervalSince1970 * 1000 : 0
+        let recEndMs = recHasEnd ? recEnd.timeIntervalSince1970 * 1000 : 0
+        let actStartMs = actHasStart ? actStart.timeIntervalSince1970 * 1000 : 0
+        let actEndMs = actHasEnd ? actEnd.timeIntervalSince1970 * 1000 : 0
+        let body = SiteConfigSaveBody(
+            siteConfig: SiteConfigPayload(
+                recommend: SiteRecommendPayload(
+                    enabled: recEnabled,
+                    title: recTitle.trimmingCharacters(in: .whitespacesAndNewlines),
+                    text: recText.trimmingCharacters(in: .whitespacesAndNewlines),
+                    actionType: recActionType,
+                    actionValue: recActionValue.trimmingCharacters(in: .whitespacesAndNewlines),
+                    startAt: recStartMs,
+                    endAt: recEndMs
+                ),
+                activity: SiteActivityPayload(
+                    enabled: actEnabled,
+                    title: actTitle.trimmingCharacters(in: .whitespacesAndNewlines),
+                    text: actText.trimmingCharacters(in: .whitespacesAndNewlines),
+                    buttonText: actButtonText.trimmingCharacters(in: .whitespacesAndNewlines),
+                    actionType: actActionType,
+                    actionValue: actActionValue.trimmingCharacters(in: .whitespacesAndNewlines),
+                    startAt: actStartMs,
+                    endAt: actEndMs,
+                    once: actOnce
+                )
+            )
+        )
+        Task { @MainActor in
+            do {
+                let res: SiteConfigSaveResponse = try await APIClient.shared.post("/api/admin/site/config", body: body)
+                if res.siteConfig != nil {
+                    statusText = "运营配置已保存"
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
+                        if statusText == "运营配置已保存" { statusText = "" }
+                    }
+                }
+            } catch let error as APIClient.APIError {
+                errorText = error.message
+            } catch {
+                errorText = "保存失败，稍后再试"
+            }
+            savingConfig = false
         }
     }
 

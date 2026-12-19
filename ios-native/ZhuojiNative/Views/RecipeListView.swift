@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 enum RecipeScope: Equatable {
     case mine
@@ -30,6 +31,8 @@ struct RecipeListView: View {
     @EnvironmentObject private var auth: AuthStore
 
     let scope: RecipeScope
+    var siteConfig: SiteConfig? = nil
+    var onGoSquare: (() -> Void)? = nil
 
     @State private var all: [Recipe] = []
     @State private var loading = true
@@ -46,6 +49,9 @@ struct RecipeListView: View {
                 ScrollView {
                     VStack(spacing: 14) {
                         searchBar
+                        if scope == .mine {
+                            recommendCard
+                        }
                         content
                     }
                     .padding(.horizontal, 16)
@@ -128,6 +134,77 @@ struct RecipeListView: View {
         .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
         .overlay(
             RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .stroke(Theme.line, lineWidth: 1)
+        )
+    }
+
+    private var activeRecommend: SiteRecommend? {
+        guard let rec = siteConfig?.recommend,
+              rec.enabled == true,
+              withinTimeWindow(rec.startAt, rec.endAt),
+              !((rec.title ?? "").isEmpty && (rec.text ?? "").isEmpty) else { return nil }
+        return rec
+    }
+
+    @ViewBuilder
+    private var recommendCard: some View {
+        if let rec = activeRecommend {
+            if rec.actionType == "recipe",
+               let id = rec.actionValue,
+               let target = all.first(where: { $0.id == id }) {
+                NavigationLink(value: target) {
+                    recommendCardContent(rec)
+                }
+                .buttonStyle(.plain)
+            } else {
+                Button {
+                    let type = rec.actionType ?? "none"
+                    let value = (rec.actionValue ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+                    if type == "url", let url = URL(string: value), url.scheme == "http" || url.scheme == "https" {
+                        UIApplication.shared.open(url)
+                    } else if type == "square" {
+                        onGoSquare?()
+                    }
+                } label: {
+                    recommendCardContent(rec)
+                }
+                .buttonStyle(.plain)
+            }
+        }
+    }
+
+    private func recommendCardContent(_ rec: SiteRecommend) -> some View {
+        HStack(alignment: .top, spacing: 12) {
+            VStack(alignment: .leading, spacing: 4) {
+                if let title = rec.title, !title.isEmpty {
+                    Text(title)
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(Theme.ink)
+                        .multilineTextAlignment(.leading)
+                }
+                if let text = rec.text, !text.isEmpty {
+                    Text(text)
+                        .font(.system(size: 12))
+                        .lineSpacing(2)
+                        .foregroundStyle(Theme.muted)
+                        .multilineTextAlignment(.leading)
+                        .lineLimit(3)
+                }
+            }
+            Spacer(minLength: 0)
+            if (rec.actionType ?? "none") != "none" {
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(Theme.accent)
+                    .padding(.top, 3)
+            }
+        }
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Theme.paperDeep)
+        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
                 .stroke(Theme.line, lineWidth: 1)
         )
     }

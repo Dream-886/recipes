@@ -230,3 +230,40 @@ struct SiteConfig: Codable {
 struct SiteConfigResponse: Codable {
     let siteConfig: SiteConfig?
 }
+
+
+struct SiteRecommendPayload: Encodable {
+    let enabled: Bool
+    let title: String
+    let text: String
+    let actionType: String
+    let actionValue: String
+    let startAt: Double
+    let endAt: Double
+}
+
+struct SiteActivityPayload: Encodable {
+    let enabled: Bool
+    let title: String
+    let text: String
+    let buttonText: String
+    let actionType: String
+    let actionValue: String
+    let startAt: Double
+    let endAt: Double
+    let once: Bool
+}
+
+struct SiteConfigPayload: Encodable {
+    let recommend: SiteRecommendPayload
+    let activity: SiteActivityPayload
+}
+
+struct SiteConfigSaveBody: Encodable {
+    let siteConfig: SiteConfigPayload
+}
+
+struct SiteConfigSaveResponse: Codable {
+    let ok: Bool?
+    let siteConfig: SiteConfig?
+}
