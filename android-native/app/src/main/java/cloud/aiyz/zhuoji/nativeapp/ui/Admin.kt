@@ -28,11 +28,13 @@ import java.net.URLEncoder
 
 data class AdminUserRow(
     val id: String, val username: String, val nick: String, val points: Int,
-    val role: String, val status: Int, val approved: Int, val title: String, val recipeCount: Int
+    val role: String, val status: Int, val approved: Int, val title: String, val recipeCount: Int,
+    val avatar: String = ""
 )
 fun parseAdminUser(o: JSONObject): AdminUserRow = AdminUserRow(
     o.s("id"), o.s("username"), o.s("nick"), o.i("points"), o.s("role").ifEmpty { "user" },
-    o.i("status"), if (o.has("approved")) o.i("approved") else 1, o.s("title"), o.i("recipe_count")
+    o.i("status"), if (o.has("approved")) o.i("approved") else 1, o.s("title"), o.i("recipe_count"),
+    o.s("avatar")
 )
 data class AdminRecipeRow(val id: String, val title: String, val authorName: String, val deleted: Int, val updatedAt: Double)
 data class AuditLog(val id: String, val actorName: String, val action: String, val target: String, val detail: String, val createdAt: Double)
@@ -105,6 +107,11 @@ fun AdminScreen(onBack: () -> Unit, onEditUser: (AdminUserRow) -> Unit, onOpenSu
                         users.forEach { u ->
                             Column(Modifier.fillMaxWidth().softCard(skin).padding(14.dp)) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
+                                    AvatarCircle(
+                                        ApiUser(id = u.id, username = u.username, nick = u.nick, avatar = u.avatar),
+                                        38.dp
+                                    )
+                                    Spacer(Modifier.width(10.dp))
                                     Column(Modifier.weight(1f)) {
                                         Text(u.nick.ifEmpty { u.username }, color = skin.ink, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
                                         Text("@${u.username} · ${u.points} 积分 · ${u.recipeCount} 道菜" + (if (u.title.isNotBlank()) " · ${u.title}" else ""), color = skin.muted, fontSize = 12.sp, modifier = Modifier.padding(top = 3.dp))
@@ -115,13 +122,16 @@ fun AdminScreen(onBack: () -> Unit, onEditUser: (AdminUserRow) -> Unit, onOpenSu
                                         ).joinToString(" · ")
                                         if (statusText.isNotEmpty()) Text(statusText, color = skin.accent, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 4.dp))
                                     }
-                                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                        SmallAction("编辑", skin) { onEditUser(u) }
-                                        if (u.approved == 0) SmallAction("通过", skin) { runAction { Api.post("/api/admin/users/${u.id}", JSONObject().put("approved", 1)) } }
-                                        if (u.status == 0) SmallAction("启用", skin) { runAction { Api.post("/api/admin/users/${u.id}", JSONObject().put("status", 1)) } }
-                                        else SmallAction("禁用", skin) { runAction { Api.post("/api/admin/users/${u.id}", JSONObject().put("status", 0)) } }
-                                        SmallAction("删除", skin, danger = true) { pendingDeleteUser = u }
-                                    }
+                                }
+                                Row(
+                                    Modifier.fillMaxWidth().padding(top = 10.dp).horizontalScroll(rememberScrollState()),
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    SmallAction("编辑", skin) { onEditUser(u) }
+                                    if (u.approved == 0) SmallAction("通过", skin) { runAction { Api.post("/api/admin/users/${u.id}", JSONObject().put("approved", 1)) } }
+                                    if (u.status == 0) SmallAction("启用", skin) { runAction { Api.post("/api/admin/users/${u.id}", JSONObject().put("status", 1)) } }
+                                    else SmallAction("禁用", skin) { runAction { Api.post("/api/admin/users/${u.id}", JSONObject().put("status", 0)) } }
+                                    SmallAction("删除", skin, danger = true) { pendingDeleteUser = u }
                                 }
                             }
                         }

@@ -9,6 +9,15 @@ struct ChangelogEntry: Identifiable {
 
 let ZHUOJI_CHANGELOG: [ChangelogEntry] = [
     ChangelogEntry(
+        version: "1.3.9",
+        time: "2026-12-20 00:52",
+        items: [
+            "菜谱分享长图按网页版 1:1 重做：白底排版，右上角暖纸品牌小签（灼 · 灼记／百味配方·一同共享），标题与份量耗时，食材带引导线、做法带绿色圆点序号、备注完整显示，高度随内容自适应；复制文字也与网页端保持一致。",
+            "管理员后台「用户」列表显示用户头像，未设置头像时显示昵称首字。",
+            "「我的」主页删除「积分明细」菜单行，直接点三格统计里的「积分」即可进入积分明细页。",
+        ]
+    ),
+    ChangelogEntry(
         version: "1.3.8",
         time: "2026-12-20 00:35",
         items: [

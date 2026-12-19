@@ -125,101 +125,338 @@ struct RecipeShareView: View {
 }
 
 private func recipeShareText(_ recipe: Recipe) -> String {
-    var lines: [String] = [recipe.title]
-    let meta = [recipe.time.isEmpty ? nil : fmtShareTime(recipe.time), recipe.servings.isEmpty ? nil : recipe.servings, recipe.authorName.isEmpty ? nil : recipe.authorName].compactMap { $0 }.joined(separator: " · ")
+    // 与网页端 lib/format.js 的 asText 保持同一套复制文字。
+    var lines: [String] = [recipe.title.isEmpty ? "未命名菜谱" : recipe.title]
+    let meta = [recipe.servings, recipe.time.isEmpty ? "" : fmtShareTime(recipe.time)].filter { !$0.isEmpty }.joined(separator: " · ")
     if !meta.isEmpty { lines.append(meta) }
-    if !recipe.ingredients.isEmpty {
+    let ingredients = recipe.ingredients.filter { !$0.name.isEmpty }
+    if !ingredients.isEmpty {
         lines.append("")
         lines.append("【食材】")
-        for item in recipe.ingredients { lines.append("- \(item.name) \(item.amount)".trimmingCharacters(in: .whitespaces)) }
+        for item in ingredients {
+            lines.append(item.amount.isEmpty ? item.name : "\(item.name) \(item.amount)")
+        }
     }
-    if !recipe.steps.isEmpty {
+    let steps = recipe.steps.filter { !$0.isEmpty }
+    if !steps.isEmpty {
         lines.append("")
         lines.append("【做法】")
-        for (i, step) in recipe.steps.enumerated() { lines.append("\(i + 1). \(step)") }
+        for (i, step) in steps.enumerated() { lines.append("\(i + 1). \(step)") }
     }
     if !recipe.notes.isEmpty {
         lines.append("")
         lines.append("【备注】")
         lines.append(recipe.notes)
     }
-    lines.append("")
-    lines.append("—— 来自灼记 app.aiyz.cloud")
     return lines.joined(separator: "\n")
+}
+
+// ── 菜谱长图：1:1 对照网页端 lib/share.js 的 renderRecipeImage() ──
+// 750 宽、白底、左右 48 留白；右上角暖纸品牌小签（灼记 · 百味配方／一同共享）；
+// 标题 + 份量耗时 + 食材（引导线）+ 做法（绿色圆点序号）+ 备注；高度随内容自适应。
+
+private enum ShareCard {
+    static let width: CGFloat = 750
+    static let padding: CGFloat = 48
+    static let contentWidth: CGFloat = width - padding * 2
+    static let ink = UIColor(red: 0x11 / 255.0, green: 0x11 / 255.0, blue: 0x11 / 255.0, alpha: 1)
+    static let metaGray = UIColor(red: 0x8a / 255.0, green: 0x8a / 255.0, blue: 0x8e / 255.0, alpha: 1)
+    static let ingredientInk = UIColor(red: 0x33 / 255.0, green: 0x33 / 255.0, blue: 0x33 / 255.0, alpha: 1)
+    static let secondGray = UIColor(red: 0x66 / 255.0, green: 0x66 / 255.0, blue: 0x66 / 255.0, alpha: 1)
+    static let stepInk = UIColor(red: 0x22 / 255.0, green: 0x22 / 255.0, blue: 0x22 / 255.0, alpha: 1)
+    static let noteGray = UIColor(red: 0x66 / 255.0, green: 0x66 / 255.0, blue: 0x66 / 255.0, alpha: 1)
+    static let guideLine = UIColor(red: 0xe5 / 255.0, green: 0xe5 / 255.0, blue: 0xe5 / 255.0, alpha: 1)
+    static let stepGreen = UIColor(red: 0x07 / 255.0, green: 0xc1 / 255.0, blue: 0x60 / 255.0, alpha: 1)
+    static let brandBg = UIColor(red: 0xf7 / 255.0, green: 0xf5 / 255.0, blue: 0xf1 / 255.0, alpha: 1)
+    static let brandBorder = UIColor(red: 0xec / 255.0, green: 0xec / 255.0, blue: 0xec / 255.0, alpha: 1)
+    static let titleFont = UIFont.systemFont(ofSize: 46, weight: .bold)
+    static let metaFont = UIFont.systemFont(ofSize: 26, weight: .regular)
+    static let headingFont = UIFont.systemFont(ofSize: 30, weight: .semibold)
+    static let itemFont = UIFont.systemFont(ofSize: 28, weight: .regular)
+    static let noteFont = UIFont.systemFont(ofSize: 25, weight: .regular)
+    static let titleLine: CGFloat = 46 * 1.4
+    static let metaLine: CGFloat = 26 * 1.6
+    static let headingLine: CGFloat = 30 * 1.6
+    static let itemLine: CGFloat = 28 * 1.75
+    static let noteLine: CGFloat = 25 * 1.7
+}
+
+private enum ShareBrand {
+    static let padTop: CGFloat = 13
+    static let padLeft: CGFloat = 14
+    static let padRight: CGFloat = 18
+    static let gap: CGFloat = 14
+    static let logo: CGFloat = 56
+    static let logoRadius: CGFloat = 15
+    static let nameSize: CGFloat = 34
+    static let nameTracking: CGFloat = 5
+    static let lineSize: CGFloat = 16
+    static let lineTracking: CGFloat = 1.5
+    static let lineGap: CGFloat = 5
+    static let radius: CGFloat = 20
+    static let textH: CGFloat = nameSize * 1.15 + lineGap + lineSize * 1.45 * 2
+
+    static var box: (width: CGFloat, height: CGFloat) {
+        let nameFont = UIFont.systemFont(ofSize: nameSize, weight: .heavy)
+        let lineFont = UIFont.systemFont(ofSize: lineSize, weight: .regular)
+        let nameW = trackedWidth("灼记", font: nameFont, tracking: nameTracking)
+        let lineW = max(
+            trackedWidth("百味配方", font: lineFont, tracking: lineTracking),
+            trackedWidth("一同共享", font: lineFont, tracking: lineTracking)
+        )
+        let textW = max(nameW, lineW)
+        let width = padLeft + logo + gap + textW + padRight
+        let height = max(logo, textH) + padTop * 2
+        return (width, height)
+    }
+}
+
+private func shareSerifFont(_ size: CGFloat, weight: UIFont.Weight) -> UIFont {
+    if let font = UIFont(name: "STSongti-SC-Bold", size: size) { return font }
+    let base = UIFont.systemFont(ofSize: size, weight: weight)
+    if let descriptor = base.fontDescriptor.withDesign(.serif) { return UIFont(descriptor: descriptor, size: size) }
+    return base
+}
+
+private func shareTextWidth(_ text: String, font: UIFont) -> CGFloat {
+    (text as NSString).size(withAttributes: [.font: font]).width
+}
+
+private func trackedWidth(_ text: String, font: UIFont, tracking: CGFloat) -> CGFloat {
+    var total: CGFloat = 0
+    var count = 0
+    for ch in text {
+        total += shareTextWidth(String(ch), font: font)
+        count += 1
+    }
+    if count > 1 { total += tracking * CGFloat(count - 1) }
+    return total
+}
+
+/// 与网页端 wrapText 完全同规则：英文/数字整词不拆，中文按字断，标点不站行首。
+private func shareWrap(_ text: String, maxWidth: CGFloat, font: UIFont) -> [String] {
+    if text.isEmpty { return [""] }
+    var lines: [String] = []
+    var current = ""
+    var wordStart = -1
+    let wordChars = Set("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789.,%()-")
+    let noLineStart = Set("，。、；：！？）】」』%…")
+    func push(_ line: String) {
+        if !line.isEmpty { lines.append(line) }
+    }
+    for ch in text {
+        let word = wordChars.contains(ch)
+        if word && wordStart < 0 { wordStart = current.count }
+        if !word { wordStart = -1 }
+        current.append(ch)
+        if shareTextWidth(current, font: font) <= maxWidth { continue }
+        if word && wordStart > 0 {
+            let head = String(current.prefix(wordStart))
+            let tail = String(current.dropFirst(wordStart))
+            push(head)
+            current = tail
+            continue
+        }
+        if let last = current.last, noLineStart.contains(last) {
+            push(current)
+            current = ""
+            continue
+        }
+        let overflow = String(current.last ?? Character(" "))
+        let rest = String(current.dropLast())
+        push(rest)
+        current = overflow
+    }
+    push(current)
+    return lines.isEmpty ? [""] : lines
+}
+
+private enum ShareCardItem {
+    case title([String], CGFloat)
+    case meta([String], CGFloat)
+    case heading(String, CGFloat)
+    case ingredient(name: String, amount: String, y: CGFloat)
+    case step(index: Int, lines: [String], y: CGFloat)
+    case note([String], CGFloat)
+}
+
+private func layoutShareCard(_ recipe: Recipe) -> (items: [ShareCardItem], height: CGFloat) {
+    var items: [ShareCardItem] = []
+    let brand = ShareBrand.box
+    var y: CGFloat = 0
+
+    let titleText = recipe.title.isEmpty ? "未命名菜谱" : recipe.title
+    let titleLines = shareWrap(titleText, maxWidth: max(120, ShareCard.contentWidth - brand.width - 24), font: ShareCard.titleFont)
+    items.append(.title(titleLines, y))
+    y += CGFloat(titleLines.count) * ShareCard.titleLine
+
+    let metaText = [recipe.servings, recipe.time.isEmpty ? "" : fmtShareTime(recipe.time)]
+        .filter { !$0.isEmpty }
+        .joined(separator: " · ")
+    if !metaText.isEmpty {
+        let lines = shareWrap(metaText, maxWidth: ShareCard.contentWidth, font: ShareCard.metaFont)
+        items.append(.meta(lines, y))
+        y += CGFloat(lines.count) * ShareCard.metaLine
+    }
+
+    let ingredients = recipe.ingredients.filter { !$0.name.isEmpty }
+    if !ingredients.isEmpty {
+        if y > 0 { y += 26 }
+        items.append(.heading("食材", y))
+        y += ShareCard.headingLine + 26
+        for item in ingredients {
+            items.append(.ingredient(name: item.name, amount: item.amount, y: y))
+            y += ShareCard.itemLine
+        }
+    }
+
+    let steps = recipe.steps.filter { !$0.isEmpty }
+    if !steps.isEmpty {
+        if y > 0 { y += 26 }
+        items.append(.heading("做法", y))
+        y += ShareCard.headingLine + 26
+        for (i, step) in steps.enumerated() {
+            let lines = shareWrap(step, maxWidth: ShareCard.contentWidth - 46, font: ShareCard.itemFont)
+            items.append(.step(index: i + 1, lines: lines, y: y))
+            y += CGFloat(lines.count) * ShareCard.itemLine
+        }
+    }
+
+    if !recipe.notes.isEmpty {
+        if y > 0 { y += 26 }
+        items.append(.heading("备注", y))
+        y += ShareCard.headingLine + 26
+        let lines = shareWrap(recipe.notes, maxWidth: ShareCard.contentWidth, font: ShareCard.noteFont)
+        items.append(.note(lines, y))
+        y += CGFloat(lines.count) * ShareCard.noteLine
+    }
+
+    let height = max(600, ceil(y + ShareCard.padding * 2))
+    return (items, height)
+}
+
+private func shareDrawText(_ text: String, x: CGFloat, top: CGFloat, font: UIFont, color: UIColor) {
+    (text as NSString).draw(
+        at: CGPoint(x: x, y: top),
+        withAttributes: [.font: font, .foregroundColor: color]
+    )
+}
+
+private func shareDrawTracked(_ text: String, x: CGFloat, top: CGFloat, font: UIFont, color: UIColor, tracking: CGFloat) {
+    var cursor = x
+    for ch in text {
+        let part = String(ch)
+        shareDrawText(part, x: cursor, top: top, font: font, color: color)
+        cursor += shareTextWidth(part, font: font) + tracking
+    }
+}
+
+private func shareDrawBrand(canvasWidth: CGFloat) {
+    let box = ShareBrand.box
+    let x = canvasWidth - ShareCard.padding - box.width
+    let y = ShareCard.padding
+    let path = UIBezierPath(roundedRect: CGRect(x: x, y: y, width: box.width, height: box.height), cornerRadius: ShareBrand.radius)
+    ShareCard.brandBg.setFill()
+    path.fill()
+    ShareCard.brandBorder.setStroke()
+    path.lineWidth = 1
+    path.stroke()
+
+    let logoRect = CGRect(
+        x: x + ShareBrand.padLeft,
+        y: y + (box.height - ShareBrand.logo) / 2,
+        width: ShareBrand.logo,
+        height: ShareBrand.logo
+    )
+    let logoPath = UIBezierPath(roundedRect: logoRect, cornerRadius: ShareBrand.logoRadius)
+    ShareCard.ink.setFill()
+    logoPath.fill()
+
+    let stampFont = shareSerifFont(34, weight: .bold)
+    let stampAttrs: [NSAttributedString.Key: Any] = [.font: stampFont, .foregroundColor: UIColor.white]
+    let stamp = "灼" as NSString
+    let stampSize = stamp.size(withAttributes: stampAttrs)
+    stamp.draw(
+        at: CGPoint(x: logoRect.midX - stampSize.width / 2, y: logoRect.midY - stampSize.height / 2 + 1),
+        withAttributes: stampAttrs
+    )
+
+    let textX = logoRect.maxX + ShareBrand.gap
+    var ty = y + (box.height - ShareBrand.textH) / 2
+    shareDrawTracked("灼记", x: textX, top: ty, font: UIFont.systemFont(ofSize: ShareBrand.nameSize, weight: .heavy), color: ShareCard.ink, tracking: ShareBrand.nameTracking)
+    ty += ShareBrand.nameSize * 1.15 + ShareBrand.lineGap
+    let lineFont = UIFont.systemFont(ofSize: ShareBrand.lineSize, weight: .regular)
+    shareDrawTracked("百味配方", x: textX, top: ty, font: lineFont, color: ShareCard.metaGray, tracking: ShareBrand.lineTracking)
+    ty += ShareBrand.lineSize * 1.45
+    shareDrawTracked("一同共享", x: textX, top: ty, font: lineFont, color: ShareCard.metaGray, tracking: ShareBrand.lineTracking)
 }
 
 @MainActor
 private func buildRecipeCardImage(_ recipe: Recipe) async -> UIImage? {
-    var cover: UIImage?
-    if let id = recipe.coverId, let url = APIClient.shared.photoURL(id, thumb: false),
-       let (data, _) = try? await URLSession.shared.data(from: url) {
-        cover = UIImage(data: data)
-    }
-    let size = CGSize(width: 1080, height: 1350)
+    let layout = layoutShareCard(recipe)
+    let size = CGSize(width: ShareCard.width, height: layout.height)
     let renderer = UIGraphicsImageRenderer(size: size)
-    return renderer.image { ctx in
-        let c = ctx.cgContext
-        UIColor(red: 0.969, green: 0.961, blue: 0.945, alpha: 1).setFill()
-        c.fill(CGRect(origin: .zero, size: size))
-        var y: CGFloat = 64
-        if let cover {
-            let rect = CGRect(x: 0, y: 0, width: 1080, height: 430)
-            let scale = max(rect.width / cover.size.width, rect.height / cover.size.height)
-            let w = cover.size.width * scale, h = cover.size.height * scale
-            c.saveGState()
-            c.clip(to: rect)
-            cover.draw(in: CGRect(x: rect.midX - w / 2, y: rect.midY - h / 2, width: w, height: h))
-            c.restoreGState()
-            y = 466
-        }
-        func draw(_ text: String, x: CGFloat, y: CGFloat, w: CGFloat, h: CGFloat, font: UIFont, color: UIColor) {
-            let p = NSMutableParagraphStyle()
-            p.lineSpacing = 6
-            p.lineBreakMode = .byWordWrapping
-            (text as NSString).draw(in: CGRect(x: x, y: y, width: w, height: h), withAttributes: [.font: font, .foregroundColor: color, .paragraphStyle: p])
-        }
-        let brandColor = UIColor(red: 0.702, green: 0.353, blue: 0.212, alpha: 1)
-        let ink = UIColor(red: 0.17, green: 0.13, blue: 0.11, alpha: 1)
-        let muted = UIColor(red: 0.54, green: 0.49, blue: 0.45, alpha: 1)
-        draw("灼 记", x: 72, y: y, w: 260, h: 50, font: UIFont.systemFont(ofSize: 34, weight: .bold), color: brandColor)
-        draw("百味配方 · 一同共享", x: 250, y: y + 8, w: 500, h: 36, font: UIFont.systemFont(ofSize: 22, weight: .medium), color: muted)
-        y += 66
-        draw(recipe.title, x: 72, y: y, w: 936, h: 140, font: UIFont.systemFont(ofSize: 54, weight: .bold), color: ink)
-        y += 142
-        let meta = [recipe.time.isEmpty ? nil : fmtShareTime(recipe.time), recipe.servings.isEmpty ? nil : recipe.servings, recipe.authorName.isEmpty ? nil : recipe.authorName].compactMap { $0 }.joined(separator: " · ")
-        if !meta.isEmpty {
-            draw(meta, x: 72, y: y, w: 936, h: 40, font: UIFont.systemFont(ofSize: 26, weight: .medium), color: brandColor)
-            y += 52
-        }
-        // 分割线
-        UIColor(red: 0.86, green: 0.82, blue: 0.77, alpha: 1).setFill()
-        c.fill(CGRect(x: 72, y: y, width: 936, height: 2))
-        y += 26
-        if !recipe.ingredients.isEmpty {
-            draw("食材", x: 72, y: y, w: 300, h: 40, font: UIFont.systemFont(ofSize: 30, weight: .bold), color: ink)
-            y += 46
-            for item in recipe.ingredients.prefix(6) {
-                draw("· \(item.name)", x: 72, y: y, w: 600, h: 36, font: UIFont.systemFont(ofSize: 25), color: ink)
-                draw(item.amount, x: 700, y: y, w: 308, h: 36, font: UIFont.systemFont(ofSize: 25), color: muted)
-                y += 38
+    return renderer.image { _ in
+        UIColor.white.setFill()
+        UIRectFill(CGRect(origin: .zero, size: size))
+        shareDrawBrand(canvasWidth: size.width)
+
+        for item in layout.items {
+            switch item {
+            case .title(let lines, let y):
+                for (i, line) in lines.enumerated() {
+                    shareDrawText(line, x: ShareCard.padding, top: ShareCard.padding + y + CGFloat(i) * ShareCard.titleLine, font: ShareCard.titleFont, color: ShareCard.ink)
+                }
+            case .meta(let lines, let y):
+                for (i, line) in lines.enumerated() {
+                    shareDrawText(line, x: ShareCard.padding, top: ShareCard.padding + y + CGFloat(i) * ShareCard.metaLine, font: ShareCard.metaFont, color: ShareCard.metaGray)
+                }
+            case .heading(let text, let y):
+                shareDrawText(text, x: ShareCard.padding, top: ShareCard.padding + y, font: ShareCard.headingFont, color: ShareCard.ink)
+            case .ingredient(let name, let amount, let y):
+                let top = ShareCard.padding + y
+                shareDrawText(name, x: ShareCard.padding, top: top, font: ShareCard.itemFont, color: ShareCard.ingredientInk)
+                let nameW = shareTextWidth(name, font: ShareCard.itemFont)
+                let amountW = shareTextWidth(amount, font: ShareCard.itemFont)
+                let lineStart = ShareCard.padding + nameW + 16
+                let lineEnd = ShareCard.width - ShareCard.padding - amountW - 16
+                if lineEnd > lineStart {
+                    let linePath = UIBezierPath()
+                    let ly = top + 28 * 0.72
+                    linePath.move(to: CGPoint(x: lineStart, y: ly))
+                    linePath.addLine(to: CGPoint(x: lineEnd, y: ly))
+                    ShareCard.guideLine.setStroke()
+                    linePath.lineWidth = 1
+                    linePath.stroke()
+                }
+                if !amount.isEmpty {
+                    shareDrawText(amount, x: ShareCard.width - ShareCard.padding - amountW, top: top, font: ShareCard.itemFont, color: ShareCard.secondGray)
+                }
+            case .step(let index, let lines, let y):
+                let top = ShareCard.padding + y
+                let radius: CGFloat = 15
+                let cy = top + 28 * 0.62
+                let circle = UIBezierPath(ovalIn: CGRect(x: ShareCard.padding, y: cy - radius, width: radius * 2, height: radius * 2))
+                ShareCard.stepGreen.setFill()
+                circle.fill()
+                let numFont = UIFont.systemFont(ofSize: 16, weight: .semibold)
+                let numAttrs: [NSAttributedString.Key: Any] = [.font: numFont, .foregroundColor: UIColor.white]
+                let num = String(index) as NSString
+                let numSize = num.size(withAttributes: numAttrs)
+                num.draw(
+                    at: CGPoint(x: ShareCard.padding + radius - numSize.width / 2, y: cy + 1 - numSize.height / 2),
+                    withAttributes: numAttrs
+                )
+                let textLeft = ShareCard.padding + radius * 2 + 16
+                for (i, line) in lines.enumerated() {
+                    shareDrawText(line, x: textLeft, top: top + CGFloat(i) * ShareCard.itemLine, font: ShareCard.itemFont, color: ShareCard.stepInk)
+                }
+            case .note(let lines, let y):
+                for (i, line) in lines.enumerated() {
+                    shareDrawText(line, x: ShareCard.padding, top: ShareCard.padding + y + CGFloat(i) * ShareCard.noteLine, font: ShareCard.noteFont, color: ShareCard.noteGray)
+                }
             }
-            if recipe.ingredients.count > 6 {
-                draw("等共 \(recipe.ingredients.count) 种食材", x: 72, y: y, w: 500, h: 34, font: UIFont.systemFont(ofSize: 22), color: muted)
-                y += 38
-            }
-            y += 16
         }
-        if !recipe.steps.isEmpty {
-            draw("做法", x: 72, y: y, w: 300, h: 40, font: UIFont.systemFont(ofSize: 30, weight: .bold), color: ink)
-            y += 46
-            for (i, step) in recipe.steps.prefix(4).enumerated() {
-                let remaining = 1260 - y
-                if remaining < 60 { break }
-                draw("\(i + 1). \(step)", x: 72, y: y, w: 936, h: min(96, remaining), font: UIFont.systemFont(ofSize: 24), color: ink)
-                y += 72
-            }
-        }
-        draw("灼记 · app.aiyz.cloud", x: 72, y: 1284, w: 936, h: 38, font: UIFont.systemFont(ofSize: 22, weight: .medium), color: muted)
     }
 }
 

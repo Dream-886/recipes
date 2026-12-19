@@ -233,9 +233,10 @@ struct AdminUserRow: Codable, Identifiable {
     let approved: Int
     let title: String
     let recipeCount: Int
+    let avatar: String
 
     enum CodingKeys: String, CodingKey {
-        case id, username, nick, points, role, status, approved, title
+        case id, username, nick, points, role, status, approved, title, avatar
         case recipeCount = "recipe_count"
     }
 
@@ -250,6 +251,7 @@ struct AdminUserRow: Codable, Identifiable {
         approved = flexInt(c, .approved) ?? 1
         title = (try? c.decodeIfPresent(String.self, forKey: .title)) ?? ""
         recipeCount = flexInt(c, .recipeCount) ?? 0
+        avatar = (try? c.decodeIfPresent(String.self, forKey: .avatar)) ?? ""
     }
 }
 

@@ -145,7 +145,15 @@ struct ProfileView: View {
             divider
             statCell(value: "\(auth.stats?.total ?? 0)", label: "库里的菜")
             divider
-            statCell(value: "\(auth.user?.points ?? 0)", label: "积分", accent: true)
+            Button {
+                Task {
+                    points = await auth.loadPoints()
+                    showPoints = true
+                }
+            } label: {
+                statCell(value: "\(auth.user?.points ?? 0)", label: "积分", accent: true)
+            }
+            .buttonStyle(.plain)
         }
         .frame(height: 76)
         .background(Theme.card)
@@ -214,13 +222,6 @@ struct ProfileView: View {
 
     private var actionRows: some View {
         VStack(spacing: 0) {
-            Button {
-                showPoints = true
-            } label: {
-                rowLabel(icon: "star.circle", title: "积分明细", color: Theme.ink, iconColor: Theme.accent)
-            }
-            .buttonStyle(.plain)
-            Rectangle().fill(Theme.line).frame(height: 1).padding(.leading, 52)
             NavigationLink {
                 ShareView()
             } label: {

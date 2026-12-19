@@ -80,7 +80,9 @@ fun ProfileScreen(
                     Row(Modifier.fillMaxWidth().softCard(skin).padding(vertical = 14.dp)) {
                         StatCell("${AuthStore.stats?.mine ?: 0}", "我加的", skin, Modifier.weight(1f))
                         StatCell("${AuthStore.stats?.total ?: 0}", "库里的菜", skin, Modifier.weight(1f))
-                        StatCell("${user.points}", "积分", skin, Modifier.weight(1f), accent = true)
+                        PressBox(onClick = onPoints, modifier = Modifier.weight(1f), pressedScale = 0.97f) {
+                            StatCell("${user.points}", "积分", skin, Modifier.fillMaxWidth(), accent = true)
+                        }
                     }
                     if (!user.approved) {
                         Text("账号正在等待管理员审核", color = skin.danger, fontSize = 13.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(horizontal = 4.dp))
@@ -99,8 +101,6 @@ fun ProfileScreen(
                     }
                     // 其他
                     Column(Modifier.fillMaxWidth().softCard(skin)) {
-                        ProfileRow("积分明细", Icons.Filled.Star, skin, onClick = onPoints)
-                        RowLine(skin)
                         ProfileRow("分享给朋友", Icons.Filled.Share, skin, onClick = onShare)
                         RowLine(skin)
                         ProfileRow("退出登录", Icons.Filled.ExitToApp, skin, tint = skin.danger, onClick = { showLogout = true })

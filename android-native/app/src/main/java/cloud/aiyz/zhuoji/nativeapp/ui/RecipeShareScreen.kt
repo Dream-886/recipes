@@ -6,7 +6,6 @@ import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color as AColor
 import android.graphics.Paint
@@ -39,111 +38,249 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
-import java.net.URL
 
 fun recipeShareText(recipe: Recipe): String {
-    val lines = mutableListOf(recipe.title)
-    val meta = listOfNotNull(
-        recipe.time.takeIf { it.isNotBlank() }?.timeText(),
-        recipe.servings.takeIf { it.isNotBlank() },
-        recipe.authorName.takeIf { it.isNotBlank() }
-    ).joinToString(" · ")
+    // 与网页端 lib/format.js 的 asText 保持同一套复制文字。
+    val lines = mutableListOf(recipe.title.ifEmpty { "未命名菜谱" })
+    val meta = listOf(recipe.servings, recipe.time.takeIf { it.isNotBlank() }?.timeText() ?: "")
+        .filter { it.isNotBlank() }.joinToString(" · ")
     if (meta.isNotBlank()) lines.add(meta)
-    if (recipe.ingredients.isNotEmpty()) {
+    val ingredients = recipe.ingredients.filter { it.name.isNotBlank() }
+    if (ingredients.isNotEmpty()) {
         lines.add(""); lines.add("【食材】")
-        recipe.ingredients.forEach { lines.add("- ${it.name} ${it.amount}".trim()) }
+        ingredients.forEach { item -> lines.add(if (item.amount.isBlank()) item.name else "${item.name} ${item.amount}") }
     }
-    if (recipe.steps.isNotEmpty()) {
+    val steps = recipe.steps.filter { it.isNotEmpty() }
+    if (steps.isNotEmpty()) {
         lines.add(""); lines.add("【做法】")
-        recipe.steps.forEachIndexed { idx, s -> lines.add("${idx + 1}. $s") }
+        steps.forEachIndexed { idx, step -> lines.add("${idx + 1}. $step") }
     }
-    if (recipe.notes.isNotBlank()) { lines.add(""); lines.add("【备注】"); lines.add(recipe.notes) }
-    lines.add(""); lines.add("—— 来自灼记 app.aiyz.cloud")
+    if (recipe.notes.isNotEmpty()) { lines.add(""); lines.add("【备注】"); lines.add(recipe.notes) }
     return lines.joinToString("\n")
 }
 
-private fun drawWrapped(canvas: Canvas, text: String, x: Float, startY: Float, maxWidth: Float, paint: Paint, maxLines: Int = 99, lineHeight: Float = 36f): Float {
-    var y = startY
-    var line = ""
-    var lines = 0
-    for (ch in text) {
-        val next = line + ch
-        if (paint.measureText(next) > maxWidth && line.isNotEmpty()) {
-            canvas.drawText(line, x, y, paint)
-            lines += 1
-            if (lines >= maxLines) return y
-            line = ch.toString()
-            y += lineHeight
-        } else line = next
-    }
-    if (line.isNotEmpty()) { canvas.drawText(line, x, y, paint); y += lineHeight }
-    return y
+// ── 菜谱长图：1:1 对照网页端 lib/share.js 的 renderRecipeImage() ──
+// 750 宽、白底、左右 48 留白；右上角暖纸品牌小签；标题 + 份量耗时 +
+// 食材（引导线）+ 做法（绿色圆点序号）+ 备注；高度随内容自适应。
+private const val SHARE_W = 750f
+private const val SHARE_PAD = 48f
+private const val SHARE_CONTENT_W = SHARE_W - SHARE_PAD * 2
+
+private fun shareTextWidth(paint: Paint, text: String): Float = paint.measureText(text)
+
+private fun drawTopText(canvas: Canvas, text: String, x: Float, top: Float, paint: Paint) {
+    val fm = paint.fontMetrics
+    canvas.drawText(text, x, top - fm.top, paint)
 }
 
-fun buildRecipeShareBitmap(recipe: Recipe, cover: Bitmap?): Bitmap {
-    val w = 1080; val h = 1350
-    val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+private fun trackedWidth(paint: Paint, text: String, tracking: Float): Float {
+    if (text.isEmpty()) return 0f
+    var total = 0f
+    for (ch in text) total += paint.measureText(ch.toString()) + tracking
+    return maxOf(0f, total - tracking)
+}
+
+private fun drawTracked(canvas: Canvas, text: String, x: Float, top: Float, paint: Paint, tracking: Float) {
+    val baseline = top - paint.fontMetrics.top
+    var cursor = x
+    for (ch in text) {
+        val part = ch.toString()
+        canvas.drawText(part, cursor, baseline, paint)
+        cursor += paint.measureText(part) + tracking
+    }
+}
+
+/// 与网页端 wrapText 完全同规则：英文/数字整词不拆，中文按字断，标点不站行首。
+private fun shareWrap(text: String, maxWidth: Float, paint: Paint): List<String> {
+    if (text.isEmpty()) return listOf("")
+    val lines = mutableListOf<String>()
+    var current = ""
+    var wordStart = -1
+    val wordChars = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789.,%()-"
+    val noLineStart = "，。、；：！？）】」』%…"
+    fun push(line: String) { if (line.isNotEmpty()) lines.add(line) }
+    for (ch in text) {
+        val word = wordChars.contains(ch)
+        if (word && wordStart < 0) wordStart = current.length
+        if (!word) wordStart = -1
+        current += ch
+        if (paint.measureText(current) <= maxWidth) continue
+        if (word && wordStart > 0) {
+            val head = current.substring(0, wordStart)
+            val tail = current.substring(wordStart)
+            push(head)
+            current = tail
+            continue
+        }
+        if (noLineStart.contains(current.last())) {
+            push(current)
+            current = ""
+            continue
+        }
+        val overflow = current.last().toString()
+        val rest = current.dropLast(1)
+        push(rest)
+        current = overflow
+    }
+    push(current)
+    return if (lines.isEmpty()) listOf("") else lines
+}
+
+private sealed class ShareItem {
+    data class Title(val lines: List<String>, val y: Float) : ShareItem()
+    data class Meta(val lines: List<String>, val y: Float) : ShareItem()
+    data class Heading(val text: String, val y: Float) : ShareItem()
+    data class Ingredient(val name: String, val amount: String, val y: Float) : ShareItem()
+    data class Step(val index: Int, val lines: List<String>, val y: Float) : ShareItem()
+    data class Note(val lines: List<String>, val y: Float) : ShareItem()
+}
+
+fun buildRecipeShareBitmap(recipe: Recipe): Bitmap {
+    val ink = AColor.parseColor("#111111")
+    val metaGray = AColor.parseColor("#8A8A8E")
+    val itemInk = AColor.parseColor("#333333")
+    val secondGray = AColor.parseColor("#666666")
+    val stepInk = AColor.parseColor("#222222")
+    val noteGray = AColor.parseColor("#666666")
+    val titleP = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = ink; textSize = 46f; typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD) }
+    val metaP = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = metaGray; textSize = 26f }
+    val headingP = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = ink; textSize = 30f; typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD) }
+    val itemP = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = itemInk; textSize = 28f }
+    val stepP = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = stepInk; textSize = 28f }
+    val noteP = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = noteGray; textSize = 25f }
+    val amountP = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = secondGray; textSize = 28f; textAlign = Paint.Align.RIGHT }
+
+    // 右上角暖纸品牌小签尺寸（和网页端 brandSize 同一套字号）
+    val nameP = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = ink; textSize = 34f; typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD) }
+    val lineP = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = metaGray; textSize = 16f }
+    val nameW = trackedWidth(nameP, "灼记", 5f)
+    val lineW = maxOf(trackedWidth(lineP, "百味配方", 1.5f), trackedWidth(lineP, "一同共享", 1.5f))
+    val brandTextW = maxOf(nameW, lineW)
+    val brandTextH = 34f * 1.15f + 5f + 16f * 1.45f * 2f
+    val brandW = 14f + 56f + 14f + brandTextW + 18f
+    val brandH = maxOf(56f, brandTextH) + 13f * 2f
+
+    val items = mutableListOf<ShareItem>()
+    var y = 0f
+    val titleLines = shareWrap(recipe.title.ifEmpty { "未命名菜谱" }, maxOf(120f, SHARE_CONTENT_W - brandW - 24f), titleP)
+    items.add(ShareItem.Title(titleLines, y))
+    y += titleLines.size * 46f * 1.4f
+
+    val metaText = listOf(recipe.servings, recipe.time.takeIf { it.isNotBlank() }?.timeText() ?: "")
+        .filter { it.isNotBlank() }.joinToString(" · ")
+    if (metaText.isNotBlank()) {
+        val lines = shareWrap(metaText, SHARE_CONTENT_W, metaP)
+        items.add(ShareItem.Meta(lines, y))
+        y += lines.size * 26f * 1.6f
+    }
+
+    val ingredients = recipe.ingredients.filter { it.name.isNotBlank() }
+    if (ingredients.isNotEmpty()) {
+        if (y > 0f) y += 26f
+        items.add(ShareItem.Heading("食材", y))
+        y += 30f * 1.6f + 26f
+        for (item in ingredients) {
+            items.add(ShareItem.Ingredient(item.name, item.amount, y))
+            y += 28f * 1.75f
+        }
+    }
+
+    val steps = recipe.steps.filter { it.isNotEmpty() }
+    if (steps.isNotEmpty()) {
+        if (y > 0f) y += 26f
+        items.add(ShareItem.Heading("做法", y))
+        y += 30f * 1.6f + 26f
+        steps.forEachIndexed { idx, step ->
+            val lines = shareWrap(step, SHARE_CONTENT_W - 46f, stepP)
+            items.add(ShareItem.Step(idx + 1, lines, y))
+            y += lines.size * 28f * 1.75f
+        }
+    }
+
+    if (recipe.notes.isNotEmpty()) {
+        if (y > 0f) y += 26f
+        items.add(ShareItem.Heading("备注", y))
+        y += 30f * 1.6f + 26f
+        val lines = shareWrap(recipe.notes, SHARE_CONTENT_W, noteP)
+        items.add(ShareItem.Note(lines, y))
+        y += lines.size * 25f * 1.7f
+    }
+
+    val height = maxOf(600f, kotlin.math.ceil(y + SHARE_PAD * 2)).toInt()
+    val bmp = Bitmap.createBitmap(SHARE_W.toInt(), height, Bitmap.Config.ARGB_8888)
     val c = Canvas(bmp)
-    c.drawColor(AColor.parseColor("#F7F5F1"))
-    var y = 64f
-    if (cover != null) {
-        val rectH = 430f
-        val scale = maxOf(w.toFloat() / cover.width, rectH / cover.height)
-        val dw = cover.width * scale; val dh = cover.height * scale
-        c.save()
-        c.clipRect(0f, 0f, w.toFloat(), rectH)
-        c.drawBitmap(cover, (w - dw) / 2f, (rectH - dh) / 2f, null)
-        c.restore()
-        y = 468f
+    c.drawColor(AColor.WHITE)
+
+    // 品牌小签
+    val bx = SHARE_W - SHARE_PAD - brandW
+    val by = SHARE_PAD
+    val brandRect = android.graphics.RectF(bx, by, bx + brandW, by + brandH)
+    c.drawRoundRect(brandRect, 20f, 20f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = AColor.parseColor("#F7F5F1") })
+    c.drawRoundRect(brandRect, 20f, 20f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = AColor.parseColor("#ECECEC"); style = Paint.Style.STROKE; strokeWidth = 1f })
+    val logoLeft = bx + 14f
+    val logoTop = by + (brandH - 56f) / 2f
+    val logoRect = android.graphics.RectF(logoLeft, logoTop, logoLeft + 56f, logoTop + 56f)
+    c.drawRoundRect(logoRect, 15f, 15f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = ink })
+    val stampP = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = AColor.WHITE; textSize = 34f
+        typeface = Typeface.create(Typeface.SERIF, Typeface.BOLD); textAlign = Paint.Align.CENTER
     }
-    val accent = AColor.parseColor("#B35A36")
-    val ink = AColor.parseColor("#2B1B12")
-    val muted = AColor.parseColor("#8A7C72")
-    val brand = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = accent; textSize = 34f; typeface = Typeface.create(Typeface.SERIF, Typeface.BOLD) }
-    c.drawText("灼 记", 72f, y + 34f, brand)
-    val slogan = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = muted; textSize = 22f; typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD) }
-    c.drawText("百味配方 · 一同共享", 250f, y + 32f, slogan)
-    y += 70f
-    val titleP = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = ink; textSize = 52f; typeface = Typeface.create(Typeface.SERIF, Typeface.BOLD) }
-    y = drawWrapped(c, recipe.title, 72f, y + 44f, 936f, titleP, 2, 66f)
-    y += 14f
-    val meta = listOfNotNull(recipe.time.takeIf { it.isNotBlank() }?.timeText(), recipe.servings.takeIf { it.isNotBlank() }, recipe.authorName.takeIf { it.isNotBlank() }).joinToString(" · ")
-    if (meta.isNotBlank()) {
-        val metaP = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = accent; textSize = 26f; typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD) }
-        c.drawText(meta, 72f, y, metaP)
-        y += 44f
-    }
-    val line = Paint().apply { color = AColor.parseColor("#DCD5C8"); strokeWidth = 2f }
-    c.drawLine(72f, y, 1008f, y, line)
-    y += 44f
-    if (recipe.ingredients.isNotEmpty()) {
-        val hP = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = ink; textSize = 30f; typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD) }
-        c.drawText("食材", 72f, y, hP); y += 42f
-        val itemP = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = ink; textSize = 25f }
-        val amtP = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = muted; textSize = 25f; textAlign = Paint.Align.RIGHT }
-        recipe.ingredients.take(6).forEach { ing ->
-            c.drawText("· ${ing.name}", 72f, y, itemP)
-            c.drawText(ing.amount, 1008f, y, amtP)
-            y += 38f
+    val stampFm = stampP.fontMetrics
+    c.drawText("灼", logoRect.centerX(), logoRect.centerY() - (stampFm.ascent + stampFm.descent) / 2f + 1f, stampP)
+    val textX = logoRect.right + 14f
+    var ty = by + (brandH - brandTextH) / 2f
+    drawTracked(c, "灼记", textX, ty, nameP, 5f)
+    ty += 34f * 1.15f + 5f
+    drawTracked(c, "百味配方", textX, ty, lineP, 1.5f)
+    ty += 16f * 1.45f
+    drawTracked(c, "一同共享", textX, ty, lineP, 1.5f)
+
+    for (item in items) {
+        when (item) {
+            is ShareItem.Title -> item.lines.forEachIndexed { i, line ->
+                drawTopText(c, line, SHARE_PAD, SHARE_PAD + item.y + i * 46f * 1.4f, titleP)
+            }
+            is ShareItem.Meta -> item.lines.forEachIndexed { i, line ->
+                drawTopText(c, line, SHARE_PAD, SHARE_PAD + item.y + i * 26f * 1.6f, metaP)
+            }
+            is ShareItem.Heading -> drawTopText(c, item.text, SHARE_PAD, SHARE_PAD + item.y, headingP)
+            is ShareItem.Ingredient -> {
+                val top = SHARE_PAD + item.y
+                drawTopText(c, item.name, SHARE_PAD, top, itemP)
+                val nameWidth = itemP.measureText(item.name)
+                val amountWidth = itemP.measureText(item.amount)
+                val lineStart = SHARE_PAD + nameWidth + 16f
+                val lineEnd = SHARE_W - SHARE_PAD - amountWidth - 16f
+                if (lineEnd > lineStart) {
+                    val ly = top + 28f * 0.72f
+                    c.drawLine(lineStart, ly, lineEnd, ly, Paint().apply { color = AColor.parseColor("#E5E5E5"); strokeWidth = 1f; style = Paint.Style.STROKE })
+                }
+                if (item.amount.isNotEmpty()) {
+                    c.drawText(item.amount, SHARE_W - SHARE_PAD, top - amountP.fontMetrics.top, amountP)
+                }
+            }
+            is ShareItem.Step -> {
+                val top = SHARE_PAD + item.y
+                val radius = 15f
+                val cx = SHARE_PAD + radius
+                val cy = top + 28f * 0.62f
+                c.drawCircle(cx, cy, radius, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = AColor.parseColor("#07C160") })
+                val numP = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = AColor.WHITE; textSize = 16f; textAlign = Paint.Align.CENTER
+                    typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+                }
+                val nfm = numP.fontMetrics
+                c.drawText(item.index.toString(), cx, cy - (nfm.ascent + nfm.descent) / 2f + 1f, numP)
+                val textLeft = SHARE_PAD + radius * 2f + 16f
+                item.lines.forEachIndexed { row, line ->
+                    drawTopText(c, line, textLeft, top + row * 28f * 1.75f, stepP)
+                }
+            }
+            is ShareItem.Note -> item.lines.forEachIndexed { i, line ->
+                drawTopText(c, line, SHARE_PAD, SHARE_PAD + item.y + i * 25f * 1.7f, noteP)
+            }
         }
-        if (recipe.ingredients.size > 6) {
-            val more = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = muted; textSize = 22f }
-            c.drawText("等共 ${recipe.ingredients.size} 种食材", 72f, y, more); y += 36f
-        }
-        y += 16f
     }
-    if (recipe.steps.isNotEmpty()) {
-        val hP = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = ink; textSize = 30f; typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD) }
-        c.drawText("做法", 72f, y, hP); y += 42f
-        val stepP = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = ink; textSize = 24f }
-        for ((idx, step) in recipe.steps.take(4).withIndex()) {
-            if (1260f - y < 50f) break
-            y = drawWrapped(c, "${idx + 1}. $step", 72f, y, 936f, stepP, 2, 34f)
-            y += 6f
-        }
-    }
-    val foot = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = muted; textSize = 22f; typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD) }
-    c.drawText("灼记 · app.aiyz.cloud", 72f, 1302f, foot)
     return bmp
 }
 
@@ -157,15 +294,7 @@ fun RecipeShareScreen(recipe: Recipe, onBack: () -> Unit) {
     var message by remember { mutableStateOf("") }
 
     LaunchedEffect(recipe.id) {
-        val cover = withContext(Dispatchers.IO) {
-            try {
-                val url = Api.photoUrl(recipe.coverId, false) ?: return@withContext null
-                val conn = URL(url).openConnection()
-                conn.connectTimeout = 8000; conn.readTimeout = 10000
-                conn.getInputStream().use { BitmapFactory.decodeStream(it) }
-            } catch (e: Exception) { null }
-        }
-        bitmap = withContext(Dispatchers.Default) { buildRecipeShareBitmap(recipe, cover) }
+        bitmap = withContext(Dispatchers.Default) { buildRecipeShareBitmap(recipe) }
         building = false
     }
 

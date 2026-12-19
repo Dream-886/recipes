@@ -409,27 +409,32 @@ struct AdminView: View {
     private func userCard(_ user: AdminUserRow) -> some View {
         let isMe = user.id == auth.user?.id
         return VStack(alignment: .leading, spacing: 10) {
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Text(user.nick.isEmpty ? user.username : user.nick)
-                    .font(.system(size: 16, weight: .semibold))
-                    .foregroundStyle(Theme.ink)
-                Text("@\(user.username)")
-                    .font(.system(size: 12))
-                    .foregroundStyle(Theme.muted)
-                Spacer()
-                if user.role == "admin" {
-                    badge("管理员", active: true)
-                }
-                if user.approved == 0 {
-                    badge("待审核", active: true)
-                }
-                if user.status == 0 {
-                    badge("已停用", active: true)
+            HStack(alignment: .center, spacing: 10) {
+                adminAvatar(user)
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        Text(user.nick.isEmpty ? user.username : user.nick)
+                            .font(.system(size: 16, weight: .semibold))
+                            .foregroundStyle(Theme.ink)
+                        Text("@\(user.username)")
+                            .font(.system(size: 12))
+                            .foregroundStyle(Theme.muted)
+                        Spacer()
+                        if user.role == "admin" {
+                            badge("管理员", active: true)
+                        }
+                        if user.approved == 0 {
+                            badge("待审核", active: true)
+                        }
+                        if user.status == 0 {
+                            badge("已停用", active: true)
+                        }
+                    }
+                    Text("积分 \(user.points) · 菜谱 \(user.recipeCount)\(user.title.isEmpty ? "" : " · 称号 \(user.title)")")
+                        .font(.system(size: 12))
+                        .foregroundStyle(Theme.muted)
                 }
             }
-            Text("积分 \(user.points) · 菜谱 \(user.recipeCount)\(user.title.isEmpty ? "" : " · 称号 \(user.title)")")
-                .font(.system(size: 12))
-                .foregroundStyle(Theme.muted)
             if actionBusy {
                 ProgressView().tint(Theme.accent)
             }
@@ -464,6 +469,35 @@ struct AdminView: View {
             RoundedRectangle(cornerRadius: 18, style: .continuous)
                 .stroke(Theme.line, lineWidth: 1)
         )
+    }
+
+    @ViewBuilder
+    private func adminAvatar(_ user: AdminUserRow) -> some View {
+        let initial = String((user.nick.isEmpty ? user.username : user.nick).prefix(1)).uppercased()
+        ZStack {
+            Theme.paperDeep
+            if !user.avatar.isEmpty, let url = APIClient.shared.avatarURL(user.avatar) {
+                AsyncImage(url: url) { phase in
+                    switch phase {
+                    case .success(let image):
+                        image.resizable().scaledToFill()
+                    default:
+                        Text(initial)
+                            .font(.system(size: 15, weight: .bold, design: .serif))
+                            .foregroundStyle(Theme.accent)
+                            .frame(width: 38, height: 38)
+                    }
+                }
+            } else {
+                Text(initial)
+                    .font(.system(size: 15, weight: .bold, design: .serif))
+                    .foregroundStyle(Theme.accent)
+                    .frame(width: 38, height: 38)
+            }
+        }
+        .frame(width: 38, height: 38)
+        .clipShape(Circle())
+        .overlay(Circle().stroke(Theme.line, lineWidth: 1))
     }
 
     private func badge(_ text: String, active: Bool) -> some View {
