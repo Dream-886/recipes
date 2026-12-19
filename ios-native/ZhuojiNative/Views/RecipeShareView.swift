@@ -126,7 +126,7 @@ struct RecipeShareView: View {
 
 private func recipeShareText(_ recipe: Recipe) -> String {
     var lines: [String] = [recipe.title]
-    let meta = [recipe.time.isEmpty ? nil : recipe.time.timeText(), recipe.servings.isEmpty ? nil : recipe.servings, recipe.authorName.isEmpty ? nil : recipe.authorName].compactMap { $0 }.joined(separator: " · ")
+    let meta = [recipe.time.isEmpty ? nil : fmtShareTime(recipe.time), recipe.servings.isEmpty ? nil : recipe.servings, recipe.authorName.isEmpty ? nil : recipe.authorName].compactMap { $0 }.joined(separator: " · ")
     if !meta.isEmpty { lines.append(meta) }
     if !recipe.ingredients.isEmpty {
         lines.append("")
@@ -186,7 +186,7 @@ private func buildRecipeCardImage(_ recipe: Recipe) async -> UIImage? {
         y += 66
         draw(recipe.title, x: 72, y: y, w: 936, h: 140, font: UIFont.systemFont(ofSize: 54, weight: .bold), color: ink)
         y += 142
-        let meta = [recipe.time.isEmpty ? nil : recipe.time.timeText(), recipe.servings.isEmpty ? nil : recipe.servings, recipe.authorName.isEmpty ? nil : recipe.authorName].compactMap { $0 }.joined(separator: " · ")
+        let meta = [recipe.time.isEmpty ? nil : fmtShareTime(recipe.time), recipe.servings.isEmpty ? nil : recipe.servings, recipe.authorName.isEmpty ? nil : recipe.authorName].compactMap { $0 }.joined(separator: " · ")
         if !meta.isEmpty {
             draw(meta, x: 72, y: y, w: 936, h: 40, font: UIFont.systemFont(ofSize: 26, weight: .medium), color: brandColor)
             y += 52
@@ -221,4 +221,11 @@ private func buildRecipeCardImage(_ recipe: Recipe) async -> UIImage? {
         }
         draw("灼记 · app.aiyz.cloud", x: 72, y: 1284, w: 936, h: 38, font: UIFont.systemFont(ofSize: 22, weight: .medium), color: muted)
     }
+}
+
+private func fmtShareTime(_ raw: String) -> String {
+    let t = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+    if t.isEmpty { return "" }
+    if t.range(of: "^\\d+(\\.\\d+)?$", options: .regularExpression) != nil { return t + " 分钟" }
+    return t
 }

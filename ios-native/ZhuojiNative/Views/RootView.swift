@@ -69,6 +69,7 @@ func withinTimeWindow(_ startAt: Double?, _ endAt: Double?) -> Bool {
 }
 
 struct MainTabView: View {
+    @EnvironmentObject private var auth: AuthStore
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     @State private var tab = 0
