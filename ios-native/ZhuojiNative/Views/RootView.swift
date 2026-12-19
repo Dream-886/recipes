@@ -3,19 +3,35 @@ import UIKit
 
 struct RootView: View {
     @EnvironmentObject private var auth: AuthStore
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         SkinState.current = auth.nativeSkin
         return ZStack {
             SkinBackground()
-            if !auth.ready {
-                SplashView()
-            } else if auth.user == nil {
-                LoginView()
-            } else {
-                MainTabView()
+            Group {
+                if !auth.ready {
+                    SplashView()
+                        .transition(.opacity)
+                } else if auth.user == nil {
+                    LoginView()
+                        .transition(reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 1.015)))
+                } else {
+                    MainTabView()
+                        .transition(
+                            reduceMotion
+                                ? .opacity
+                                : .asymmetric(
+                                    insertion: .opacity.combined(with: .offset(y: 8)),
+                                    removal: .opacity
+                                )
+                        )
+                }
             }
         }
+        .animation(reduceMotion ? .easeInOut(duration: 0.2) : .easeOut(duration: 0.28), value: auth.ready)
+        .animation(reduceMotion ? .easeInOut(duration: 0.2) : .easeOut(duration: 0.28), value: auth.user?.id ?? "")
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.3), value: auth.nativeSkin)
         .task {
             await auth.bootstrap()
         }
@@ -53,29 +69,87 @@ func withinTimeWindow(_ startAt: Double?, _ endAt: Double?) -> Bool {
 }
 
 struct MainTabView: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
     @State private var tab = 0
+    @State private var mineHideDock = false
+    @State private var squareHideDock = false
+    @State private var showSearch = false
+    @State private var reloadToken = 0
     @State private var notice: NoticeItem?
     @State private var siteConfig: SiteConfig?
     @State private var activeActivity: ActiveActivityItem?
 
+    private var activeScope: RecipeScope {
+        tab == 0 ? .mine : .square
+    }
+
+    private var dockVisible: Bool {
+        !showSearch && !(tab == 0 ? mineHideDock : squareHideDock)
+    }
+
+    private var pageAnimation: Animation {
+        reduceMotion ? .easeInOut(duration: 0.2) : Motion.page
+    }
+
     var body: some View {
-        ZStack {
-            if tab == 0 {
-                RecipeListView(
-                    scope: .mine,
-                    siteConfig: siteConfig,
-                    onGoSquare: { tab = 1 },
-                    onSelectTab: { target in tab = target == .square ? 1 : 0 }
+        ZStack(alignment: .bottom) {
+            RecipeListView(
+                scope: .mine,
+                siteConfig: siteConfig,
+                onGoSquare: { selectTab(1) },
+                onSelectTab: { target in selectTab(target == .square ? 1 : 0) },
+                hideDock: $mineHideDock,
+                isActive: tab == 0,
+                reloadToken: reloadToken
+            )
+            .opacity(tab == 0 ? 1 : 0)
+            .offset(x: tab == 0 || reduceMotion ? 0 : -10)
+            .allowsHitTesting(tab == 0 && !showSearch)
+            .accessibilityHidden(tab != 0)
+            .zIndex(tab == 0 ? 1 : 0)
+
+            RecipeListView(
+                scope: .square,
+                siteConfig: siteConfig,
+                onGoSquare: { selectTab(1) },
+                onSelectTab: { target in selectTab(target == .square ? 1 : 0) },
+                hideDock: $squareHideDock,
+                isActive: tab == 1,
+                reloadToken: reloadToken
+            )
+            .opacity(tab == 1 ? 1 : 0)
+            .offset(x: tab == 1 || reduceMotion ? 0 : 10)
+            .allowsHitTesting(tab == 1 && !showSearch)
+            .accessibilityHidden(tab != 1)
+            .zIndex(tab == 1 ? 1 : 0)
+
+            if dockVisible {
+                WxDock(
+                    active: activeScope,
+                    onSelect: { target in selectTab(target == .square ? 1 : 0) },
+                    onSearch: {
+                        withAnimation(pageAnimation) { showSearch = true }
+                    }
                 )
-            } else {
-                RecipeListView(
-                    scope: .square,
-                    siteConfig: siteConfig,
-                    onGoSquare: { tab = 1 },
-                    onSelectTab: { target in tab = target == .square ? 1 : 0 }
+                .transition(.opacity)
+                .zIndex(5)
+            }
+
+            if showSearch {
+                SearchView(
+                    initialScope: activeScope == .square ? .square : .mine,
+                    onChanged: { reloadToken += 1 },
+                    onClose: {
+                        withAnimation(pageAnimation) { showSearch = false }
+                    }
                 )
+                .transition(Motion.searchIn)
+                .zIndex(10)
             }
         }
+        .animation(pageAnimation, value: tab)
+        .animation(.easeInOut(duration: 0.18), value: dockVisible)
         .tint(Theme.accent)
         .task {
             await loadStartupContent()
@@ -94,6 +168,13 @@ struct MainTabView: View {
                 activeActivity = nil
                 handleActivityAction(item.activity)
             }
+        }
+    }
+
+    private func selectTab(_ target: Int) {
+        guard target != tab else { return }
+        withAnimation(pageAnimation) {
+            tab = target
         }
     }
 
@@ -122,9 +203,9 @@ struct MainTabView: View {
         if type == "url", let url = URL(string: value), url.scheme == "http" || url.scheme == "https" {
             UIApplication.shared.open(url)
         } else if type == "square" {
-            tab = 1
+            selectTab(1)
         } else if type == "recipe" {
-            tab = 0
+            selectTab(0)
         }
     }
 }

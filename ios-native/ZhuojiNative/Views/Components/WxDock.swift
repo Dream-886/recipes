@@ -2,6 +2,8 @@ import SwiftUI
 
 /// 液态玻璃底栏：左下胶囊（菜谱 / 广场）+ 右下独立搜索圆钮，尺寸与网页版一致（胶囊 187×61、圆钮 61）。
 struct WxDock: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
     let active: RecipeScope
     let onSelect: (RecipeScope) -> Void
     let onSearch: () -> Void
@@ -17,6 +19,7 @@ struct WxDock: View {
                     .fill(Theme.dockLiquid)
                     .frame(width: 89.9, height: 53.7)
                     .offset(x: 3.8 + CGFloat(index) * 89.9, y: 0)
+                    .animation(reduceMotion ? nil : Motion.pill, value: index)
                 HStack(spacing: 0) {
                     tabButton(.mine, icon: "books.vertical.fill", title: "菜谱")
                     tabButton(.square, icon: "square.grid.2x2.fill", title: "广场")
@@ -44,7 +47,7 @@ struct WxDock: View {
                     .overlay(Circle().stroke(Theme.dockStroke, lineWidth: 0.6))
                     .shadow(color: Color.black.opacity(0.12), radius: 14, x: 0, y: 8)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(PressableButtonStyle(scale: 0.95))
             .accessibilityLabel("搜索菜谱")
         }
         .padding(.horizontal, 22)
@@ -59,14 +62,16 @@ struct WxDock: View {
             VStack(spacing: 5) {
                 Image(systemName: icon)
                     .font(.system(size: tab == .mine ? 20 : 18, weight: isOn ? .semibold : .regular))
+                    .scaleEffect(isOn ? 1 : 0.95)
                 Text(title)
                     .font(.system(size: 12, weight: isOn ? .semibold : .medium))
             }
             .foregroundStyle(isOn ? Theme.ink : Theme.muted)
             .frame(width: 89.9, height: 53.7)
             .contentShape(Rectangle())
+            .animation(reduceMotion ? nil : Motion.soft, value: isOn)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PressableButtonStyle(scale: 0.96))
     }
 }
 

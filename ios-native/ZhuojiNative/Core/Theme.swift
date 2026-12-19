@@ -1,5 +1,6 @@
 import Foundation
 import SwiftUI
+import UIKit
 
 /// 当前生效的原生界面风格（paper 暖纸手记 / obsidian 墨夜鎏金 / scrapbook 水彩手账 / xstyle X 极简黑白）。
 /// 由管理员在原生设置里统一选择（settings.native_skin），不影响网页端。
@@ -285,5 +286,32 @@ struct SectionTitle: View {
             }
             Spacer()
         }
+    }
+}
+
+
+/// 原生克制动效（方案 A）：短时长、低弹性，系统开启「减弱动态效果」时退化为淡入淡出。
+enum Motion {
+    static var reduce: Bool { UIAccessibility.isReduceMotionEnabled }
+    static var page: Animation { Animation.timingCurve(0.25, 0.8, 0.25, 1, duration: 0.26) }
+    static var pill: Animation { Animation.timingCurve(0.25, 0.85, 0.3, 1, duration: 0.26) }
+    static var sheet: Animation { Animation.timingCurve(0.25, 0.85, 0.3, 1, duration: 0.32) }
+    static var soft: Animation { Animation.easeOut(duration: 0.26) }
+    static var press: Animation { Animation.easeOut(duration: 0.16) }
+    static var searchIn: AnyTransition {
+        reduce ? .opacity : .asymmetric(
+            insertion: .scale(scale: 0.94, anchor: .bottomTrailing).combined(with: .opacity),
+            removal: .scale(scale: 0.96, anchor: .bottomTrailing).combined(with: .opacity)
+        )
+    }
+}
+
+/// 按钮按压缩小（0.985），松开弹回，用于卡片、标签、底栏和主要按钮。
+struct PressableButtonStyle: ButtonStyle {
+    var scale: CGFloat = 0.985
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed && !Motion.reduce ? scale : 1)
+            .animation(Motion.press, value: configuration.isPressed)
     }
 }

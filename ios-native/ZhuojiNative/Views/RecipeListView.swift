@@ -22,11 +22,15 @@ enum RecipeScope: Equatable {
 
 struct RecipeListView: View {
     @EnvironmentObject private var auth: AuthStore
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     let scope: RecipeScope
     var siteConfig: SiteConfig? = nil
     var onGoSquare: (() -> Void)? = nil
     var onSelectTab: ((RecipeScope) -> Void)? = nil
+    @Binding var hideDock: Bool
+    var isActive: Bool = true
+    var reloadToken: Int = 0
 
     @State private var all: [Recipe] = []
     @State private var loading = true
@@ -36,8 +40,9 @@ struct RecipeListView: View {
     @State private var editorTarget: EditorTarget?
     @State private var showScan = false
     @State private var showProfile = false
-    @State private var showSearch = false
     @State private var path: [Recipe] = []
+    @State private var cardsShown = false
+    @State private var hasAnimatedCards = false
 
     var body: some View {
         NavigationStack(path: $path) {
@@ -60,15 +65,6 @@ struct RecipeListView: View {
                 }
                 .refreshable {
                     await load()
-                }
-                if path.isEmpty && !showProfile {
-                    WxDock(
-                        active: scope,
-                        onSelect: { target in
-                            if target != scope { onSelectTab?(target) }
-                        },
-                        onSearch: { showSearch = true }
-                    )
                 }
             }
             .toolbar(.hidden, for: .navigationBar)
@@ -95,16 +91,17 @@ struct RecipeListView: View {
                     }
                 }
             }
-            .fullScreenCover(isPresented: $showSearch) {
-                SearchView(initialScope: scope == .square ? .square : .mine) {
-                    Task { await load() }
-                }
-            }
             .task {
                 if !loadedOnce {
                     loadedOnce = true
                     await load()
                 }
+            }
+            .onAppear { syncDockVisibility() }
+            .onChange(of: path.count) { _ in syncDockVisibility() }
+            .onChange(of: showProfile) { _ in syncDockVisibility() }
+            .onChange(of: reloadToken) { _ in
+                Task { await load() }
             }
         }
     }
@@ -133,7 +130,7 @@ struct RecipeListView: View {
                 } label: {
                     avatarView
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(PressableButtonStyle(scale: 0.94))
                 .accessibilityLabel("我的")
             }
         }
@@ -147,7 +144,7 @@ struct RecipeListView: View {
                 .frame(width: 36, height: 36)
                 .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PressableButtonStyle())
         .accessibilityLabel(label)
     }
 
@@ -305,8 +302,9 @@ struct RecipeListView: View {
                             .background(on ? Theme.accent : Theme.card)
                             .clipShape(Capsule())
                             .overlay(Capsule().stroke(on ? Color.clear : Theme.line, lineWidth: 1))
+                            .animation(reduceMotion ? nil : Motion.soft, value: on)
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(PressableButtonStyle(scale: 0.96))
                 }
             }
             .padding(.vertical, 1)
@@ -405,11 +403,17 @@ struct RecipeListView: View {
             .padding(.top, 60)
         } else {
             LazyVStack(spacing: 12) {
-                ForEach(filtered) { recipe in
+                ForEach(Array(filtered.enumerated()), id: \.element.id) { index, recipe in
                     NavigationLink(value: recipe) {
                         RecipeCard(recipe: recipe)
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(PressableButtonStyle(scale: 0.985))
+                    .opacity(cardsShown ? 1 : 0)
+                    .offset(y: cardsShown || reduceMotion ? 0 : 8)
+                    .animation(
+                        reduceMotion ? nil : .easeOut(duration: 0.26).delay(Double(min(index, 5)) * 0.035),
+                        value: cardsShown
+                    )
                 }
             }
         }
@@ -429,5 +433,22 @@ struct RecipeListView: View {
             errorText = "菜谱加载失败，检查一下网络"
         }
         loading = false
+        if !hasAnimatedCards {
+            hasAnimatedCards = true
+            cardsShown = false
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.03) {
+                if reduceMotion {
+                    cardsShown = true
+                } else {
+                    withAnimation(Motion.soft) { cardsShown = true }
+                }
+            }
+        } else {
+            cardsShown = true
+        }
+    }
+
+    private func syncDockVisibility() {
+        hideDock = !path.isEmpty || showProfile
     }
 }

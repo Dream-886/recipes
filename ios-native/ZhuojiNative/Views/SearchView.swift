@@ -14,6 +14,7 @@ struct SearchView: View {
 
     let initialScope: SearchScope
     let onChanged: () -> Void
+    let onClose: (() -> Void)?
 
     @State private var all: [Recipe] = []
     @State private var scope: SearchScope
@@ -22,9 +23,10 @@ struct SearchView: View {
     @State private var path: [Recipe] = []
     @FocusState private var focused: Bool
 
-    init(initialScope: SearchScope = .mine, onChanged: @escaping () -> Void = {}) {
+    init(initialScope: SearchScope = .mine, onChanged: @escaping () -> Void = {}, onClose: (() -> Void)? = nil) {
         self.initialScope = initialScope
         self.onChanged = onChanged
+        self.onClose = onClose
         _scope = State(initialValue: initialScope)
     }
 
@@ -197,7 +199,7 @@ struct SearchView: View {
             .clipShape(Capsule())
 
             Button("取消") {
-                dismiss()
+                if let onClose { onClose() } else { dismiss() }
             }
             .font(.system(size: 15, weight: .medium))
             .foregroundStyle(Theme.ink)

@@ -4,10 +4,11 @@ import UIKit
 
 struct ScanView: View {
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     let onFinish: (RecipeDraft) -> Void
 
-    private enum Phase {
+    private enum Phase: Equatable {
         case entry
         case running
         case error
@@ -72,14 +73,23 @@ struct ScanView: View {
             SkinBackground()
             VStack(spacing: 0) {
                 headerBar
-                switch phase {
-                case .entry:
-                    entryContent
-                case .running:
-                    runningContent
-                case .error:
-                    errorContent
+                ZStack(alignment: .top) {
+                    switch phase {
+                    case .entry:
+                        entryContent
+                            .transition(phaseTransition)
+                    case .running:
+                        runningContent
+                            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                            .transition(phaseTransition)
+                    case .error:
+                        errorContent
+                            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                            .transition(phaseTransition)
+                    }
                 }
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                .animation(reduceMotion ? .easeInOut(duration: 0.18) : Motion.page, value: phase)
             }
         }
         .fullScreenCover(isPresented: $showCamera) {
@@ -118,6 +128,14 @@ struct ScanView: View {
                 formulaPhotos.append(contentsOf: images.prefix(capacity))
             }
         }
+    }
+
+    private var phaseTransition: AnyTransition {
+        if reduceMotion { return .opacity }
+        return .asymmetric(
+            insertion: .opacity.combined(with: .offset(y: 8)),
+            removal: .opacity
+        )
     }
 
     // MARK: - 顶栏
@@ -711,6 +729,7 @@ struct ScanView: View {
                     Capsule()
                         .fill(Theme.accent)
                         .frame(width: geo.size.width * min(1, Double(runDone) / Double(max(1, runTotal))))
+                        .animation(reduceMotion ? nil : .easeInOut(duration: 0.35), value: runDone)
                 }
             }
             .frame(height: 4)
