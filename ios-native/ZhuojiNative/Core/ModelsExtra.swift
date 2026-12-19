@@ -280,6 +280,24 @@ struct AdminUserPatchBody: Encodable {
     var status: Int? = nil
     var role: String? = nil
     var approved: Int? = nil
+    var title: String? = nil
+    var points: Int? = nil
+    var username: String? = nil
+    var password: String? = nil
+}
+
+struct CopyRecipeRequest: Encodable {
+    let id: String
+    let title: String
+    let ingredients: [Ingredient]
+    let steps: [String]
+    let tags: [String]
+    let notes: String
+    let servings: String
+    let time: String
+    let imageIds: [String]
+    let copyOf: String
+    let fromName: String
 }
 
 struct AdminRecipeFlagBody: Encodable {

@@ -39,6 +39,27 @@ extension APIClient {
         return res.recipe
     }
 
+    /// 从广场复制一道别人的菜谱到自己的菜谱库（不加积分）。
+    func copyRecipe(_ recipe: Recipe) async throws -> Recipe? {
+        let id = UUID().uuidString
+        let request = CopyRecipeRequest(
+            id: id,
+            title: recipe.title,
+            ingredients: recipe.ingredients,
+            steps: recipe.steps,
+            tags: recipe.tags,
+            notes: recipe.notes,
+            servings: recipe.servings,
+            time: recipe.time,
+            imageIds: recipe.imageIds,
+            copyOf: recipe.id,
+            fromName: recipe.authorName
+        )
+        let path = "/api/recipes/" + id.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed)!
+        let res: SaveRecipeResponse = try await put(path, body: request)
+        return res.recipe
+    }
+
     func deleteRecipe(id: String) async throws {
         let path = "/api/recipes/" + id.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed)!
         let _: OkResponse = try await delete(path)

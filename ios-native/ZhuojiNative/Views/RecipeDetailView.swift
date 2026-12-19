@@ -58,6 +58,27 @@ struct RecipeDetailView: View {
                             .font(.system(size: 12))
                             .foregroundStyle(Theme.muted)
                     }
+                    if !canEdit {
+                        Button {
+                            copyRecipe()
+                        } label: {
+                            HStack(spacing: 6) {
+                                if copying {
+                                    ProgressView().tint(.white)
+                                } else {
+                                    Image(systemName: copied ? "checkmark" : "plus")
+                                }
+                                Text(copied ? "已添加到我的菜谱" : (copying ? "正在添加…" : "添加到我的菜谱"))
+                                    .font(.system(size: 15, weight: .semibold))
+                            }
+                            .foregroundStyle(.white)
+                            .frame(maxWidth: .infinity)
+                            .frame(height: 50)
+                            .background(copied ? Theme.muted : Theme.accent)
+                            .clipShape(RoundedRectangle(cornerRadius: 15, style: .continuous))
+                        }
+                        .disabled(copying || copied)
+                    }
                 }
                 .padding(.horizontal, 16)
                 .padding(.bottom, 32)
@@ -440,6 +461,25 @@ struct RecipeDetailView: View {
                     RoundedRectangle(cornerRadius: 16, style: .continuous)
                         .stroke(Theme.line, lineWidth: 1)
                 )
+        }
+    }
+
+    private func copyRecipe() {
+        if copying || copied { return }
+        copying = true
+        Task { @MainActor in
+            do {
+                _ = try await APIClient.shared.copyRecipe(recipe)
+                copying = false
+                copied = true
+                onChange()
+            } catch let error as APIClient.APIError {
+                copying = false
+                alertText = error.message
+            } catch {
+                copying = false
+                alertText = "添加失败，稍后再试"
+            }
         }
     }
 

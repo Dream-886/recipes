@@ -36,6 +36,8 @@ struct AdminView: View {
     @State private var actionBusy = false
     @State private var errorText = ""
     @State private var pendingDeleteUser: AdminUserRow?
+    @State private var editingUser: AdminUserRow?
+    @State private var titles: [TitleItem] = []
 
     var body: some View {
         ZStack {
@@ -110,6 +112,12 @@ struct AdminView: View {
             }
         } message: {
             Text("他加的菜谱会一起软删，管理员可以在菜谱页恢复。")
+        }
+        .sheet(item: $editingUser) { user in
+            AdminUserEditSheet(user: user, titles: titles) { body in
+                editingUser = nil
+                patchUser(user.id, body)
+            }
         }
     }
 
@@ -195,6 +203,9 @@ struct AdminView: View {
                         }
                     }
                     if !isMe {
+                        actionButton("编辑") {
+                            editingUser = user
+                        }
                         actionButton(user.status == 0 ? "恢复账号" : "停用账号") {
                             patchUser(user.id, AdminUserPatchBody(status: user.status == 0 ? 1 : 0, role: nil, approved: nil))
                         }
@@ -359,6 +370,9 @@ struct AdminView: View {
         if let res: NoticeResponse = try? await api.get("/api/admin/notice") {
             notice = res.notice
         }
+        if let res: TitlesResponse = try? await api.get("/api/auth/titles") {
+            titles = res.titles
+        }
         loading = false
     }
 
@@ -420,5 +434,129 @@ struct AdminView: View {
             let res: NoticeResponse = try await APIClient.shared.delete("/api/admin/notice")
             notice = res.notice
         }
+    }
+}
+
+
+struct AdminUserEditSheet: View {
+    let user: AdminUserRow
+    let titles: [TitleItem]
+    let onSave: (AdminUserPatchBody) -> Void
+    @Environment(\.dismiss) private var dismiss
+
+    @State private var username = ""
+    @State private var title = ""
+    @State private var points = ""
+    @State private var password = ""
+    @State private var errorText = ""
+    @State private var initialized = false
+
+    var body: some View {
+        NavigationStack {
+            ZStack {
+                Theme.paper.ignoresSafeArea()
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 16) {
+                        if !errorText.isEmpty {
+                            Text(errorText).font(.system(size: 13)).foregroundStyle(Theme.danger)
+                        }
+                        field("用户名") {
+                            TextField("用户名", text: $username)
+                                .textInputAutocapitalization(.never)
+                                .autocorrectionDisabled()
+                        }
+                        field("积分") {
+                            TextField("积分", text: $points)
+                                .keyboardType(.numberPad)
+                        }
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text("称号")
+                                .font(.system(size: 12, weight: .medium))
+                                .foregroundStyle(Theme.muted)
+                            Picker("称号", selection: $title) {
+                                Text("不显示称号").tag("")
+                                ForEach(titles) { item in
+                                    Text(item.name).tag(item.name)
+                                }
+                            }
+                            .pickerStyle(.menu)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.horizontal, 12)
+                            .frame(height: 48)
+                            .background(Theme.card)
+                            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                            .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(Theme.line, lineWidth: 1))
+                        }
+                        field("重置密码（留空不改，至少 6 位）") {
+                            SecureField("新密码", text: $password)
+                        }
+                    }
+                    .padding(16)
+                }
+            }
+            .navigationTitle("编辑用户")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbarBackground(Theme.paper, for: .navigationBar)
+            .toolbarBackground(.visible, for: .navigationBar)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("取消") { dismiss() }
+                        .foregroundStyle(Theme.accent)
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("保存") { save() }
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(Theme.accent)
+                }
+            }
+            .task {
+                if !initialized {
+                    initialized = true
+                    username = user.username
+                    title = user.title
+                    points = "\(user.points)"
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func field<Content: View>(_ label: String, @ViewBuilder content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(label)
+                .font(.system(size: 12, weight: .medium))
+                .foregroundStyle(Theme.muted)
+            content()
+                .font(.system(size: 15))
+                .padding(.horizontal, 12)
+                .frame(maxWidth: .infinity, minHeight: 46, alignment: .leading)
+                .background(Theme.card)
+                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(Theme.line, lineWidth: 1))
+        }
+    }
+
+    private func save() {
+        errorText = ""
+        let newUsername = username.trimmingCharacters(in: .whitespacesAndNewlines)
+        if newUsername.isEmpty || newUsername.count < 2 {
+            errorText = "用户名格式不对"
+            return
+        }
+        if !password.isEmpty && password.count < 6 {
+            errorText = "新密码至少 6 位"
+            return
+        }
+        guard let newPoints = Int(points.trimmingCharacters(in: .whitespacesAndNewlines)) else {
+            errorText = "积分要填数字"
+            return
+        }
+        var body = AdminUserPatchBody()
+        if newUsername != user.username { body.username = newUsername }
+        if newPoints != user.points { body.points = newPoints }
+        if title != user.title { body.title = title }
+        if !password.isEmpty { body.password = password }
+        onSave(body)
+        dismiss()
     }
 }
