@@ -7,22 +7,15 @@ enum RecipeScope: Equatable {
 
     var title: String {
         switch self {
-        case .mine: return "菜谱"
+        case .mine: return "我的菜谱"
         case .square: return "广场"
         }
     }
 
     var emptyTitle: String {
         switch self {
-        case .mine: return "还没有自己的菜谱"
+        case .mine: return "你还没有加过菜谱"
         case .square: return "广场还没有新菜谱"
-        }
-    }
-
-    var emptyDetail: String {
-        switch self {
-        case .mine: return "这里会显示你添加的菜谱"
-        case .square: return "别人添加的菜谱会出现在这里"
         }
     }
 }
@@ -33,60 +26,61 @@ struct RecipeListView: View {
     let scope: RecipeScope
     var siteConfig: SiteConfig? = nil
     var onGoSquare: (() -> Void)? = nil
+    var onSelectTab: ((RecipeScope) -> Void)? = nil
 
     @State private var all: [Recipe] = []
     @State private var loading = true
     @State private var errorText = ""
-    @State private var query = ""
+    @State private var selectedTag = ""
     @State private var loadedOnce = false
     @State private var editorTarget: EditorTarget?
     @State private var showScan = false
+    @State private var showProfile = false
+    @State private var showSearch = false
+    @State private var path: [Recipe] = []
 
     var body: some View {
-        NavigationStack {
-            ZStack {
+        NavigationStack(path: $path) {
+            ZStack(alignment: .bottom) {
                 SkinBackground()
                 ScrollView {
-                    VStack(spacing: 14) {
-                        searchBar
+                    VStack(alignment: .leading, spacing: 14) {
+                        header
                         if scope == .mine {
                             recommendCard
+                        }
+                        if !tagList.isEmpty {
+                            tagChips
                         }
                         content
                     }
                     .padding(.horizontal, 16)
-                    .padding(.bottom, 24)
+                    .padding(.top, 8)
+                    .padding(.bottom, 108)
                 }
                 .refreshable {
                     await load()
                 }
+                if path.isEmpty && !showProfile {
+                    WxDock(
+                        active: scope,
+                        onSelect: { target in
+                            if target != scope { onSelectTab?(target) }
+                        },
+                        onSearch: { showSearch = true }
+                    )
+                }
             }
-            .navigationTitle(scope.title)
-            .navigationBarTitleDisplayMode(.large)
-            .toolbarBackground(Theme.paper, for: .navigationBar)
-            .toolbarBackground(.visible, for: .navigationBar)
+            .toolbar(.hidden, for: .navigationBar)
             .navigationDestination(for: Recipe.self) { recipe in
                 RecipeDetailView(recipe: recipe) {
                     Task { await load() }
                 }
+                .toolbar(.visible, for: .navigationBar)
             }
-            .toolbar {
-                if scope == .mine {
-                    ToolbarItemGroup(placement: .navigationBarTrailing) {
-                        Button {
-                            showScan = true
-                        } label: {
-                            Image(systemName: "camera.viewfinder")
-                        }
-                        .accessibilityLabel("AI 识别")
-                        Button {
-                            editorTarget = EditorTarget(draft: RecipeDraft())
-                        } label: {
-                            Image(systemName: "plus")
-                        }
-                        .accessibilityLabel("新建菜谱")
-                    }
-                }
+            .navigationDestination(isPresented: $showProfile) {
+                ProfileView()
+                    .toolbar(.visible, for: .navigationBar)
             }
             .sheet(item: $editorTarget) { target in
                 EditorView(draft: target.draft) {
@@ -101,6 +95,11 @@ struct RecipeListView: View {
                     }
                 }
             }
+            .fullScreenCover(isPresented: $showSearch) {
+                SearchView(initialScope: scope == .square ? .square : .mine) {
+                    Task { await load() }
+                }
+            }
             .task {
                 if !loadedOnce {
                     loadedOnce = true
@@ -110,33 +109,79 @@ struct RecipeListView: View {
         }
     }
 
-    private var searchBar: some View {
-        HStack(spacing: 8) {
-            Image(systemName: "magnifyingglass")
-                .font(.system(size: 15))
-                .foregroundStyle(Theme.muted)
-            TextField("搜菜名、食材或做法", text: $query)
-                .font(.system(size: 15))
-                .textInputAutocapitalization(.never)
-                .autocorrectionDisabled()
-            if !query.isEmpty {
-                Button {
-                    query = ""
-                } label: {
-                    Image(systemName: "xmark.circle.fill")
-                        .foregroundStyle(Theme.muted)
+    // MARK: - 顶部标题与按钮
+
+    private var header: some View {
+        HStack(alignment: .top) {
+            Text(scope.title)
+                .font(.system(size: 33, weight: .heavy, design: .serif))
+                .tracking(-1)
+                .foregroundStyle(Theme.ink)
+                .padding(.top, 2)
+            Spacer()
+            HStack(spacing: 6) {
+                if scope == .mine {
+                    headerButton(icon: "camera", label: "识别配方") {
+                        showScan = true
+                    }
+                    headerButton(icon: "plus", label: "新建菜谱") {
+                        editorTarget = EditorTarget(draft: RecipeDraft())
+                    }
                 }
+                Button {
+                    showProfile = true
+                } label: {
+                    avatarView
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("我的")
             }
         }
-        .padding(.horizontal, 14)
-        .frame(height: 44)
-        .background(Theme.card)
-        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .stroke(Theme.line, lineWidth: 1)
-        )
     }
+
+    private func headerButton(icon: String, label: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: icon)
+                .font(.system(size: 18, weight: .medium))
+                .foregroundStyle(Theme.ink)
+                .frame(width: 36, height: 36)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(label)
+    }
+
+    @ViewBuilder
+    private var avatarView: some View {
+        let size: CGFloat = 34
+        ZStack {
+            Theme.paperDeep
+            if let raw = auth.user?.avatar, !raw.isEmpty, let url = APIClient.shared.avatarURL(raw) {
+                AsyncImage(url: url) { phase in
+                    switch phase {
+                    case .success(let image):
+                        image.resizable().scaledToFill()
+                    default:
+                        avatarLetter
+                    }
+                }
+            } else {
+                avatarLetter
+            }
+        }
+        .frame(width: size, height: size)
+        .clipShape(Circle())
+        .overlay(Circle().stroke(Theme.line, lineWidth: 1))
+    }
+
+    private var avatarLetter: some View {
+        Text(auth.user?.initial ?? "我")
+            .font(.system(size: 14, weight: .semibold, design: .serif))
+            .foregroundStyle(Theme.ink.opacity(0.65))
+            .frame(width: 34, height: 34)
+    }
+
+    // MARK: - 推荐位
 
     private var activeRecommend: SiteRecommend? {
         guard let rec = siteConfig?.recommend,
@@ -176,6 +221,9 @@ struct RecipeListView: View {
     private func recommendCardContent(_ rec: SiteRecommend) -> some View {
         HStack(alignment: .top, spacing: 12) {
             VStack(alignment: .leading, spacing: 4) {
+                Text("推荐")
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundStyle(Theme.accent)
                 if let title = rec.title, !title.isEmpty {
                     Text(title)
                         .font(.system(size: 15, weight: .semibold))
@@ -201,12 +249,75 @@ struct RecipeListView: View {
         }
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Theme.paperDeep)
-        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .background(Theme.card)
+        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
         .overlay(
-            RoundedRectangle(cornerRadius: 16, style: .continuous)
-                .stroke(Theme.line, lineWidth: 1)
+            RoundedRectangle(cornerRadius: 18, style: .continuous)
+                .stroke(Theme.cardStroke, lineWidth: 1)
         )
+        .shadow(color: Theme.cardShadow, radius: 8, x: 0, y: 3)
+    }
+
+    // MARK: - 标签筛选
+
+    private var mineRecipes: [Recipe] {
+        let myId = auth.user?.id ?? ""
+        return all.filter { $0.authorId == myId }
+    }
+
+    private var squareRecipes: [Recipe] {
+        let myId = auth.user?.id ?? ""
+        return all.filter { $0.authorId != myId }
+    }
+
+    private var scopeRecipes: [Recipe] {
+        scope == .mine ? mineRecipes : squareRecipes
+    }
+
+    private var tagList: [String] {
+        var counts: [String: Int] = [:]
+        for recipe in scopeRecipes {
+            for tag in recipe.tags where !tag.isEmpty {
+                counts[tag, default: 0] += 1
+            }
+        }
+        return counts.sorted { a, b in
+            if a.value != b.value { return a.value > b.value }
+            return a.key < b.key
+        }
+        .prefix(12)
+        .map { $0.key }
+    }
+
+    private var tagChips: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                ForEach(tagList, id: \.self) { tag in
+                    let on = selectedTag == tag
+                    Button {
+                        selectedTag = on ? "" : tag
+                    } label: {
+                        Text(tag)
+                            .font(.system(size: 13, weight: on ? .semibold : .regular))
+                            .foregroundStyle(on ? .white : Theme.ink)
+                            .padding(.horizontal, 13)
+                            .frame(height: 32)
+                            .background(on ? Theme.accent : Theme.card)
+                            .clipShape(Capsule())
+                            .overlay(Capsule().stroke(on ? Color.clear : Theme.line, lineWidth: 1))
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .padding(.vertical, 1)
+        }
+    }
+
+    // MARK: - 列表内容
+
+    private var filtered: [Recipe] {
+        guard !selectedTag.isEmpty else { return scopeRecipes }
+        return scopeRecipes.filter { $0.tags.contains(selectedTag) }
     }
 
     @ViewBuilder
@@ -218,6 +329,7 @@ struct RecipeListView: View {
                     .font(.system(size: 13))
                     .foregroundStyle(Theme.muted)
             }
+            .frame(maxWidth: .infinity)
             .padding(.top, 60)
         } else if all.isEmpty && !errorText.isEmpty {
             VStack(spacing: 14) {
@@ -237,16 +349,59 @@ struct RecipeListView: View {
                         .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                 }
             }
+            .frame(maxWidth: .infinity)
             .padding(.top, 50)
         } else if filtered.isEmpty {
-            VStack(spacing: 8) {
-                Text(query.isEmpty ? scope.emptyTitle : "没有找到相关菜谱")
+            VStack(spacing: 14) {
+                Text(scope == .mine && scopeRecipes.isEmpty ? scope.emptyTitle : "没有找到\(selectedTag.isEmpty ? "这个分类" : "「\(selectedTag)」")的菜谱")
                     .font(.system(size: 17, weight: .semibold))
                     .foregroundStyle(Theme.ink)
-                Text(query.isEmpty ? scope.emptyDetail : "换个关键词试试")
-                    .font(.system(size: 13))
-                    .foregroundStyle(Theme.muted)
+                if scope == .mine && scopeRecipes.isEmpty {
+                    Button {
+                        showScan = true
+                    } label: {
+                        HStack(spacing: 6) {
+                            Image(systemName: "sparkles")
+                            Text("识别一张配方")
+                        }
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 18)
+                        .frame(height: 42)
+                        .background(Theme.accent)
+                        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    }
+                    .buttonStyle(.plain)
+                    Button {
+                        editorTarget = EditorTarget(draft: RecipeDraft())
+                    } label: {
+                        Text("手动新建")
+                            .font(.system(size: 14, weight: .medium))
+                            .foregroundStyle(Theme.ink)
+                            .padding(.horizontal, 18)
+                            .frame(height: 42)
+                            .background(Theme.card)
+                            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                            .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(Theme.line, lineWidth: 1))
+                    }
+                    .buttonStyle(.plain)
+                } else {
+                    Button {
+                        selectedTag = ""
+                    } label: {
+                        Text("看全部菜谱")
+                            .font(.system(size: 14, weight: .medium))
+                            .foregroundStyle(Theme.ink)
+                            .padding(.horizontal, 16)
+                            .frame(height: 40)
+                            .background(Theme.card)
+                            .clipShape(Capsule())
+                            .overlay(Capsule().stroke(Theme.line, lineWidth: 1))
+                    }
+                    .buttonStyle(.plain)
+                }
             }
+            .frame(maxWidth: .infinity)
             .padding(.top, 60)
         } else {
             LazyVStack(spacing: 12) {
@@ -257,24 +412,6 @@ struct RecipeListView: View {
                     .buttonStyle(.plain)
                 }
             }
-        }
-    }
-
-    private var filtered: [Recipe] {
-        let myId = auth.user?.id ?? ""
-        let base = all.filter { recipe in
-            switch scope {
-            case .mine: return recipe.authorId == myId
-            case .square: return recipe.authorId != myId
-            }
-        }
-        let keyword = query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        guard !keyword.isEmpty else { return base }
-        return base.filter { recipe in
-            recipe.title.lowercased().contains(keyword)
-                || recipe.tags.contains { $0.lowercased().contains(keyword) }
-                || recipe.ingredients.contains { $0.name.lowercased().contains(keyword) }
-                || recipe.steps.contains { $0.lowercased().contains(keyword) }
         }
     }
 

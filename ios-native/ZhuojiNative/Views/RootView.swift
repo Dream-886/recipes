@@ -59,16 +59,22 @@ struct MainTabView: View {
     @State private var activeActivity: ActiveActivityItem?
 
     var body: some View {
-        TabView(selection: $tab) {
-            RecipeListView(scope: .mine, siteConfig: siteConfig, onGoSquare: { tab = 1 })
-                .tabItem { Label("菜谱", systemImage: "book.closed.fill") }
-                .tag(0)
-            RecipeListView(scope: .square)
-                .tabItem { Label("广场", systemImage: "square.grid.2x2.fill") }
-                .tag(1)
-            ProfileView()
-                .tabItem { Label("我的", systemImage: "person.fill") }
-                .tag(2)
+        ZStack {
+            if tab == 0 {
+                RecipeListView(
+                    scope: .mine,
+                    siteConfig: siteConfig,
+                    onGoSquare: { tab = 1 },
+                    onSelectTab: { target in tab = target == .square ? 1 : 0 }
+                )
+            } else {
+                RecipeListView(
+                    scope: .square,
+                    siteConfig: siteConfig,
+                    onGoSquare: { tab = 1 },
+                    onSelectTab: { target in tab = target == .square ? 1 : 0 }
+                )
+            }
         }
         .tint(Theme.accent)
         .task {

@@ -9,7 +9,7 @@ struct ProfileView: View {
     @State private var unread = 0
 
     var body: some View {
-        NavigationStack {
+        Group {
             ZStack {
                 SkinBackground()
                 ScrollView {
@@ -40,6 +40,7 @@ struct ProfileView: View {
             }
             .navigationTitle("我的")
             .navigationBarTitleDisplayMode(.large)
+            .toolbar(.visible, for: .navigationBar)
             .toolbarBackground(Theme.paper, for: .navigationBar)
             .toolbarBackground(.visible, for: .navigationBar)
             .task {

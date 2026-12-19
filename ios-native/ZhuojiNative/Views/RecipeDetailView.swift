@@ -88,6 +88,7 @@ struct RecipeDetailView: View {
         }
         .navigationTitle("菜谱详情")
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar(.visible, for: .navigationBar)
         .toolbarBackground(Theme.paper, for: .navigationBar)
         .toolbarBackground(.visible, for: .navigationBar)
         .toolbar {
