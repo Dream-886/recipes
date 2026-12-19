@@ -18,7 +18,7 @@ targets:
       path: ZhuojiNative/Info.plist
       properties:
         CFBundleDisplayName: 灼记原生
-        CFBundleShortVersionString: "1.2.5"
+        CFBundleShortVersionString: "1.2.6"
         CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
         UILaunchScreen: {}
         UISupportedInterfaceOrientations:
@@ -34,7 +34,7 @@ targets:
         PRODUCT_NAME: Zhuoji
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         TARGETED_DEVICE_FAMILY: "1"
-        MARKETING_VERSION: "1.2.5"
+        MARKETING_VERSION: "1.2.6"
         CURRENT_PROJECT_VERSION: "1"
         SWIFT_VERSION: "5.0"
         ENABLE_USER_SCRIPT_SANDBOXING: NO
