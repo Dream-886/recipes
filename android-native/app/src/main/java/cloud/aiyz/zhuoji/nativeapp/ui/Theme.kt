@@ -97,12 +97,34 @@ fun SkinBackground(modifier: Modifier = Modifier, content: @Composable BoxScope.
         )
         if (skin.id == "obsidian") {
             Box(Modifier.matchParentSize().drawBehind {
-                drawCircle(Color(0x61C9852E), radius = size.width * 0.55f, center = Offset(size.width * 0.92f, size.height * 0.06f))
-                drawCircle(Color(0x577A4A1C), radius = size.width * 0.5f, center = Offset(size.width * 0.02f, size.height * 0.4f))
-                drawCircle(Color(0x33E8B86A), radius = size.width * 0.45f, center = Offset(size.width * 0.95f, size.height * 0.8f))
+                drawRect(Brush.radialGradient(
+                    colors = listOf(Color(0x66C9852E), Color(0x26C9852E), Color.Transparent),
+                    center = Offset(size.width * 0.86f, size.height * 0.07f),
+                    radius = size.width * 0.72f
+                ))
+                drawRect(Brush.radialGradient(
+                    colors = listOf(Color(0x527A4A1C), Color(0x1F7A4A1C), Color.Transparent),
+                    center = Offset(size.width * 0.04f, size.height * 0.42f),
+                    radius = size.width * 0.7f
+                ))
+                drawRect(Brush.radialGradient(
+                    colors = listOf(Color(0x33E8B86A), Color(0x14E8B86A), Color.Transparent),
+                    center = Offset(size.width * 0.9f, size.height * 0.82f),
+                    radius = size.width * 0.65f
+                ))
             })
         } else if (skin.id == "scrapbook") {
             Box(Modifier.matchParentSize().drawBehind {
+                drawRect(Brush.radialGradient(
+                    colors = listOf(Color(0x59FFD9C8), Color(0x1FFFD9C8), Color.Transparent),
+                    center = Offset(size.width * 0.08f, size.height * 0.1f),
+                    radius = size.width * 0.55f
+                ))
+                drawRect(Brush.radialGradient(
+                    colors = listOf(Color(0x4DD9ECCF), Color(0x1AD9ECCF), Color.Transparent),
+                    center = Offset(size.width * 0.94f, size.height * 0.6f),
+                    radius = size.width * 0.6f
+                ))
                 val step = 18.dp.toPx()
                 var y = step / 2
                 while (y < size.height) {
@@ -113,8 +135,6 @@ fun SkinBackground(modifier: Modifier = Modifier, content: @Composable BoxScope.
                     }
                     y += step
                 }
-                drawCircle(Color(0x66FFD9C8), radius = size.width * 0.32f, center = Offset(size.width * 0.08f, size.height * 0.1f))
-                drawCircle(Color(0x61D9ECCF), radius = size.width * 0.36f, center = Offset(size.width * 0.95f, size.height * 0.58f))
             })
         }
         content()

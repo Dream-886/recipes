@@ -13,6 +13,10 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
@@ -65,6 +69,10 @@ class MainActivity : ComponentActivity() {
             val view = LocalView.current
             SideEffect {
                 val window = (view.context as? Activity)?.window ?: return@SideEffect
+                WindowCompat.setDecorFitsSystemWindows(window, false)
+                if (android.os.Build.VERSION.SDK_INT >= 29) {
+                    window.isNavigationBarContrastEnforced = false
+                }
                 window.statusBarColor = skin.bg.toArgb()
                 window.navigationBarColor = skin.bg.toArgb()
                 WindowCompat.getInsetsController(window, view).apply {
@@ -72,8 +80,12 @@ class MainActivity : ComponentActivity() {
                     isAppearanceLightNavigationBars = !skin.dark
                 }
             }
-            CompositionLocalProvider(LocalSkin provides skin) {
-                RootApp()
+            Box(Modifier.fillMaxSize().background(skin.bg)) {
+                Box(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding()) {
+                    CompositionLocalProvider(LocalSkin provides skin) {
+                        RootApp()
+                    }
+                }
             }
         }
     }
@@ -108,23 +120,24 @@ private fun RootApp() {
     }
 }
 
-private data class Route(val screen: Screen, val depth: Int)
+private data class Route(val screen: Screen, val depth: Int, val animDir: Int)
 
 @Composable
 private fun AppNav() {
     val stack = remember { mutableStateListOf<Screen>(Screen.Main) }
     var adminReload by remember { mutableStateOf(0) }
+    var navDir by remember { mutableStateOf(1) }
 
-    fun push(screen: Screen) { stack.add(screen) }
-    fun pop() { if (stack.size > 1) stack.removeAt(stack.lastIndex) }
-    fun popToMain() { while (stack.size > 1) stack.removeAt(stack.lastIndex) }
+    fun push(screen: Screen) { navDir = 1; stack.add(screen) }
+    fun pop() { if (stack.size > 1) { navDir = -1; stack.removeAt(stack.lastIndex) } }
+    fun popToMain() { if (stack.size > 1) { navDir = -1; while (stack.size > 1) stack.removeAt(stack.lastIndex) } }
 
     BackHandler(enabled = stack.size > 1) { pop() }
 
     AnimatedContent(
-        targetState = Route(stack.last(), stack.size),
+        targetState = Route(stack.last(), stack.size, navDir),
         transitionSpec = {
-            if (targetState.depth > initialState.depth) {
+            if (targetState.animDir >= 0) {
                 (slideInHorizontally(tween(280)) { it } + fadeIn(tween(280))) togetherWith
                     (slideOutHorizontally(tween(280)) { -it / 4 } + fadeOut(tween(220)))
             } else {
@@ -186,8 +199,9 @@ private fun AppNav() {
             Screen.Scan -> ScanScreen(
                 onBack = { pop() },
                 onFinish = { draft ->
-                    pop()
-                    push(Screen.Editor(draft))
+                    stack.removeAt(stack.lastIndex)
+                    navDir = 1
+                    stack.add(Screen.Editor(draft))
                 }
             )
             Screen.Share -> ShareScreen(onBack = { pop() })

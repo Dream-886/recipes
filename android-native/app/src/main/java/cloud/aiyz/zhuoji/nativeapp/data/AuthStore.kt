@@ -185,6 +185,11 @@ object PasteParser {
 
 data class ChangelogEntry(val version: String, val time: String, val items: List<String>)
 val CHANGELOG = listOf(
+    ChangelogEntry("1.0.2", "2026-12-19", listOf(
+        "修复深色/手账皮肤背景出现巨大硬边圆盘的问题：装饰光晕改为柔和径向渐变。",
+        "修复 Android 15 上内容顶到状态栏、大标题被时间信号遮挡的问题：统一留出状态栏、底部导航条和键盘安全区。",
+        "修复 AI 识别完成后进入编辑器、返回上一页时页面滑动方向错误的问题。"
+    )),
     ChangelogEntry("1.0.1", "2026-12-19", listOf(
         "原生安卓首个版本（Kotlin + Jetpack Compose），与 iOS 原生版功能对齐：登录注册找回、菜谱/广场/搜索、详情、编辑器、AI 识别五种入口、积分明细、通知、设置、分享页和管理员后台。",
         "四套原生皮肤：暖纸手记、墨夜鎏金、水彩手账、X 极简黑白，由管理员统一切换，与网页端互不影响。",
