@@ -30,7 +30,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import cloud.aiyz.zhuoji.nativeapp.R
-import cloud.aiyz.zhuoji.nativeapp.R
 import cloud.aiyz.zhuoji.nativeapp.data.ApiException
 import cloud.aiyz.zhuoji.nativeapp.data.AuthStore
 import kotlinx.coroutines.launch
