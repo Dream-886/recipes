@@ -185,6 +185,9 @@ object PasteParser {
 
 data class ChangelogEntry(val version: String, val time: String, val items: List<String>)
 val CHANGELOG = listOf(
+    ChangelogEntry("1.0.3", "2026-12-19", listOf(
+        "更新日志只保留安卓原生版本自己的记录，清理掉之前混入的 iOS 原生版本内容。"
+    )),
     ChangelogEntry("1.0.2", "2026-12-19", listOf(
         "修复深色/手账皮肤背景出现巨大硬边圆盘的问题：装饰光晕改为柔和径向渐变。",
         "修复 Android 15 上内容顶到状态栏、大标题被时间信号遮挡的问题：统一留出状态栏、底部导航条和键盘安全区。",
