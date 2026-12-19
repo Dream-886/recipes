@@ -22,7 +22,7 @@ targets:
         CFBundleLocalizations:
           - zh-Hans
           - zh-Hant
-        CFBundleShortVersionString: "1.3.8"
+        CFBundleShortVersionString: "$(MARKETING_VERSION)"
         CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
         UILaunchScreen: {}
         UISupportedInterfaceOrientations:
