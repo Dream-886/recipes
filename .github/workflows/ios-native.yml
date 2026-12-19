@@ -16,10 +16,14 @@ jobs:
       - name: Install XcodeGen
         run: |
           set -e
-          if ! command -v xcodegen >/dev/null 2>&1; then
-            brew install xcodegen
-          fi
-          xcodegen --version
+          curl -sSL -o /tmp/xcodegen.zip https://github.com/yonaskolb/XcodeGen/releases/download/2.49.1/xcodegen.zip
+          rm -rf /tmp/xcodegen_dl && mkdir -p /tmp/xcodegen_dl
+          unzip -q /tmp/xcodegen.zip -d /tmp/xcodegen_dl
+          BIN=$(find /tmp/xcodegen_dl -type f -name xcodegen | head -1)
+          chmod +x "$BIN"
+          echo "XcodeGen binary: $BIN"
+          echo "$(dirname "$BIN")" >> "$GITHUB_PATH"
+          "$BIN" --version
 
       - name: Prepare project and version
         working-directory: ios-native
