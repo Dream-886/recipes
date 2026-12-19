@@ -8,6 +8,7 @@ final class AuthStore: ObservableObject {
     @Published var stats: UserStats?
     @Published var regMode = "open"
     @Published var skin = "paper"
+    @Published var shareStyle = "j"
 
     private let api = APIClient.shared
     private var started = false
@@ -20,6 +21,7 @@ final class AuthStore: ObservableObject {
         regMode = mode?.mode ?? "open"
         let sk: SkinResponse? = try? await api.get("/api/skin")
         skin = sk?.skin ?? "paper"
+        shareStyle = sk?.shareStyle ?? "j"
 
         if TokenStore.shared.hasToken {
             await refreshMe(silent: true)

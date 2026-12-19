@@ -108,6 +108,21 @@ struct EditorView: View {
             SectionTitle("照片", detail: "最多 12 张")
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 10) {
+                    if draft.imageIds.isEmpty && draft.newPhotos.isEmpty && !draft.existingAiCover.isEmpty {
+                        ZStack(alignment: .bottomLeading) {
+                            RecipePhoto(id: draft.existingAiCover, thumb: true, title: draft.title)
+                                .frame(width: 84, height: 84)
+                                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                            Text("AI 封面")
+                                .font(.system(size: 9, weight: .semibold))
+                                .foregroundStyle(.white)
+                                .padding(.horizontal, 5)
+                                .frame(height: 18)
+                                .background(Color.black.opacity(0.55))
+                                .clipShape(Capsule())
+                                .padding(5)
+                        }
+                    }
                     ForEach(Array(draft.imageIds.enumerated()), id: \.offset) { index, id in
                         ZStack(alignment: .topTrailing) {
                             RecipePhoto(id: id, thumb: true, title: draft.title)
@@ -437,9 +452,16 @@ struct EditorView: View {
                 )
                 statusText = "保存中…"
                 _ = try await APIClient.shared.saveRecipe(request)
+                let needsAiCover = ids.isEmpty && draft.existingAiCover.isEmpty
                 saving = false
                 onSaved()
                 dismiss()
+                if needsAiCover {
+                    let recipeId = id
+                    Task {
+                        _ = try? await APIClient.shared.requestAiCover(recipeId: recipeId)
+                    }
+                }
             } catch let error as APIClient.APIError {
                 errorText = error.message
                 saving = false

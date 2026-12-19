@@ -188,6 +188,13 @@ struct ProfileView: View {
                 rowLabel(icon: "bell", title: "通知", color: Theme.ink, iconColor: Theme.accent, badge: unread)
             }
             .buttonStyle(.plain)
+            Rectangle().fill(Theme.line).frame(height: 1).padding(.leading, 52)
+            NavigationLink {
+                SettingsView()
+            } label: {
+                rowLabel(icon: "gearshape", title: "设置", color: Theme.ink, iconColor: Theme.accent)
+            }
+            .buttonStyle(.plain)
             if auth.user?.admin == true {
                 Rectangle().fill(Theme.line).frame(height: 1).padding(.leading, 52)
                 NavigationLink {
@@ -215,11 +222,9 @@ struct ProfileView: View {
             }
             .buttonStyle(.plain)
             Rectangle().fill(Theme.line).frame(height: 1).padding(.leading, 52)
-            ShareLink(
-                item: URL(string: "https://app.aiyz.cloud/")!,
-                subject: Text("灼记"),
-                message: Text("我在灼记记录菜谱，一起来用吧")
-            ) {
+            NavigationLink {
+                ShareView()
+            } label: {
                 rowLabel(icon: "square.and.arrow.up", title: "分享给朋友", color: Theme.ink, iconColor: Theme.accent)
             }
             .buttonStyle(.plain)

@@ -8,6 +8,7 @@ struct AdminView: View {
         case users
         case recipes
         case ops
+        case settings
 
         var id: String { rawValue }
 
@@ -16,7 +17,8 @@ struct AdminView: View {
             case .overview: return "概览"
             case .users: return "用户"
             case .recipes: return "菜谱"
-            case .ops: return "公告日志"
+            case .ops: return "日志"
+            case .settings: return "设置"
             }
         }
     }
@@ -67,6 +69,8 @@ struct AdminView: View {
                             recipesTab
                         case .ops:
                             opsTab
+                        case .settings:
+                            AdminSettingsHubView()
                         }
                     }
                     .padding(.horizontal, 16)
@@ -277,102 +281,37 @@ struct AdminView: View {
     // MARK: - 公告与日志
 
     private var opsTab: some View {
-        VStack(alignment: .leading, spacing: 20) {
-            VStack(alignment: .leading, spacing: 10) {
-                SectionTitle("公告通知")
-                if let notice {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(notice.title ?? "公告")
-                            .font(.system(size: 14, weight: .semibold))
+        VStack(alignment: .leading, spacing: 10) {
+            SectionTitle("操作日志", detail: "最近 \(logs.count) 条")
+            ForEach(logs) { log in
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack {
+                        Text(log.actorName.isEmpty ? "系统" : log.actorName)
+                            .font(.system(size: 13, weight: .semibold))
                             .foregroundStyle(Theme.ink)
-                        Text(notice.body ?? "")
+                        Text(log.action)
+                            .font(.system(size: 11))
+                            .foregroundStyle(Theme.accent)
+                        Spacer()
+                        Text(timeText(log.createdAt))
+                            .font(.system(size: 11))
+                            .foregroundStyle(Theme.muted)
+                    }
+                    if !log.target.isEmpty || !log.detail.isEmpty {
+                        Text([log.target, log.detail].filter { !$0.isEmpty }.joined(separator: " · "))
                             .font(.system(size: 12))
                             .foregroundStyle(Theme.muted)
                             .lineLimit(2)
                     }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(12)
-                    .background(Theme.paperDeep)
-                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                 }
-                adminInput {
-                    TextField("公告标题", text: $noticeTitle)
-                }
-                TextEditor(text: $noticeBody)
-                    .font(.system(size: 14))
-                    .scrollContentBackground(.hidden)
-                    .frame(minHeight: 100)
-                    .padding(10)
-                    .background(Theme.card)
-                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 12, style: .continuous)
-                            .stroke(Theme.line, lineWidth: 1)
-                    )
-                Toggle("每次打开都显示", isOn: $noticeRepeat)
-                    .font(.system(size: 14))
-                    .tint(Theme.accent)
-                HStack(spacing: 10) {
-                    Button {
-                        sendNotice()
-                    } label: {
-                        Text("发布公告")
-                            .font(.system(size: 14, weight: .semibold))
-                            .foregroundStyle(.white)
-                            .frame(maxWidth: .infinity)
-                            .frame(height: 44)
-                            .background(Theme.accent)
-                            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                    }
-                    .disabled(actionBusy || noticeBody.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                    Button {
-                        clearNotice()
-                    } label: {
-                        Text("清除公告")
-                            .font(.system(size: 14, weight: .semibold))
-                            .foregroundStyle(Theme.danger)
-                            .frame(maxWidth: .infinity)
-                            .frame(height: 44)
-                            .background(Theme.card)
-                            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                            .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(Theme.line, lineWidth: 1))
-                    }
-                    .disabled(actionBusy)
-                }
-            }
-
-            VStack(alignment: .leading, spacing: 10) {
-                SectionTitle("操作日志", detail: "最近 \(logs.count) 条")
-                ForEach(logs) { log in
-                    VStack(alignment: .leading, spacing: 4) {
-                        HStack {
-                            Text(log.actorName.isEmpty ? "系统" : log.actorName)
-                                .font(.system(size: 13, weight: .semibold))
-                                .foregroundStyle(Theme.ink)
-                            Text(log.action)
-                                .font(.system(size: 11))
-                                .foregroundStyle(Theme.accent)
-                            Spacer()
-                            Text(timeText(log.createdAt))
-                                .font(.system(size: 11))
-                                .foregroundStyle(Theme.muted)
-                        }
-                        if !log.target.isEmpty || !log.detail.isEmpty {
-                            Text([log.target, log.detail].filter { !$0.isEmpty }.joined(separator: " · "))
-                                .font(.system(size: 12))
-                                .foregroundStyle(Theme.muted)
-                                .lineLimit(2)
-                        }
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(12)
-                    .background(Theme.card)
-                    .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 14, style: .continuous)
-                            .stroke(Theme.line, lineWidth: 1)
-                    )
-                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(12)
+                .background(Theme.card)
+                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 14, style: .continuous)
+                        .stroke(Theme.line, lineWidth: 1)
+                )
             }
         }
     }

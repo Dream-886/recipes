@@ -44,6 +44,13 @@ extension APIClient {
         let _: OkResponse = try await delete(path)
     }
 
+    /// 为无图菜谱生成 / 重新生成一张 AI 封面（Seedream，最多等 110 秒）。
+    func requestAiCover(recipeId: String, timeout: TimeInterval = 110) async throws -> Recipe? {
+        let path = "/api/recipes/" + recipeId.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed)! + "/ai-cover"
+        let res: AdminGenerateCoverResponse = try await postEmpty(path, timeout: timeout)
+        return res.recipe
+    }
+
     func updateProfile(nick: String, avatar: String, title: String) async throws -> ApiUser? {
         let body = ["nick": nick, "avatar": avatar, "title": title]
         let res: ProfileUpdateResponse = try await post("/api/auth/profile", body: body)

@@ -1,0 +1,232 @@
+import Foundation
+
+struct AdminLimits: Codable {
+    var register: Int?
+    var login: Int?
+    var recover: Int?
+    var ai: Int?
+    var photo: Int?
+
+    enum CodingKeys: String, CodingKey {
+        case register, login, recover, ai, photo
+    }
+
+    init(register: Int? = nil, login: Int? = nil, recover: Int? = nil, ai: Int? = nil, photo: Int? = nil) {
+        self.register = register
+        self.login = login
+        self.recover = recover
+        self.ai = ai
+        self.photo = photo
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        register = try? c.decodeIfPresent(Int.self, forKey: .register)
+        login = try? c.decodeIfPresent(Int.self, forKey: .login)
+        recover = try? c.decodeIfPresent(Int.self, forKey: .recover)
+        ai = try? c.decodeIfPresent(Int.self, forKey: .ai)
+        photo = try? c.decodeIfPresent(Int.self, forKey: .photo)
+    }
+}
+
+struct AdminSettings: Codable {
+    let regMode: String?
+    let regCode: String?
+    let skin: String?
+    let shareStyle: String?
+    let imageModel: String?
+    let aiCoverEnabled: Bool?
+    let titles: [TitleItem]?
+    let limits: AdminLimits?
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        regMode = try? c.decodeIfPresent(String.self, forKey: .regMode)
+        regCode = try? c.decodeIfPresent(String.self, forKey: .regCode)
+        skin = try? c.decodeIfPresent(String.self, forKey: .skin)
+        shareStyle = try? c.decodeIfPresent(String.self, forKey: .shareStyle)
+        imageModel = try? c.decodeIfPresent(String.self, forKey: .imageModel)
+        aiCoverEnabled = try? c.decodeIfPresent(Bool.self, forKey: .aiCoverEnabled)
+        titles = try? c.decodeIfPresent([TitleItem].self, forKey: .titles)
+        limits = try? c.decodeIfPresent(AdminLimits.self, forKey: .limits)
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case regMode, regCode, skin, shareStyle, imageModel, aiCoverEnabled, titles, limits
+    }
+}
+
+struct AdminSettingsPatch: Encodable {
+    var regMode: String? = nil
+    var regCode: String? = nil
+    var skin: String? = nil
+    var shareStyle: String? = nil
+    var imageModel: String? = nil
+    var aiCoverEnabled: Bool? = nil
+    var limits: [String: Int]? = nil
+}
+
+struct TitleAddBody: Encodable {
+    let name: String
+    let adminOnly: Bool
+}
+
+struct UsageStat: Codable {
+    let calls: Int?
+    let prompt: Int?
+    let completion: Int?
+    let total: Int?
+
+    enum CodingKeys: String, CodingKey {
+        case calls, prompt, completion, total
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        calls = try? c.decodeIfPresent(Int.self, forKey: .calls)
+        prompt = try? c.decodeIfPresent(Int.self, forKey: .prompt)
+        completion = try? c.decodeIfPresent(Int.self, forKey: .completion)
+        total = try? c.decodeIfPresent(Int.self, forKey: .total)
+    }
+}
+
+struct QuotaUsage: Codable {
+    let today: UsageStat?
+    let month: UsageStat?
+}
+
+struct FreeQuota: Codable {
+    let total: Int?
+    let used: Int?
+    let remaining: Int?
+}
+
+struct AdminBalance: Codable {
+    let available: Double?
+    let cash: Double?
+    let freeze: Double?
+    let arrears: Double?
+
+    enum CodingKeys: String, CodingKey {
+        case available, cash, freeze, arrears
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        available = try? c.decodeIfPresent(Double.self, forKey: .available)
+        cash = try? c.decodeIfPresent(Double.self, forKey: .cash)
+        freeze = try? c.decodeIfPresent(Double.self, forKey: .freeze)
+        arrears = try? c.decodeIfPresent(Double.self, forKey: .arrears)
+    }
+}
+
+struct QuotaModelInfo: Codable {
+    let model: String?
+    let free: FreeQuota?
+    let usage: QuotaUsage?
+}
+
+struct AdminQuotaModels: Codable {
+    let pro: QuotaModelInfo?
+    let lite: QuotaModelInfo?
+}
+
+struct AdminLiteQuota: Codable {
+    let model: String?
+    let enabled: Bool?
+    let free: FreeQuota?
+    let usage: QuotaUsage?
+}
+
+struct AdminQuota: Codable {
+    let enabled: Bool?
+    let configured: Bool?
+    let balance: AdminBalance?
+    let usage: QuotaUsage?
+    let free: FreeQuota?
+    let lite: AdminLiteQuota?
+    let models: AdminQuotaModels?
+    let dailyLimit: Int?
+    let error: String?
+}
+
+struct CoverModelInfo: Codable, Identifiable {
+    let id: String
+    let label: String
+}
+
+struct ImageQuotaModel: Codable, Identifiable {
+    let id: String
+    let label: String
+    let model: String?
+    let used: Int?
+    let freeTotal: Int?
+    let freeRemaining: Int?
+    let price: String?
+}
+
+struct ImageQuotaInfo: Codable {
+    let imageModel: String?
+    let models: [ImageQuotaModel]?
+}
+
+struct CoverItem: Codable, Identifiable {
+    let id: String
+    let title: String
+    let hasCover: Bool?
+}
+
+struct AdminCoversResponse: Codable {
+    let model: String?
+    let aiCoverEnabled: Bool?
+    let models: [CoverModelInfo]?
+    let quota: ImageQuotaInfo?
+    let items: [CoverItem]?
+    let total: Int?
+    let missing: Int?
+    let covered: Int?
+}
+
+struct AdminCoverGenerateBody: Encodable {
+    let recipeId: String
+    let force: Bool
+}
+
+struct AdminGenerateCoverResponse: Codable {
+    let ok: Bool?
+    let recipe: Recipe?
+    let skipped: Bool?
+}
+
+// 首页运营配置（推荐位 / 活动）
+struct SiteRecommend: Codable {
+    let enabled: Bool?
+    let title: String?
+    let text: String?
+    let actionType: String?
+    let actionValue: String?
+    let startAt: Double?
+    let endAt: Double?
+}
+
+struct SiteActivity: Codable {
+    let enabled: Bool?
+    let id: String?
+    let title: String?
+    let text: String?
+    let buttonText: String?
+    let actionType: String?
+    let actionValue: String?
+    let startAt: Double?
+    let endAt: Double?
+    let once: Bool?
+}
+
+struct SiteConfig: Codable {
+    let recommend: SiteRecommend?
+    let activity: SiteActivity?
+}
+
+struct SiteConfigResponse: Codable {
+    let siteConfig: SiteConfig?
+}

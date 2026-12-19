@@ -16,6 +16,7 @@ struct RecipeDraft {
     var steps: [String] = [""]
     var imageIds: [String] = []
     var newPhotos: [PickedPhoto] = []
+    var existingAiCover = ""
     var fromId = ""
     var fromName = ""
     var createdAt: Double?
@@ -38,6 +39,7 @@ struct RecipeDraft {
             steps: lines,
             imageIds: recipe.imageIds,
             newPhotos: [],
+            existingAiCover: recipe.aiCover,
             fromId: recipe.fromId,
             fromName: recipe.fromName,
             createdAt: recipe.createdAt,
@@ -63,6 +65,7 @@ struct RecipeDraft {
             steps: steps.isEmpty ? [""] : steps,
             imageIds: [],
             newPhotos: [],
+            existingAiCover: "",
             fromId: "",
             fromName: "",
             createdAt: nil,

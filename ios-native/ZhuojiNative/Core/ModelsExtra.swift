@@ -277,9 +277,9 @@ struct AuditResponse: Codable {
 }
 
 struct AdminUserPatchBody: Encodable {
-    var status: Int?
-    var role: String?
-    var approved: Int?
+    var status: Int? = nil
+    var role: String? = nil
+    var approved: Int? = nil
 }
 
 struct AdminRecipeFlagBody: Encodable {
