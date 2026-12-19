@@ -11,7 +11,7 @@ struct ProfileView: View {
     var body: some View {
         NavigationStack {
             ZStack {
-                Theme.paper.ignoresSafeArea()
+                SkinBackground()
                 ScrollView {
                     VStack(spacing: 16) {
                         if let user = auth.user {
@@ -298,7 +298,7 @@ struct PointsSheetView: View {
     var body: some View {
         NavigationStack {
             ZStack {
-                Theme.paper.ignoresSafeArea()
+                SkinBackground()
                 if points.isEmpty {
                     Text("还没有积分记录")
                         .font(.system(size: 14))

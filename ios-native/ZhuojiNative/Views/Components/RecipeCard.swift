@@ -59,8 +59,9 @@ struct RecipeCard: View {
         .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
         .overlay(
             RoundedRectangle(cornerRadius: 18, style: .continuous)
-                .stroke(Theme.line, lineWidth: 1)
+                .stroke(Theme.cardStroke, lineWidth: 1)
         )
+        .shadow(color: Theme.cardShadow, radius: 9, x: 0, y: 4)
     }
 }
 

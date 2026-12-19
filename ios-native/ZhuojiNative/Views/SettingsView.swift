@@ -8,7 +8,7 @@ struct SettingsView: View {
 
     var body: some View {
         ZStack {
-            Theme.paper.ignoresSafeArea()
+            SkinBackground()
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
                     VStack(alignment: .leading, spacing: 10) {
@@ -134,7 +134,7 @@ struct SettingsView: View {
 struct ChangelogView: View {
     var body: some View {
         ZStack {
-            Theme.paper.ignoresSafeArea()
+            SkinBackground()
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
                     ForEach(Array(ZHUOJI_CHANGELOG.enumerated()), id: \.element.id) { index, entry in

@@ -30,7 +30,7 @@ struct EditorView: View {
     var body: some View {
         NavigationStack {
             ZStack {
-                Theme.paper.ignoresSafeArea()
+                SkinBackground()
                 ScrollView {
                     VStack(alignment: .leading, spacing: 20) {
                         photosSection

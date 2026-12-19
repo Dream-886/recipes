@@ -5,8 +5,9 @@ struct RootView: View {
     @EnvironmentObject private var auth: AuthStore
 
     var body: some View {
-        ZStack {
-            Theme.paper.ignoresSafeArea()
+        SkinState.current = auth.skin
+        return ZStack {
+            SkinBackground()
             if !auth.ready {
                 SplashView()
             } else if auth.user == nil {
@@ -128,7 +129,7 @@ struct ActivitySheetView: View {
 
     var body: some View {
         ZStack {
-            Theme.paper.ignoresSafeArea()
+            SkinBackground()
             VStack(alignment: .leading, spacing: 14) {
                 HStack(spacing: 10) {
                     Image(systemName: "sparkles")
@@ -178,7 +179,7 @@ struct NoticeSheetView: View {
 
     var body: some View {
         ZStack {
-            Theme.paper.ignoresSafeArea()
+            SkinBackground()
             VStack(alignment: .leading, spacing: 16) {
                 Text("公告")
                     .font(.system(size: 13, weight: .semibold))

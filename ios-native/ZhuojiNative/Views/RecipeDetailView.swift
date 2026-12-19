@@ -41,7 +41,7 @@ struct RecipeDetailView: View {
 
     var body: some View {
         ZStack {
-            Theme.paper.ignoresSafeArea()
+            SkinBackground()
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
                     hero
@@ -598,7 +598,7 @@ struct StepTimerSheet: View {
 
     var body: some View {
         ZStack {
-            Theme.paper.ignoresSafeArea()
+            SkinBackground()
             VStack(spacing: 16) {
                 Text(timer.isDone ? "时间到" : StepDuration.formatClock(timer.remaining))
                     .font(.system(size: 46, weight: .bold, design: .rounded))

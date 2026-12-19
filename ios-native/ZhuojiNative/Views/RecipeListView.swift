@@ -45,7 +45,7 @@ struct RecipeListView: View {
     var body: some View {
         NavigationStack {
             ZStack {
-                Theme.paper.ignoresSafeArea()
+                SkinBackground()
                 ScrollView {
                     VStack(spacing: 14) {
                         searchBar

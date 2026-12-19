@@ -76,7 +76,7 @@ struct AppearanceSettingsView: View {
 
     var body: some View {
         ZStack {
-            Theme.paper.ignoresSafeArea()
+            SkinBackground()
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
                     if !errorText.isEmpty {
@@ -91,7 +91,20 @@ struct AppearanceSettingsView: View {
                                 Button {
                                     save(AdminSettingsPatch(skin: item.id))
                                 } label: {
-                                    HStack {
+                                    HStack(spacing: 12) {
+                                        let swatch = Theme.palette(for: item.id)
+                                        ZStack {
+                                            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                                .fill(swatch.background)
+                                                .frame(width: 38, height: 32)
+                                            Circle()
+                                                .fill(swatch.accent)
+                                                .frame(width: 12, height: 12)
+                                        }
+                                        .overlay(
+                                            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                                .stroke(Theme.line, lineWidth: 1)
+                                        )
                                         Text(item.name)
                                             .font(.system(size: 15, weight: skin == item.id ? .semibold : .regular))
                                             .foregroundStyle(Theme.ink)
@@ -205,6 +218,7 @@ struct AppearanceSettingsView: View {
                 if let value = res.skin {
                     skin = value
                     auth.skin = value
+                    SkinState.current = value
                 }
                 if let value = res.shareStyle {
                     shareStyle = value
@@ -240,7 +254,7 @@ struct AccountSettingsView: View {
 
     var body: some View {
         ZStack {
-            Theme.paper.ignoresSafeArea()
+            SkinBackground()
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
                     if !errorText.isEmpty {
@@ -502,7 +516,7 @@ struct AISettingsView: View {
 
     var body: some View {
         ZStack {
-            Theme.paper.ignoresSafeArea()
+            SkinBackground()
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
                     if !errorText.isEmpty {
@@ -927,7 +941,7 @@ struct ContentSettingsView: View {
 
     var body: some View {
         ZStack {
-            Theme.paper.ignoresSafeArea()
+            SkinBackground()
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
                     SectionTitle("公告通知")

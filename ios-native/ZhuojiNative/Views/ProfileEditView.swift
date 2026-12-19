@@ -18,7 +18,7 @@ struct ProfileEditView: View {
 
     var body: some View {
         ZStack {
-            Theme.paper.ignoresSafeArea()
+            SkinBackground()
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
                     avatarSection

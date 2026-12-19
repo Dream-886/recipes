@@ -21,7 +21,7 @@ struct LoginView: View {
 
     var body: some View {
         ZStack {
-            Theme.paper.ignoresSafeArea()
+            SkinBackground()
             ScrollView {
                 VStack(spacing: 0) {
                     Spacer(minLength: 48)
@@ -235,7 +235,7 @@ struct RecoverView: View {
     var body: some View {
         NavigationStack {
             ZStack {
-                Theme.paper.ignoresSafeArea()
+                SkinBackground()
                 VStack(alignment: .leading, spacing: 14) {
                     Text("用注册时给你的 6 位恢复码重设密码，成功后会自动登录并换一个新的恢复码。")
                         .font(.system(size: 13))

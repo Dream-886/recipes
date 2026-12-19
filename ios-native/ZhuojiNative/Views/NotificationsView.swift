@@ -14,7 +14,7 @@ struct NotificationsView: View {
 
     var body: some View {
         ZStack {
-            Theme.paper.ignoresSafeArea()
+            SkinBackground()
             ScrollView {
                 VStack(spacing: 12) {
                     if !errorText.isEmpty {

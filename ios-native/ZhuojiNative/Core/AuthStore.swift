@@ -21,6 +21,7 @@ final class AuthStore: ObservableObject {
         regMode = mode?.mode ?? "open"
         let sk: SkinResponse? = try? await api.get("/api/skin")
         skin = sk?.skin ?? "paper"
+        SkinState.current = skin
         shareStyle = sk?.shareStyle ?? "j"
 
         if TokenStore.shared.hasToken {

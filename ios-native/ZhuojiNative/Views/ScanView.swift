@@ -53,7 +53,7 @@ struct ScanView: View {
     var body: some View {
         NavigationStack {
             ZStack {
-                Theme.paper.ignoresSafeArea()
+                SkinBackground()
                 ScrollView {
                     VStack(alignment: .leading, spacing: 18) {
                         Picker("模式", selection: $mode) {

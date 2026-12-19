@@ -41,7 +41,7 @@ struct AdminView: View {
 
     var body: some View {
         ZStack {
-            Theme.paper.ignoresSafeArea()
+            SkinBackground()
             VStack(spacing: 12) {
                 Picker("分类", selection: $tab) {
                     ForEach(Tab.allCases) { item in
@@ -454,7 +454,7 @@ struct AdminUserEditSheet: View {
     var body: some View {
         NavigationStack {
             ZStack {
-                Theme.paper.ignoresSafeArea()
+                SkinBackground()
                 ScrollView {
                     VStack(alignment: .leading, spacing: 16) {
                         if !errorText.isEmpty {
