@@ -19,7 +19,7 @@ targets:
       properties:
         CFBundleDisplayName: 灼记原生
         CFBundleShortVersionString: "1.2.2"
-        CFBundleVersion: "1"
+        CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
         UILaunchScreen: {}
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationPortrait
