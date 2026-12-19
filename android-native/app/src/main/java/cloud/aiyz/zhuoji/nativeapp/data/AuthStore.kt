@@ -21,6 +21,8 @@ object AuthStore {
         if (::prefs.isInitialized) return
         prefs = ctx.applicationContext.getSharedPreferences("zhuoji_native", Context.MODE_PRIVATE)
         Api.tokenProvider = { prefs.getString("token", null) }
+        nativeSkin = prefs.getString("nativeSkin", "paper") ?: "paper"
+        shareStyle = prefs.getString("shareStyle", "j") ?: "j"
     }
 
     fun token(): String? = if (::prefs.isInitialized) prefs.getString("token", null) else null
@@ -36,11 +38,7 @@ object AuthStore {
             val mode = Api.get("/api/auth/mode")
             regMode = mode.s("mode").ifEmpty { "open" }
         } catch (_: Exception) {}
-        try {
-            val sk = Api.get("/api/skin")
-            nativeSkin = sk.sn("nativeSkin") ?: "paper"
-            shareStyle = sk.sn("shareStyle") ?: "j"
-        } catch (_: Exception) {}
+        reloadSkin()
         if (!token().isNullOrEmpty()) refreshMe()
         ready = true
     }
@@ -77,6 +75,7 @@ object AuthStore {
         setToken(res.s("token"))
         user = parseUser(res.optJSONObject("user"))
         refreshMe()
+        reloadSkin()
     }
 
     suspend fun logout() {
@@ -105,12 +104,26 @@ object AuthStore {
         return try { Api.get("/api/auth/points").arr("list").objs().map(::parsePoints) } catch (_: Exception) { emptyList() }
     }
 
+    fun setNativeSkin(id: String) {
+        nativeSkin = id
+        if (::prefs.isInitialized) prefs.edit().putString("nativeSkin", id).apply()
+    }
+
     suspend fun reloadSkin() {
-        try {
-            val sk = Api.get("/api/skin")
-            nativeSkin = sk.sn("nativeSkin") ?: "paper"
-            shareStyle = sk.sn("shareStyle") ?: "j"
-        } catch (_: Exception) {}
+        for (attempt in 0 until 3) {
+            try {
+                val sk = Api.get("/api/skin")
+                val n = sk.sn("nativeSkin")
+                if (!n.isNullOrEmpty()) setNativeSkin(n)
+                sk.sn("shareStyle")?.takeIf { it.isNotEmpty() }?.let {
+                    shareStyle = it
+                    if (::prefs.isInitialized) prefs.edit().putString("shareStyle", it).apply()
+                }
+                return
+            } catch (_: Exception) {
+                if (attempt < 2) kotlinx.coroutines.delay(400)
+            }
+        }
     }
 }
 
@@ -202,6 +215,11 @@ object PasteParser {
 
 data class ChangelogEntry(val version: String, val time: String, val items: List<String>)
 val CHANGELOG = listOf(
+    ChangelogEntry("1.0.5", "2026-12-20", listOf(
+        "搜索页跟随当前界面皮肤：墨夜鎏金、水彩手账、X 极简黑白下搜索框、范围切换、热门标签和结果列表都使用对应配色，不再固定白底。",
+        "修复重装后界面风格回到初始暖纸的问题：原生皮肤缓存到本机并在启动、登录和进入主界面时从云端重新同步，网络不稳会自动重试。",
+        "菜谱详情右上角新增更多菜单：包含分享（长图预览、分享图片、保存到本地、复制文字）、编辑、删除；广场菜谱的「添加到我的菜谱」移到右上角菜单，举报和拉黑作者也一起收进菜单，底部不再显示大按钮。"
+    )),
     ChangelogEntry("1.0.4", "2026-12-19", listOf(
         "登录页新增「手机号」登录/注册：手机号 + 6 位验证码，未绑定手机号的自动创建账号；个人资料页可绑定手机号。",
         "UGC 内容治理：菜谱详情新增「举报」和「拉黑作者」，设置新增「黑名单」可解除拉黑；管理员后台新增「举报」页签，可忽略举报或隐藏菜谱并通知作者。",

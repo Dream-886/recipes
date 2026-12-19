@@ -88,6 +88,7 @@ fun MainScreen(
     }
 
     LaunchedEffect(Unit) {
+        scope.launch { AuthStore.reloadSkin() }
         // 启动内容：公告、活动、菜谱
         scope.launch {
             try {
@@ -398,9 +399,8 @@ fun RecipeCardView(recipe: Recipe, authorId: String, skin: Skin = LocalSkin.curr
 @Composable
 private fun SearchOverlay(initialScope: Int, all: List<Recipe>, myId: String, onClose: () -> Unit, onOpenRecipe: (Recipe) -> Unit) {
     val uiSkin = LocalSkin.current
-    // 与 iOS 原生搜索页一致：白底黑字
-    val ink = Color(0xFF1C1C1E)
-    val muted = Color(0xFF8E8E93)
+    val ink = uiSkin.ink
+    val muted = uiSkin.muted
     var scope by remember { mutableStateOf(initialScope) }
     var query by remember { mutableStateOf("") }
     val mine = remember(all) { all.filter { it.authorId == myId } }
@@ -421,10 +421,10 @@ private fun SearchOverlay(initialScope: Int, all: List<Recipe>, myId: String, on
         counts.entries.sortedWith(compareByDescending<Map.Entry<String, Int>> { it.value }.thenBy { it.key }).take(8).map { it.key }
     }
 
-    Column(Modifier.fillMaxSize().background(Color.White)) {
+    Column(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(uiSkin.bg, uiSkin.bgBottom)))) {
         Row(Modifier.fillMaxWidth().padding(start = 18.dp, end = 18.dp, top = 12.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Row(
-                Modifier.weight(1f).height(44.dp).background(Color(0xFFF2F2F2), CircleShape).padding(horizontal = 14.dp),
+                Modifier.weight(1f).height(44.dp).background(uiSkin.deep, CircleShape).padding(horizontal = 14.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Icon(Icons.Filled.Search, null, tint = muted, modifier = Modifier.size(18.dp))
@@ -432,7 +432,7 @@ private fun SearchOverlay(initialScope: Int, all: List<Recipe>, myId: String, on
                 BasicTextField(
                     value = query, onValueChange = { query = it }, singleLine = true,
                     textStyle = TextStyle(color = ink, fontSize = 15.sp),
-                    cursorBrush = SolidColor(Color(0xFFE85A12)),
+                    cursorBrush = SolidColor(uiSkin.accent),
                     modifier = Modifier.weight(1f),
                     decorationBox = { inner ->
                         Box(contentAlignment = Alignment.CenterStart) {
@@ -443,7 +443,7 @@ private fun SearchOverlay(initialScope: Int, all: List<Recipe>, myId: String, on
                 )
                 if (query.isNotEmpty()) {
                     PressBox(onClick = { query = "" }, modifier = Modifier.size(24.dp), pressedScale = 0.9f) {
-                        Icon(Icons.Filled.Cancel, "清空", tint = Color(0xFFC7C7CC), modifier = Modifier.size(18.dp))
+                        Icon(Icons.Filled.Cancel, "清空", tint = uiSkin.muted.copy(alpha = 0.6f), modifier = Modifier.size(18.dp))
                     }
                 }
             }
@@ -451,12 +451,12 @@ private fun SearchOverlay(initialScope: Int, all: List<Recipe>, myId: String, on
                 Text("取消", color = ink, fontSize = 15.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(8.dp))
             }
         }
-        Row(Modifier.padding(horizontal = 18.dp).fillMaxWidth().background(Color(0xFFF2F2F2), RoundedCornerShape(9.dp)).padding(2.dp)) {
+        Row(Modifier.padding(horizontal = 18.dp).fillMaxWidth().background(uiSkin.deep, RoundedCornerShape(9.dp)).padding(2.dp)) {
             listOf("我的菜谱 ${mine.size}", "广场 ${square.size}").forEachIndexed { idx, label ->
                 val on = scope == idx
                 PressBox(onClick = { scope = idx }, modifier = Modifier.weight(1f), pressedScale = 0.98f) {
                     Box(
-                        Modifier.fillMaxWidth().height(34.dp).background(if (on) Color.White else Color.Transparent, RoundedCornerShape(7.dp)),
+                        Modifier.fillMaxWidth().height(34.dp).background(if (on) uiSkin.card else Color.Transparent, RoundedCornerShape(7.dp)),
                         contentAlignment = Alignment.Center
                     ) { Text(label, color = if (on) ink else muted, fontSize = 13.sp, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal) }
                 }
@@ -469,7 +469,7 @@ private fun SearchOverlay(initialScope: Int, all: List<Recipe>, myId: String, on
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             hotTags.forEach { tag ->
                                 PressBox(onClick = { query = tag }, pressedScale = 0.96f) {
-                                    Text(tag, color = ink, fontSize = 13.sp, modifier = Modifier.background(Color(0xFFF4F4F6), CircleShape).padding(horizontal = 14.dp, vertical = 8.dp))
+                                    Text(tag, color = ink, fontSize = 13.sp, modifier = Modifier.background(uiSkin.card, CircleShape).border(1.dp, uiSkin.line, CircleShape).padding(horizontal = 14.dp, vertical = 8.dp))
                                 }
                             }
                         }
@@ -481,14 +481,14 @@ private fun SearchOverlay(initialScope: Int, all: List<Recipe>, myId: String, on
                         if (squareHits > 0) {
                             Spacer(Modifier.height(10.dp))
                             PressBox(onClick = { scope = 1 }, pressedScale = 0.97f) {
-                                Text("广场里有 $squareHits 道相关菜谱，去广场看看", color = Color(0xFFE85A12), fontSize = 13.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(8.dp))
+                                Text("广场里有 $squareHits 道相关菜谱，去广场看看", color = uiSkin.accent, fontSize = 13.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(8.dp))
                             }
                         }
                     }
                 }
                 else -> {
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        results.forEach { r -> PressBox(onClick = { onOpenRecipe(r) }, modifier = Modifier.fillMaxWidth(), pressedScale = 0.985f) { RecipeCardView(r, myId) } }
+                        results.forEach { r -> PressBox(onClick = { onOpenRecipe(r) }, modifier = Modifier.fillMaxWidth(), pressedScale = 0.985f) { RecipeCardView(r, myId, uiSkin) } }
                     }
                 }
             }

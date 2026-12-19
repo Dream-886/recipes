@@ -430,7 +430,7 @@ private fun AppearanceSub(onSettingsChanged: () -> Unit) {
         scope.launch {
             try {
                 val res = Api.post("/api/admin/settings", body)
-                res.sn("nativeSkin")?.let { nativeSkin = it; AuthStore.nativeSkin = it }
+                res.sn("nativeSkin")?.let { nativeSkin = it; AuthStore.setNativeSkin(it) }
                 res.sn("shareStyle")?.let { shareStyle = it; AuthStore.shareStyle = it }
                 onSettingsChanged()
                 toast("已保存")

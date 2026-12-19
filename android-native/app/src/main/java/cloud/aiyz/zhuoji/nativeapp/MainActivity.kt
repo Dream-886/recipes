@@ -44,6 +44,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 sealed interface Screen {
     data object Main : Screen
     data class Detail(val recipe: Recipe) : Screen
+    data class RecipeShare(val recipe: Recipe) : Screen
     data object Profile : Screen
     data object EditProfile : Screen
     data object Points : Screen
@@ -160,8 +161,10 @@ private fun AppNav() {
                 onBack = { pop() },
                 onOpenEditor = { push(Screen.Editor(it)) },
                 onOpenTimer = { push(Screen.Timer(it)) },
+                onOpenShare = { push(Screen.RecipeShare(it)) },
                 onChanged = { adminReload++ }
             )
+            is Screen.RecipeShare -> RecipeShareScreen(recipe = s.recipe, onBack = { pop() })
             Screen.Profile -> ProfileScreen(
                 onBack = { pop() },
                 onEditProfile = { push(Screen.EditProfile) },

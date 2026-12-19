@@ -11,6 +11,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -31,6 +33,7 @@ fun DetailScreen(
     onBack: () -> Unit,
     onOpenEditor: (RecipeDraft) -> Unit,
     onOpenTimer: (String) -> Unit,
+    onOpenShare: (Recipe) -> Unit = {},
     onChanged: () -> Unit
 ) {
     val skin = LocalSkin.current
@@ -44,16 +47,63 @@ fun DetailScreen(
     var showBlock by remember { mutableStateOf(false) }
     var reporting by remember { mutableStateOf(false) }
     var blocking by remember { mutableStateOf(false) }
+    var menuOpen by remember { mutableStateOf(false) }
 
     SkinBackground {
         Column(Modifier.fillMaxSize()) {
             ScreenHeader(title = "", onBack = onBack, actions = {
-                if (isMine) {
-                    PressBox(onClick = { onOpenEditor(recipe.toDraft()) }, modifier = Modifier.size(38.dp), pressedScale = 0.9f) {
-                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Icon(Icons.Filled.Edit, "编辑菜谱", tint = skin.ink, modifier = Modifier.size(19.dp)) }
+                Box {
+                    PressBox(onClick = { menuOpen = true }, modifier = Modifier.size(38.dp), pressedScale = 0.9f) {
+                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Icon(Icons.Filled.MoreVert, "更多操作", tint = skin.ink, modifier = Modifier.size(22.dp)) }
                     }
-                    PressBox(onClick = { showDelete = true }, modifier = Modifier.size(38.dp), pressedScale = 0.9f) {
-                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Icon(Icons.Filled.Delete, "删除菜谱", tint = skin.danger, modifier = Modifier.size(19.dp)) }
+                    DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }, containerColor = skin.card) {
+                        DropdownMenuItem(
+                            text = { Text("分享", color = skin.ink, fontSize = 15.sp) },
+                            leadingIcon = { Icon(Icons.Filled.Share, null, tint = skin.ink, modifier = Modifier.size(18.dp)) },
+                            onClick = { menuOpen = false; onOpenShare(recipe) }
+                        )
+                        if (isMine) {
+                            DropdownMenuItem(
+                                text = { Text("编辑菜谱", color = skin.ink, fontSize = 15.sp) },
+                                leadingIcon = { Icon(Icons.Filled.Edit, null, tint = skin.ink, modifier = Modifier.size(18.dp)) },
+                                onClick = { menuOpen = false; onOpenEditor(recipe.toDraft()) }
+                            )
+                            DropdownMenuItem(
+                                text = { Text("删除菜谱", color = skin.danger, fontSize = 15.sp) },
+                                leadingIcon = { Icon(Icons.Filled.Delete, null, tint = skin.danger, modifier = Modifier.size(18.dp)) },
+                                onClick = { menuOpen = false; showDelete = true }
+                            )
+                        } else {
+                            DropdownMenuItem(
+                                text = { Text(if (working) "正在添加…" else "添加到我的菜谱", color = skin.ink, fontSize = 15.sp) },
+                                leadingIcon = { Icon(Icons.Filled.Add, null, tint = skin.ink, modifier = Modifier.size(18.dp)) },
+                                enabled = !working,
+                                onClick = {
+                                    menuOpen = false
+                                    if (working) return@DropdownMenuItem
+                                    working = true; error = ""
+                                    scope.launch {
+                                        try {
+                                            val copied = Api.copyRecipe(recipe)
+                                            if (copied != null) { onChanged(); toast("已添加到我的菜谱") } else error = "添加失败，稍后再试"
+                                        } catch (e: ApiException) { error = e.message ?: "添加失败" } catch (e: Exception) { error = "添加失败，稍后再试" }
+                                        working = false
+                                    }
+                                }
+                            )
+                            DropdownMenuItem(
+                                text = { Text("举报", color = skin.ink, fontSize = 15.sp) },
+                                leadingIcon = { Icon(Icons.Filled.Warning, null, tint = skin.ink, modifier = Modifier.size(18.dp)) },
+                                onClick = { menuOpen = false; showReport = true }
+                            )
+                            if (recipe.authorId.isNotEmpty()) {
+                                DropdownMenuItem(
+                                    text = { Text("拉黑作者", color = skin.danger, fontSize = 15.sp) },
+                                    leadingIcon = { Icon(Icons.Filled.Lock, null, tint = skin.danger, modifier = Modifier.size(18.dp)) },
+                                    onClick = { menuOpen = false; showBlock = true }
+                                )
+                            }
+                        }
                     }
                 }
             })
@@ -124,34 +174,6 @@ fun DetailScreen(
                     GhostButton("计时器", onClick = { onOpenTimer(recipe.title) }, modifier = Modifier.weight(1f))
                     if (isMine) {
                         PrimaryButton("编辑菜谱", onClick = { onOpenEditor(recipe.toDraft()) }, modifier = Modifier.weight(1f))
-                    } else {
-                        PrimaryButton(if (working) "复制中…" else "复制到我的菜谱", loading = working, onClick = {
-                            if (working) return@PrimaryButton
-                            working = true; error = ""
-                            scope.launch {
-                                try {
-                                    val copied = Api.copyRecipe(recipe)
-                                    if (copied != null) { onChanged(); toast("已复制到我的菜谱") } else error = "复制失败，稍后再试"
-                                } catch (e: ApiException) { error = e.message ?: "复制失败" } catch (e: Exception) { error = "复制失败，稍后再试" }
-                                working = false
-                            }
-                        }, modifier = Modifier.weight(1f))
-                    }
-                }
-                if (!isMine) {
-                    Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        PressBox(onClick = { if (!reporting) showReport = true }, modifier = Modifier.weight(1f), pressedScale = 0.97f) {
-                            Box(Modifier.fillMaxWidth().height(44.dp).background(skin.card, RoundedCornerShape(13.dp)).border(1.dp, skin.line, RoundedCornerShape(13.dp)), contentAlignment = Alignment.Center) {
-                                Text(if (reporting) "提交中…" else "举报", color = skin.ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                            }
-                        }
-                        if (recipe.authorId.isNotEmpty()) {
-                            PressBox(onClick = { if (!blocking) showBlock = true }, modifier = Modifier.weight(1f), pressedScale = 0.97f) {
-                                Box(Modifier.fillMaxWidth().height(44.dp).background(skin.card, RoundedCornerShape(13.dp)).border(1.dp, skin.line, RoundedCornerShape(13.dp)), contentAlignment = Alignment.Center) {
-                                    Text(if (blocking) "处理中…" else "拉黑作者", color = skin.danger, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                                }
-                            }
-                        }
                     }
                 }
                 Spacer(Modifier.height(30.dp))
