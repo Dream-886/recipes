@@ -107,6 +107,10 @@ struct LoginView: View {
                             .foregroundStyle(Theme.muted)
                             .padding(.top, 10)
                     }
+                    Text("原生预览版 \(AppInfo.versionText)")
+                        .font(.system(size: 11))
+                        .foregroundStyle(Theme.muted.opacity(0.7))
+                        .padding(.top, 16)
                     Spacer(minLength: 40)
                 }
                 .padding(.horizontal, 24)

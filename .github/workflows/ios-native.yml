@@ -29,17 +29,8 @@ jobs:
         working-directory: ios-native
         run: |
           set -e
-          VERSION=$(grep -oE "APP_VERSION = '[^']+'" ../lib/changelog.js | head -1 | sed -E "s/.*'([^']+)'/\1/")
+          VERSION=$(grep -E '^[[:space:]]+MARKETING_VERSION:' project.yml | head -1 | sed -E 's/.*"([^"]+)".*/\1/')
           echo "Native version: $VERSION"
-          python3 - "$VERSION" <<'PY'
-          import re, sys
-          ver = sys.argv[1]
-          p = 'project.yml'
-          s = open(p, encoding='utf-8').read()
-          s = re.sub(r'CFBundleShortVersionString: "[^"]*"', f'CFBundleShortVersionString: "{ver}"', s)
-          s = re.sub(r'MARKETING_VERSION: "[^"]*"', f'MARKETING_VERSION: "{ver}"', s)
-          open(p, 'w', encoding='utf-8').write(s)
-          PY
           echo "ZHUOJI_VERSION=$VERSION" >> "$GITHUB_ENV"
           xcodegen generate
           ls -la
@@ -73,7 +64,9 @@ jobs:
         run: |
           set -e
           IPA="ios-native/ZhuojiNative-unsigned.ipa"
+          VERSIONED="ios-native/ZhuojiNative-${ZHUOJI_VERSION}-unsigned.ipa"
+          cp "$IPA" "$VERSIONED"
           if ! gh release view ios-native-test >/dev/null 2>&1; then
             gh release create ios-native-test --title "灼记原生 iOS 预览包（SwiftUI）" --notes "原生 SwiftUI 预览版未签名 IPA，用于自签测试。界面与交互全部为原生代码，数据接 api.aiyz.cloud。"
           fi
-          gh release upload ios-native-test "$IPA#ZhuojiNative-unsigned.ipa" --clobber
+          gh release upload ios-native-test "$IPA#ZhuojiNative-unsigned.ipa" "$VERSIONED#ZhuojiNative-${ZHUOJI_VERSION}-unsigned.ipa" --clobber
