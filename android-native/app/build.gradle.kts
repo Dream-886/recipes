@@ -8,11 +8,11 @@ val zhuojiVersion = (project.findProperty("zhuojiVersion") as String?) ?: "1.0.1
 val zhuojiVersionCode = (project.findProperty("zhuojiVersionCode") as String?)?.toIntOrNull() ?: 1
 
 android {
-    namespace = "cloud.aiyz.zhuoji.native"
+    namespace = "cloud.aiyz.zhuoji.nativeapp"
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "cloud.aiyz.zhuoji.native"
+        applicationId = "cloud.aiyz.zhuoji.nativeapp"
         minSdk = 26
         targetSdk = 35
         versionCode = zhuojiVersionCode
