@@ -57,7 +57,8 @@ fun MainScreen(
     onOpenDetail: (Recipe) -> Unit,
     onOpenProfile: () -> Unit,
     onOpenEditor: (RecipeDraft) -> Unit,
-    onOpenScan: () -> Unit
+    onOpenScan: () -> Unit,
+    reloadKey: Int = 0
 ) {
     val skin = LocalSkin.current
     val scope = rememberCoroutineScope()
@@ -73,7 +74,7 @@ fun MainScreen(
     var notice by remember { mutableStateOf<NoticeItem?>(null) }
     var activity by remember { mutableStateOf<SiteActivity?>(null) }
     var cardsShown by remember { mutableStateOf(false) }
-    var reloadToken by remember { mutableStateOf(0) }
+    var visitedTabs by remember { mutableStateOf(setOf(0)) }
     val uriHandler = LocalUriHandler.current
     val mineListState = rememberLazyListState()
     val squareListState = rememberLazyListState()
@@ -90,7 +91,6 @@ fun MainScreen(
     }
 
     LaunchedEffect(Unit) {
-        scope.launch { AuthStore.reloadSkin() }
         scope.launch {
             try {
                 val n = parseNotice(Api.get("/api/notice").optJSONObject("notice"))
@@ -111,7 +111,8 @@ fun MainScreen(
         delay(30)
         cardsShown = true
     }
-    LaunchedEffect(reloadToken) { if (reloadToken > 0) load() }
+    LaunchedEffect(tab) { if (!visitedTabs.contains(tab)) visitedTabs = visitedTabs + tab }
+    LaunchedEffect(reloadKey) { if (reloadKey > 0) load() }
 
     val myId = AuthStore.user?.id ?: ""
     val mine = remember(all, myId) { all.filter { it.authorId == myId } }
@@ -122,7 +123,7 @@ fun MainScreen(
         SkinBackground {
             Box(Modifier.fillMaxSize()) {
                 // 我的菜谱
-                RecipeListPage(
+                if (visitedTabs.contains(0)) RecipeListPage(
                     scope = 0,
                     active = tab == 0,
                     show = tab == 0,
@@ -147,7 +148,7 @@ fun MainScreen(
                     onOpenUrl = { if (it.startsWith("http://") || it.startsWith("https://")) uriHandler.openUri(it) }
                 )
                 // 广场
-                RecipeListPage(
+                if (visitedTabs.contains(1)) RecipeListPage(
                     scope = 1,
                     active = tab == 1,
                     show = tab == 1,

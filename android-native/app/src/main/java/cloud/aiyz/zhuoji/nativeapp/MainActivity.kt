@@ -14,6 +14,9 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.ui.zIndex
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -128,6 +131,7 @@ private data class Route(val screen: Screen, val depth: Int, val animDir: Int)
 private fun AppNav() {
     val stack = remember { mutableStateListOf<Screen>(Screen.Main) }
     var adminReload by remember { mutableStateOf(0) }
+    var mainReload by remember { mutableStateOf(0) }
     var navDir by remember { mutableStateOf(1) }
 
     fun push(screen: Screen) { navDir = 1; stack.add(screen) }
@@ -136,81 +140,102 @@ private fun AppNav() {
 
     BackHandler(enabled = stack.size > 1) { pop() }
 
-    AnimatedContent(
-        targetState = Route(stack.last(), stack.size, navDir),
-        transitionSpec = {
-            if (targetState.animDir >= 0) {
-                (slideInHorizontally(tween(280)) { it } + fadeIn(tween(280))) togetherWith
-                    (slideOutHorizontally(tween(280)) { -it / 4 } + fadeOut(tween(220)))
-            } else {
-                (slideInHorizontally(tween(280)) { -it / 4 } + fadeIn(tween(280))) togetherWith
-                    (slideOutHorizontally(tween(280)) { it } + fadeOut(tween(220)))
-            }
-        },
-        label = "nav"
-    ) { route ->
-        when (val s = route.screen) {
-            Screen.Main -> MainScreen(
+    Box(Modifier.fillMaxSize()) {
+        // 主页面常驻底层（对齐 iOS NavigationStack）：进出设置、详情、搜索等不销毁主页面，
+        // 返回时菜谱列表、当前分类、滚动位置和已加载的图片都原样保留，不再重新转圈加载。
+        Box(Modifier.fillMaxSize().zIndex(0f)) {
+            MainScreen(
+                reloadKey = mainReload,
                 onOpenDetail = { push(Screen.Detail(it)) },
                 onOpenProfile = { push(Screen.Profile) },
                 onOpenEditor = { push(Screen.Editor(it)) },
                 onOpenScan = { push(Screen.Scan) }
             )
-            is Screen.Detail -> DetailScreen(
-                recipe = s.recipe,
-                onBack = { pop() },
-                onOpenEditor = { push(Screen.Editor(it)) },
-                onOpenTimer = { label, seconds -> push(Screen.Timer(label, seconds)) },
-                onOpenShare = { push(Screen.RecipeShare(it)) },
-                onChanged = { adminReload++ }
-            )
-            is Screen.RecipeShare -> RecipeShareScreen(recipe = s.recipe, onBack = { pop() })
-            Screen.Profile -> ProfileScreen(
-                onBack = { pop() },
-                onEditProfile = { push(Screen.EditProfile) },
-                onNotifications = { push(Screen.Notifications) },
-                onSettings = { push(Screen.Settings) },
-                onAdmin = { push(Screen.Admin(adminReload)) },
-                onPoints = { push(Screen.Points) },
-                onShare = { push(Screen.Share) }
-            )
-            Screen.EditProfile -> EditProfileScreen(onBack = { pop() })
-            Screen.Points -> PointsScreen(onBack = { pop() })
-            Screen.Notifications -> NotificationsScreen(onBack = { pop() })
-            Screen.Settings -> SettingsScreen(onBack = { pop() }, onOpenChangelog = { push(Screen.Changelog) }, onOpenBlacklist = { push(Screen.BlockedUsers) })
-            Screen.Changelog -> ChangelogScreen(onBack = { pop() })
-            Screen.BlockedUsers -> BlockedUsersScreen(onBack = { pop() })
-            is Screen.Admin -> AdminScreen(
-                onBack = { pop() },
-                onEditUser = { push(Screen.AdminUserEdit(it)) },
-                onOpenSub = { push(Screen.AdminSub(it)) },
-                reloadKey = adminReload
-            )
-            is Screen.AdminUserEdit -> AdminUserEditScreen(
-                user = s.user,
-                onBack = { pop() },
-                onSaved = { adminReload++ }
-            )
-            is Screen.AdminSub -> AdminSubScreen(
-                kind = s.kind,
-                onBack = { pop() },
-                onSettingsChanged = { adminReload++ }
-            )
-            is Screen.Editor -> EditorScreen(
-                draft = s.draft,
-                onBack = { pop() },
-                onSaved = { popToMain() }
-            )
-            Screen.Scan -> ScanScreen(
-                onBack = { pop() },
-                onFinish = { draft ->
-                    stack.removeAt(stack.lastIndex)
-                    navDir = 1
-                    stack.add(Screen.Editor(draft))
+        }
+
+        AnimatedContent(
+            targetState = if (stack.size > 1) Route(stack.last(), stack.size, navDir) else null,
+            transitionSpec = {
+                val forward = (targetState?.animDir ?: 1) >= 0
+                if (forward) {
+                    (slideInHorizontally(tween(260)) { it } + fadeIn(tween(260))) togetherWith
+                        (slideOutHorizontally(tween(220)) { -it / 4 } + fadeOut(tween(200)))
+                } else {
+                    (slideInHorizontally(tween(260)) { -it / 4 } + fadeIn(tween(260))) togetherWith
+                        (slideOutHorizontally(tween(260)) { it } + fadeOut(tween(200)))
                 }
-            )
-            Screen.Share -> ShareScreen(onBack = { pop() })
-            is Screen.Timer -> TimerScreen(label = s.label, seconds = s.seconds, onBack = { pop() })
+            },
+            label = "nav",
+            modifier = Modifier.fillMaxSize().zIndex(2f)
+        ) { route ->
+            if (route != null) {
+                // 盖在主页面上，吃掉空白处的点击，避免点到下面主页面的卡片
+                Box(
+                    Modifier.fillMaxSize().clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null
+                    ) {}
+                ) {
+                    when (val s = route.screen) {
+                        Screen.Main -> {}
+                        is Screen.Detail -> DetailScreen(
+                            recipe = s.recipe,
+                            onBack = { pop() },
+                            onOpenEditor = { push(Screen.Editor(it)) },
+                            onOpenTimer = { label, seconds -> push(Screen.Timer(label, seconds)) },
+                            onOpenShare = { push(Screen.RecipeShare(it)) },
+                            onChanged = { adminReload++; mainReload++ }
+                        )
+                        is Screen.RecipeShare -> RecipeShareScreen(recipe = s.recipe, onBack = { pop() })
+                        Screen.Profile -> ProfileScreen(
+                            onBack = { pop() },
+                            onEditProfile = { push(Screen.EditProfile) },
+                            onNotifications = { push(Screen.Notifications) },
+                            onSettings = { push(Screen.Settings) },
+                            onAdmin = { push(Screen.Admin(adminReload)) },
+                            onPoints = { push(Screen.Points) },
+                            onShare = { push(Screen.Share) }
+                        )
+                        Screen.EditProfile -> EditProfileScreen(onBack = { pop() })
+                        Screen.Points -> PointsScreen(onBack = { pop() })
+                        Screen.Notifications -> NotificationsScreen(onBack = { pop() })
+                        Screen.Settings -> SettingsScreen(onBack = { pop() }, onOpenChangelog = { push(Screen.Changelog) }, onOpenBlacklist = { push(Screen.BlockedUsers) })
+                        Screen.Changelog -> ChangelogScreen(onBack = { pop() })
+                        Screen.BlockedUsers -> BlockedUsersScreen(onBack = { pop() })
+                        is Screen.Admin -> AdminScreen(
+                            onBack = { pop() },
+                            onEditUser = { push(Screen.AdminUserEdit(it)) },
+                            onOpenSub = { push(Screen.AdminSub(it)) },
+                            reloadKey = adminReload
+                        )
+                        is Screen.AdminUserEdit -> AdminUserEditScreen(
+                            user = s.user,
+                            onBack = { pop() },
+                            onSaved = { adminReload++; mainReload++ }
+                        )
+                        is Screen.AdminSub -> AdminSubScreen(
+                            kind = s.kind,
+                            onBack = { pop() },
+                            onSettingsChanged = { adminReload++ }
+                        )
+                        is Screen.Editor -> EditorScreen(
+                            draft = s.draft,
+                            onBack = { pop() },
+                            onSaved = { mainReload++; adminReload++; popToMain() }
+                        )
+                        Screen.Scan -> ScanScreen(
+                            onBack = { pop() },
+                            onFinish = { draft ->
+                                stack.removeAt(stack.lastIndex)
+                                navDir = 1
+                                stack.add(Screen.Editor(draft))
+                            }
+                        )
+                        Screen.Share -> ShareScreen(onBack = { pop() })
+                        is Screen.Timer -> TimerScreen(label = s.label, seconds = s.seconds, onBack = { pop() })
+                    }
+                }
+            }
         }
     }
 }

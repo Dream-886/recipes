@@ -6,6 +6,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import org.json.JSONObject
+import kotlinx.coroutines.launch
 
 object AuthStore {
     var ready by mutableStateOf(false)
@@ -21,6 +22,8 @@ object AuthStore {
         if (::prefs.isInitialized) return
         prefs = ctx.applicationContext.getSharedPreferences("zhuoji_native", Context.MODE_PRIVATE)
         Api.tokenProvider = { prefs.getString("token", null) }
+        Api.hostProvider = { prefs.getString("apiHost", null) }
+        Api.hostSaver = { host -> prefs.edit().putString("apiHost", host).apply() }
         nativeSkin = prefs.getString("nativeSkin", "paper") ?: "paper"
         shareStyle = prefs.getString("shareStyle", "j") ?: "j"
     }
@@ -34,12 +37,20 @@ object AuthStore {
     suspend fun bootstrap() {
         if (started) return
         started = true
-        try {
-            val mode = Api.get("/api/auth/mode")
-            regMode = mode.s("mode").ifEmpty { "open" }
-        } catch (_: Exception) {}
-        reloadSkin()
-        if (!token().isNullOrEmpty()) refreshMe()
+        // 三个互不依赖的请求并行发，启动少等两轮网络往返；皮肤有本地缓存兜底，读不到也不卡启动。
+        kotlinx.coroutines.coroutineScope {
+            val modeJob = launch {
+                try {
+                    val mode = Api.get("/api/auth/mode")
+                    regMode = mode.s("mode").ifEmpty { "open" }
+                } catch (_: Exception) {}
+            }
+            val skinJob = launch { reloadSkin() }
+            val meJob = if (!token().isNullOrEmpty()) launch { refreshMe() } else null
+            modeJob.join()
+            meJob?.join()
+            skinJob.join()
+        }
         ready = true
     }
 
@@ -215,6 +226,10 @@ object PasteParser {
 
 data class ChangelogEntry(val version: String, val time: String, val items: List<String>)
 val CHANGELOG = listOf(
+    ChangelogEntry("1.0.11", "2026-12-20", listOf(
+        "修复进设置、个人资料、菜谱详情等子页面再返回就重新加载菜谱的问题：主页面改为常驻底层，返回时列表、当前分类和滚动位置原样保留，不再转圈重载；编辑、删除、新增菜谱后仍会在后台静默刷新列表。",
+        "启动提速：把启动时的注册方式、界面皮肤、登录状态三个请求改为并行发出，去掉主界面重复的皮肤请求；广场页首次点开时才渲染，减少首次加载的图片和列表开销；记住上次可用的接口线路，减少线路切换等待。"
+    )),
     ChangelogEntry("1.0.10", "2026-12-20", listOf(
         "修复部分网络下一直提示超时的问题：同一个后端同时挂在 app.aiyz.cloud 和 api.aiyz.cloud 上，安卓端现在默认走 app.aiyz.cloud（和网页、安装包下载同一个域名），某条线路超时或连不上会自动切换另一条线路重试，并把成功的线路记住；AI 识别和配图不自动重试，避免重复扣额度。",
         "普通接口单次超时缩短到 10 秒，两条线路都失败时更快给出失败提示和重试按钮。"

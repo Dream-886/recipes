@@ -255,6 +255,9 @@ object Api {
     // 某条线路被运营商拦或超时时自动切到另一条，成功率更高。
     private val HOSTS = listOf("https://app.aiyz.cloud", "https://api.aiyz.cloud")
     @Volatile private var preferredHost: String? = null
+    private var hostLoaded = false
+    var hostProvider: () -> String? = { null }
+    var hostSaver: (String) -> Unit = {}
     private fun activeBase(): String = preferredHost ?: HOSTS[0]
     var tokenProvider: () -> String? = { null }
 
@@ -264,6 +267,11 @@ object Api {
 
     private suspend fun perform(method: String, path: String, body: ByteArray?, contentType: String?, timeoutSec: Int): JSONObject {
         // AI 识别/配图这类请求不要自动重试，避免重复扣额度；其余接口失败时换线路再试一次。
+        if (!hostLoaded) {
+            hostLoaded = true
+            val saved = hostProvider()
+            if (saved != null && HOSTS.contains(saved)) preferredHost = saved
+        }
         val canFallback = !path.startsWith("/api/ai/") && !path.contains("/ai-cover") && !path.contains("/regenerate")
         val hosts = if (canFallback) {
             val first = preferredHost
@@ -271,10 +279,13 @@ object Api {
         } else listOf(activeBase())
         var lastError: ApiException? = null
         for ((index, host) in hosts.withIndex()) {
-            val perTimeout = if (hosts.size > 1) minOf(timeoutSec, 10) else timeoutSec
+            val perTimeout = if (hosts.size > 1) minOf(timeoutSec, 8) else timeoutSec
             try {
                 val result = performOn(host, method, path, body, contentType, perTimeout)
-                preferredHost = host
+                if (preferredHost != host) {
+                    preferredHost = host
+                    try { hostSaver(host) } catch (_: Exception) {}
+                }
                 return result
             } catch (e: ApiException) {
                 lastError = e
@@ -290,7 +301,7 @@ object Api {
         return kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
             val conn = (URL(host + path).openConnection() as HttpURLConnection).apply {
                 requestMethod = method
-                connectTimeout = 8000
+                connectTimeout = 6000
                 readTimeout = timeoutSec * 1000
                 setRequestProperty("Accept", "application/json")
                 tokenProvider()?.takeIf { it.isNotEmpty() }?.let { setRequestProperty("Authorization", "Bearer $it") }
