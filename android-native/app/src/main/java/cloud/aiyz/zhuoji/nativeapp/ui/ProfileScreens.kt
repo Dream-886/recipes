@@ -9,6 +9,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -28,6 +30,7 @@ import kotlinx.coroutines.launch
 import org.json.JSONObject
 import java.util.Locale
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ProfileScreen(
     onBack: () -> Unit,
@@ -44,12 +47,12 @@ fun ProfileScreen(
     val user = AuthStore.user
     var unread by remember { mutableStateOf(0) }
     var showLogout by remember { mutableStateOf(false) }
+    var refreshing by remember { mutableStateOf(false) }
 
-    LaunchedEffect(Unit) {
-        // 每次进「我的」都顺手刷新一次用户信息和统计（我加的 / 库里的菜），避免数字停留旧值
-        try { AuthStore.refreshMe() } catch (_: Exception) {}
+    suspend fun loadUnread() {
         try { unread = Api.get("/api/notifications/count").i("unread") } catch (_: Exception) {}
     }
+    LaunchedEffect(Unit) { loadUnread() }
 
     SkinBackground {
         Column(Modifier.fillMaxSize()) {
@@ -59,6 +62,16 @@ fun ProfileScreen(
                     ScreenHeader(title = "", backLabel = "返回", onBack = onBack)
                 }
             }
+            PullToRefreshBox(
+                isRefreshing = refreshing,
+                onRefresh = {
+                    if (!refreshing) scope.launch {
+                        refreshing = true
+                        try { AuthStore.refreshMe(); AuthStore.loadPoints(); loadUnread() } finally { refreshing = false }
+                    }
+                },
+                modifier = Modifier.fillMaxSize()
+            ) {
             Column(
                 Modifier.fillMaxSize().verticalScroll(rememberScrollState())
                     .padding(horizontal = 16.dp).padding(bottom = 28.dp),
@@ -141,6 +154,7 @@ fun ProfileScreen(
                     Text("灼记原生 ${pkg.versionName} ($code)", color = skin.muted, fontSize = 12.sp, fontWeight = FontWeight.Medium)
                     Text("界面 Jetpack Compose · 数据接口 api.aiyz.cloud", color = skin.muted.copy(alpha = 0.75f), fontSize = 11.sp)
                 }
+            }
             }
         }
     }
@@ -458,6 +472,7 @@ private fun notifTimeAgo(at: Double): String {
     return sdf.format(java.util.Date(millis))
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun NotificationsScreen(onBack: () -> Unit) {
     val skin = LocalSkin.current
@@ -468,6 +483,7 @@ fun NotificationsScreen(onBack: () -> Unit) {
     var error by remember { mutableStateOf("") }
     var expandedId by remember { mutableStateOf("") }
     var markingAll by remember { mutableStateOf(false) }
+    var refreshing by remember { mutableStateOf(false) }
 
     suspend fun load() {
         try {
@@ -500,6 +516,13 @@ fun NotificationsScreen(onBack: () -> Unit) {
                     }
                 }
             })
+            PullToRefreshBox(
+                isRefreshing = refreshing,
+                onRefresh = {
+                    if (!refreshing) scope.launch { refreshing = true; try { load() } finally { refreshing = false } }
+                },
+                modifier = Modifier.fillMaxSize()
+            ) {
             Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 if (error.isNotEmpty()) Text(error, color = skin.danger, fontSize = 13.sp, modifier = Modifier.fillMaxWidth())
                 when {
@@ -550,6 +573,7 @@ fun NotificationsScreen(onBack: () -> Unit) {
                         }
                     }
                 }
+            }
             }
         }
     }

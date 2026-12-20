@@ -6,9 +6,14 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import org.json.JSONObject
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 
 object AuthStore {
+    // 对应 iOS 里登录/注册后不随页面销毁的 Task { await auth.adopt(...) }。
+    val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     var ready by mutableStateOf(false)
     var user by mutableStateOf<ApiUser?>(null)
     var stats by mutableStateOf<UserStats?>(null)
@@ -82,21 +87,17 @@ object AuthStore {
         return Api.post("/api/auth/recover", body)
     }
 
+    /// 和 iOS AuthStore.adopt 完全一致：先存 token / user，再刷新 /me（含 stats）和皮肤。
+    /// 调用方统一用 appScope 启动，页面销毁不会把后续请求取消掉。
     suspend fun adoptFrom(res: JSONObject) {
         setToken(res.s("token"))
-        val fallbackUser = parseUser(res.optJSONObject("user"))
-        // 先把 /api/auth/me（含 stats）和皮肤都取回来，再统一设置 user 切进主页；
-        // 否则 user 一变登录页就被销毁，登录协程会被取消，统计数字会一直是 0。
-        val me = try { Api.get("/api/auth/me") } catch (e: ApiException) { if (e.status == 401) setToken(null); null } catch (_: Exception) { null }
+        user = parseUser(res.optJSONObject("user"))
+        refreshMe()
         reloadSkin()
-        if (me != null) {
-            val meUser = me.optJSONObject("user")
-            user = if (meUser != null) parseUser(meUser) else fallbackUser
-            stats = parseStats(me.optJSONObject("stats"))
-        } else {
-            user = fallbackUser
-            stats = null
-        }
+    }
+
+    fun adoptAsync(res: JSONObject) {
+        appScope.launch { adoptFrom(res) }
     }
 
     suspend fun logout() {
@@ -236,6 +237,11 @@ object PasteParser {
 
 data class ChangelogEntry(val version: String, val time: String, val items: List<String>)
 val CHANGELOG = listOf(
+    ChangelogEntry("1.0.14", "2026-12-21", listOf(
+        "账号逻辑按 iOS 对齐：登录、注册、手机号登录、恢复码重设密码全部放进应用级作用域（对应 iOS 的 Task），页面关闭不会取消后续的 /api/auth/me 统计和皮肤刷新；注册始终弹出恢复码提示（服务端未返回时也有兜底文案），恢复码重设密码确认后会自动登录；手机号输入自动去掉空格。",
+        "搜索逻辑按 iOS 对齐：从全屏搜索进入菜谱详情，返回后仍留在搜索页并保留搜索范围和结果；在详情里编辑、删除、复制、拉黑后会同时刷新搜索结果和菜谱列表；打开搜索自动聚焦输入框。",
+        "下拉刷新按 iOS 对齐：我的菜谱、广场、我的、通知、管理员后台都支持下拉刷新（刷新时保留当前列表不转圈），我的页下拉会同步刷新用户信息和统计。"
+    )),
     ChangelogEntry("1.0.13", "2026-12-21", listOf(
         "修复「我的」主页「我加的」和「库里的菜」一直显示 0：登录时先取回 /api/auth/me 的用户统计和皮肤，再切进主页，避免登录页销毁导致统计请求被取消；每次进入「我的」页也会后台刷新一次统计数字。"
     )),

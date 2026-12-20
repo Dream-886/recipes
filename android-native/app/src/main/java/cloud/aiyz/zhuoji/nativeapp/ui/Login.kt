@@ -103,10 +103,10 @@ fun LoginScreen() {
                                 ZField(label = "验证码", value = smsCode, onValueChange = { smsCode = it }, placeholder = "6 位验证码", modifier = Modifier.weight(1f))
                                 PressBox(onClick = {
                                     if (codeSending) return@PressBox
-                                    val p = phone.trim()
+                                    val p = phone.trim().replace(" ", "")
                                     if (p.length != 11) { error = "请填 11 位手机号"; return@PressBox }
                                     error = ""; codeSending = true
-                                    scope.launch {
+                                    AuthStore.appScope.launch {
                                         try { AuthStore.phoneSendCode(p, "login"); codeSent = true; toast("验证码已发送") }
                                         catch (e: ApiException) { error = e.message ?: "验证码发送失败" }
                                         catch (e: Exception) { error = "验证码发送失败，稍后再试" }
@@ -146,10 +146,10 @@ fun LoginScreen() {
                             if (loading) return@PrimaryButton
                             error = ""
                             if (mode == "phone") {
-                                val p = phone.trim(); val c = smsCode.trim()
+                                val p = phone.trim().replace(" ", ""); val c = smsCode.trim()
                                 if (p.length != 11 || c.length != 6) { error = "手机号 11 位、验证码 6 位都要填"; return@PrimaryButton }
                                 loading = true
-                                scope.launch {
+                                AuthStore.appScope.launch {
                                     try { AuthStore.phoneLogin(p, c, code) }
                                     catch (e: ApiException) { error = e.message ?: "操作失败" }
                                     catch (e: Exception) { error = "操作失败，稍后再试" }
@@ -160,15 +160,14 @@ fun LoginScreen() {
                             val name = username.trim()
                             if (name.isEmpty() || password.isEmpty()) { error = "用户名和密码都要填"; return@PrimaryButton }
                             loading = true
-                            scope.launch {
+                            AuthStore.appScope.launch {
                                 try {
                                     if (mode == "login") {
                                         AuthStore.login(name, password)
                                     } else {
                                         val res = AuthStore.register(name, password, nick, code)
                                         pendingAuth = res
-                                        val rec = res.optString("recover", "").takeIf { it.isNotBlank() && it != "null" }
-                                        if (rec != null) pendingRecoverCode = rec else { res.optString("token"); AuthStore.adoptFrom(res) }
+                                        pendingRecoverCode = res.optString("recover", "").takeIf { it.isNotBlank() && it != "null" } ?: "（服务端未返回恢复码）"
                                     }
                                 } catch (e: ApiException) {
                                     error = e.message ?: "请求失败"
@@ -214,7 +213,7 @@ fun LoginScreen() {
                 TextButton(onClick = {
                     val pending = pendingAuth
                     pendingRecoverCode = null; pendingAuth = null
-                    if (pending != null) scope.launch { AuthStore.adoptFrom(pending) }
+                    if (pending != null) AuthStore.adoptAsync(pending)
                 }) { Text("我已记下", color = skin.accent, fontWeight = FontWeight.SemiBold) }
             }
         )
@@ -247,7 +246,7 @@ fun RecoverScreen(onBack: () -> Unit) {
                     val name = username.trim()
                     if (name.isEmpty() || code.isBlank() || password.length < 6) { error = "用户名、恢复码都要填，新密码至少 6 位"; return@PrimaryButton }
                     loading = true
-                    scope.launch {
+                    AuthStore.appScope.launch {
                         try {
                             val res = AuthStore.recover(name, code, password)
                             pendingAuth = res
@@ -272,7 +271,7 @@ fun RecoverScreen(onBack: () -> Unit) {
                     val pending = pendingAuth
                     newCode = null; pendingAuth = null
                     onBack()
-                    pending?.let { p -> scope.launch { AuthStore.adoptFrom(p) } }
+                    pending?.let { p -> AuthStore.adoptAsync(p) }
                 }) { Text("我已记下", color = skin.accent, fontWeight = FontWeight.SemiBold) }
             }
         )

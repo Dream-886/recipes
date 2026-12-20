@@ -20,6 +20,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -145,7 +149,8 @@ fun MainScreen(
                     onOpenProfile = onOpenProfile,
                     onGoSquare = { tab = 1 },
                     onOpenRecipeById = { id -> all.firstOrNull { it.id == id }?.let(onOpenDetail) },
-                    onOpenUrl = { if (it.startsWith("http://") || it.startsWith("https://")) uriHandler.openUri(it) }
+                    onOpenUrl = { if (it.startsWith("http://") || it.startsWith("https://")) uriHandler.openUri(it) },
+                    onRefresh = { load() }
                 )
                 // 广场
                 if (visitedTabs.contains(1)) RecipeListPage(
@@ -170,7 +175,8 @@ fun MainScreen(
                     onOpenProfile = onOpenProfile,
                     onGoSquare = { tab = 1 },
                     onOpenRecipeById = { id -> all.firstOrNull { it.id == id }?.let(onOpenDetail) },
-                    onOpenUrl = { if (it.startsWith("http://") || it.startsWith("https://")) uriHandler.openUri(it) }
+                    onOpenUrl = { if (it.startsWith("http://") || it.startsWith("https://")) uriHandler.openUri(it) },
+                    onRefresh = { load() }
                 )
 
                 // 底栏胶囊 + 搜索圆钮（搜索打开时隐藏）
@@ -190,11 +196,10 @@ fun MainScreen(
                     initialScope = activeScope,
                     all = all,
                     myId = myId,
+                    reloadKey = reloadKey,
                     onClose = { searchOpen = false },
-                    onOpenRecipe = { r ->
-                        searchOpen = false
-                        onOpenDetail(r)
-                    }
+                    // 对齐 iOS：搜索进详情后返回仍留在搜索页（保留搜索范围和结果），由 Detail 覆盖在上面
+                    onOpenRecipe = { r -> onOpenDetail(r) }
                 )
                 }
             }
@@ -221,6 +226,7 @@ fun MainScreen(
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun RecipeListPage(
     scope: Int,
@@ -244,9 +250,12 @@ private fun RecipeListPage(
     onOpenProfile: () -> Unit,
     onGoSquare: () -> Unit,
     onOpenRecipeById: (String) -> Unit,
-    onOpenUrl: (String) -> Unit
+    onOpenUrl: (String) -> Unit,
+    onRefresh: suspend () -> Unit
 ) {
     val skin = LocalSkin.current
+    val pageScope = rememberCoroutineScope()
+    var refreshing by remember { mutableStateOf(false) }
     val anim by animateFloatAsState(
         targetValue = if (active) 1f else 0f,
         animationSpec = tween(260, easing = CubicBezierEasing(0.25f, 0.8f, 0.25f, 1f)),
@@ -267,6 +276,13 @@ private fun RecipeListPage(
             .alpha(if (show) 1f else 0f)
             .graphicsLayer { translationX = dx * density }
     ) {
+        PullToRefreshBox(
+            isRefreshing = refreshing,
+            onRefresh = {
+                if (!refreshing) pageScope.launch { refreshing = true; try { onRefresh() } finally { refreshing = false } }
+            },
+            modifier = Modifier.fillMaxSize()
+        ) {
         LazyColumn(
             state = listState,
             modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
@@ -419,6 +435,7 @@ private fun RecipeListPage(
                     }
                 }
             }
+        }
         }
         if (!show) {
             Box(
@@ -592,23 +609,31 @@ private fun SearchOverlay(
     initialScope: Int,
     all: List<Recipe>,
     myId: String,
+    reloadKey: Int,
     onClose: () -> Unit,
     onOpenRecipe: (Recipe) -> Unit
 ) {
     val uiSkin = LocalSkin.current
+    val focusRequester = remember { FocusRequester() }
     val ink = uiSkin.ink
     val muted = uiSkin.muted
     var scope by remember { mutableStateOf(initialScope) }
     var query by remember { mutableStateOf("") }
     var list by remember { mutableStateOf(all) }
     var loading by remember { mutableStateOf(all.isEmpty()) }
-    LaunchedEffect(Unit) {
+    suspend fun loadList() {
         try {
             val res = Api.get("/api/recipes")
             list = res.arr("recipes").objs().map(::parseRecipe)
         } catch (_: Exception) {}
         loading = false
     }
+    LaunchedEffect(Unit) {
+        loadList()
+        kotlinx.coroutines.delay(80)
+        try { focusRequester.requestFocus() } catch (_: Exception) {}
+    }
+    LaunchedEffect(reloadKey) { if (reloadKey > 0) loadList() }
     val mine = remember(list, myId) { list.filter { it.authorId == myId } }
     val square = remember(list, myId) { list.filter { it.authorId != myId } }
     val pool = if (scope == 0) mine else square
@@ -645,7 +670,7 @@ private fun SearchOverlay(
                         value = query, onValueChange = { query = it }, singleLine = true,
                         textStyle = TextStyle(color = ink, fontSize = 16.sp),
                         cursorBrush = SolidColor(uiSkin.accent),
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier.weight(1f).focusRequester(focusRequester),
                         decorationBox = { inner ->
                             Box(contentAlignment = Alignment.CenterStart) {
                                 if (query.isEmpty()) Text("搜菜名、食材、做法", color = muted.copy(alpha = 0.8f), fontSize = 16.sp)

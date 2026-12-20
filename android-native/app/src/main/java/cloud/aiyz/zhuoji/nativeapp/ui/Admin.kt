@@ -13,6 +13,8 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -56,6 +58,7 @@ enum class AdminSubKind(val title: String) { APPEARANCE("界面风格"), ACCOUNT
 
 private val ADMIN_TABS = listOf("概览", "用户", "菜谱", "日志", "举报", "设置")
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AdminScreen(onBack: () -> Unit, onEditUser: (AdminUserRow) -> Unit, onOpenSub: (AdminSubKind) -> Unit, reloadKey: Int = 0) {
     val skin = LocalSkin.current
@@ -72,11 +75,10 @@ fun AdminScreen(onBack: () -> Unit, onEditUser: (AdminUserRow) -> Unit, onOpenSu
     var error by remember { mutableStateOf("") }
     var logFilter by remember { mutableStateOf("all") }
     var pendingDeleteUser by remember { mutableStateOf<AdminUserRow?>(null) }
+    var refreshing by remember { mutableStateOf(false) }
 
     suspend fun loadAll() {
-        scope.launch {
-            try { overview = Api.get("/api/admin/overview", 15) } catch (_: Exception) {}
-        }
+        try { overview = Api.get("/api/admin/overview", 15) } catch (_: Exception) {}
         try { users = Api.get("/api/admin/users").arr("users").objs().map(::parseAdminUser) } catch (_: Exception) {}
         try { recipes = Api.get("/api/admin/recipes").arr("recipes").objs().map { AdminRecipeRow(it.s("id"), it.s("title").ifEmpty { "未命名菜谱" }, it.s("author_name"), it.i("deleted"), it.d("updated_at")) } } catch (_: Exception) {}
         try { logs = Api.get("/api/admin/audit").arr("logs").objs().map { AuditLog(it.s("id"), it.s("actor_name"), it.s("action"), it.s("target"), it.s("detail"), it.d("created_at")) } } catch (_: Exception) {}
@@ -110,6 +112,13 @@ fun AdminScreen(onBack: () -> Unit, onEditUser: (AdminUserRow) -> Unit, onOpenSu
                 Text(error, color = skin.danger, fontSize = 13.sp, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(top = 8.dp))
             }
             Box(Modifier.fillMaxSize()) {
+                PullToRefreshBox(
+                    isRefreshing = refreshing,
+                    onRefresh = {
+                        if (!refreshing) scope.launch { refreshing = true; try { loadAll() } finally { refreshing = false } }
+                    },
+                    modifier = Modifier.fillMaxSize()
+                ) {
                 Column(
                     Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(top = 12.dp).padding(bottom = 28.dp),
                     verticalArrangement = Arrangement.spacedBy(14.dp)
@@ -252,6 +261,7 @@ fun AdminScreen(onBack: () -> Unit, onEditUser: (AdminUserRow) -> Unit, onOpenSu
                             }
                         }
                     }
+                }
                 }
                 if (loading && overview == null && tab == 0) {
                     CircularProgressIndicator(color = skin.accent, strokeWidth = 2.dp, modifier = Modifier.align(Alignment.Center))
