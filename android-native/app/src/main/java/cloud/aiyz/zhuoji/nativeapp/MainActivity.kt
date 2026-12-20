@@ -6,7 +6,9 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
@@ -28,6 +30,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
@@ -140,10 +143,22 @@ private fun AppNav() {
 
     BackHandler(enabled = stack.size > 1) { pop() }
 
+    // iOS NavigationStack 质感：不透明页面横向推入/推出，旧页只向左让出 1/3 宽度并带一点视差，
+    // 不再用整页淡入淡出（淡入淡出会透出下面那页，看着像两层重影）。
+    val iosEase = CubicBezierEasing(0.32f, 0.72f, 0f, 1f)
+    val rootShift by animateDpAsState(
+        targetValue = if (stack.size > 1) (-32).dp else 0.dp,
+        animationSpec = tween(340, easing = iosEase),
+        label = "rootShift"
+    )
+
     Box(Modifier.fillMaxSize()) {
         // 主页面常驻底层（对齐 iOS NavigationStack）：进出设置、详情、搜索等不销毁主页面，
         // 返回时菜谱列表、当前分类、滚动位置和已加载的图片都原样保留，不再重新转圈加载。
-        Box(Modifier.fillMaxSize().zIndex(0f)) {
+        Box(
+            Modifier.fillMaxSize().zIndex(0f)
+                .graphicsLayer { translationX = rootShift.toPx() }
+        ) {
             MainScreen(
                 reloadKey = mainReload,
                 onOpenDetail = { push(Screen.Detail(it)) },
@@ -156,22 +171,25 @@ private fun AppNav() {
         AnimatedContent(
             targetState = if (stack.size > 1) Route(stack.last(), stack.size, navDir) else null,
             transitionSpec = {
-                val forward = (targetState?.animDir ?: 1) >= 0
+                val forward = navDir >= 0
                 if (forward) {
-                    (slideInHorizontally(tween(260)) { it } + fadeIn(tween(260))) togetherWith
-                        (slideOutHorizontally(tween(220)) { -it / 4 } + fadeOut(tween(200)))
+                    slideInHorizontally(tween(340, easing = iosEase)) { it } togetherWith
+                        slideOutHorizontally(tween(340, easing = iosEase)) { -it / 3 }
                 } else {
-                    (slideInHorizontally(tween(260)) { -it / 4 } + fadeIn(tween(260))) togetherWith
-                        (slideOutHorizontally(tween(260)) { it } + fadeOut(tween(200)))
+                    slideInHorizontally(tween(320, easing = iosEase)) { -it / 3 } togetherWith
+                        slideOutHorizontally(tween(320, easing = iosEase)) { it }
                 }
             },
             label = "nav",
             modifier = Modifier.fillMaxSize().zIndex(2f)
         ) { route ->
             if (route != null) {
+                // 推入时新页盖在旧页上；返回时被退出那一页盖在上一页上，避免半透明或前后顺序颠倒的“重影”。
+                val isTarget = stack.size > 1 && route.depth == stack.size
+                val routeZ = if (navDir >= 0) { if (isTarget) 2f else 1f } else { if (isTarget) 1f else 2f }
                 // 盖在主页面上，吃掉空白处的点击，避免点到下面主页面的卡片
                 Box(
-                    Modifier.fillMaxSize().clickable(
+                    Modifier.fillMaxSize().zIndex(routeZ).clickable(
                         interactionSource = remember { MutableInteractionSource() },
                         indication = null
                     ) {}
