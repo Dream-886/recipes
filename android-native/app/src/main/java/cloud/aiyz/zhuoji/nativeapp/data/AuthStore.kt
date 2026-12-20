@@ -215,6 +215,10 @@ object PasteParser {
 
 data class ChangelogEntry(val version: String, val time: String, val items: List<String>)
 val CHANGELOG = listOf(
+    ChangelogEntry("1.0.10", "2026-12-20", listOf(
+        "修复部分网络下一直提示超时的问题：同一个后端同时挂在 app.aiyz.cloud 和 api.aiyz.cloud 上，安卓端现在默认走 app.aiyz.cloud（和网页、安装包下载同一个域名），某条线路超时或连不上会自动切换另一条线路重试，并把成功的线路记住；AI 识别和配图不自动重试，避免重复扣额度。",
+        "普通接口单次超时缩短到 10 秒，两条线路都失败时更快给出失败提示和重试按钮。"
+    )),
     ChangelogEntry("1.0.9", "2026-12-20", listOf(
         "修复网络不稳定时首页一直显示「正在加载菜谱…」转圈的问题：所有接口请求增加硬超时看门狗（到点强制断开连接），超时或连不上会马上进入失败状态并显示「重试」按钮，不再无限等待。",
         "头像和菜谱封面加载失败时保留昵称首字/菜名首字占位，不再显示空白圆圈。"

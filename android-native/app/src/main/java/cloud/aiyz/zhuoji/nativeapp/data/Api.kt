@@ -251,6 +251,11 @@ class ApiException(val status: Int, message: String, val code: String? = null) :
 
 object Api {
     const val BASE = "https://api.aiyz.cloud"
+    // 同一个 Worker 同时挂在 api.aiyz.cloud 和 app.aiyz.cloud 上；
+    // 某条线路被运营商拦或超时时自动切到另一条，成功率更高。
+    private val HOSTS = listOf("https://app.aiyz.cloud", "https://api.aiyz.cloud")
+    @Volatile private var preferredHost: String? = null
+    private fun activeBase(): String = preferredHost ?: HOSTS[0]
     var tokenProvider: () -> String? = { null }
 
     private val watchdog = java.util.concurrent.Executors.newScheduledThreadPool(2) { r ->
@@ -258,10 +263,34 @@ object Api {
     }
 
     private suspend fun perform(method: String, path: String, body: ByteArray?, contentType: String?, timeoutSec: Int): JSONObject {
+        // AI 识别/配图这类请求不要自动重试，避免重复扣额度；其余接口失败时换线路再试一次。
+        val canFallback = !path.startsWith("/api/ai/") && !path.contains("/ai-cover") && !path.contains("/regenerate")
+        val hosts = if (canFallback) {
+            val first = preferredHost
+            if (first == null) HOSTS else listOf(first) + HOSTS.filter { it != first }
+        } else listOf(activeBase())
+        var lastError: ApiException? = null
+        for ((index, host) in hosts.withIndex()) {
+            val perTimeout = if (hosts.size > 1) minOf(timeoutSec, 10) else timeoutSec
+            try {
+                val result = performOn(host, method, path, body, contentType, perTimeout)
+                preferredHost = host
+                return result
+            } catch (e: ApiException) {
+                lastError = e
+                val retryable = e.code == "timeout" || e.code == "network" || e.status == 0 || e.status >= 500
+                if (canFallback && index < hosts.size - 1 && retryable) continue
+                throw e
+            }
+        }
+        throw lastError ?: ApiException(0, "连不上服务器，检查一下网络", "network")
+    }
+
+    private suspend fun performOn(host: String, method: String, path: String, body: ByteArray?, contentType: String?, timeoutSec: Int): JSONObject {
         return kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-            val conn = (URL(BASE + path).openConnection() as HttpURLConnection).apply {
+            val conn = (URL(host + path).openConnection() as HttpURLConnection).apply {
                 requestMethod = method
-                connectTimeout = 12000
+                connectTimeout = 8000
                 readTimeout = timeoutSec * 1000
                 setRequestProperty("Accept", "application/json")
                 tokenProvider()?.takeIf { it.isNotEmpty() }?.let { setRequestProperty("Authorization", "Bearer $it") }
@@ -274,7 +303,7 @@ object Api {
                 task = watchdog.schedule({
                     timedOut.set(true)
                     try { conn.disconnect() } catch (_: Exception) {}
-                }, timeoutSec.toLong().coerceAtLeast(5L), java.util.concurrent.TimeUnit.SECONDS)
+                }, timeoutSec.toLong().coerceAtLeast(3L), java.util.concurrent.TimeUnit.SECONDS)
                 if (body != null) {
                     conn.doOutput = true
                     conn.setRequestProperty("Content-Type", contentType ?: "application/json")
@@ -324,14 +353,14 @@ object Api {
             if (!thumb) return id
             return id + (if (id.contains("?")) "&k=thumb" else "?k=thumb")
         }
-        return BASE + "/api/photos/" + id + if (thumb) "?k=thumb" else ""
+        return activeBase() + "/api/photos/" + id + if (thumb) "?k=thumb" else ""
     }
 
     fun avatarUrl(raw: String?): String? {
         if (raw.isNullOrBlank()) return null
         if (raw.startsWith("http://") || raw.startsWith("https://")) return raw
-        if (raw.startsWith("/")) return BASE + raw
-        return BASE + "/api/photos/" + raw
+        if (raw.startsWith("/")) return activeBase() + raw
+        return activeBase() + "/api/photos/" + raw
     }
 
     suspend fun uploadPhoto(bitmap: Bitmap, maxSide: Int = 1600, quality: Int = 78): String {
@@ -340,7 +369,7 @@ object Api {
         uploadBytes("/api/photos?key=$key", full)
         val thumb = compressBitmap(bitmap, 480, 70)
         if (thumb != null) { try { uploadBytes("/api/photos?key=$key&k=thumb", thumb) } catch (_: Exception) {} }
-        return BASE + "/api/photos/$key"
+        return activeBase() + "/api/photos/$key"
     }
 
     suspend fun aiScan(base64: String): AiRecipe? = parseAiRecipe(post("/api/ai/scan", JSONObject().put("image", base64).put("mime", "image/jpeg"), 90).optJSONObject("recipe"))
