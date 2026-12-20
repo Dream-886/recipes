@@ -475,7 +475,7 @@ private fun AdminOverviewTab(ov: JSONObject?, skin: Skin) {
         AdminRowDivider(skin)
         AdminInfoRow("今天识别", "${pro?.optJSONObject("usage")?.optJSONObject("today")?.i("calls") ?: 0} 次", skin)
         AdminRowDivider(skin)
-        AdminInfoRow("模型", pro?.s("model").ifEmpty { "—" } ?: "—", skin)
+        AdminInfoRow("模型", pro?.s("model")?.ifEmpty { "—" } ?: "—", skin)
     }
 
     val lite = ov.optJSONObject("aiLite")
@@ -488,7 +488,7 @@ private fun AdminOverviewTab(ov: JSONObject?, skin: Skin) {
         AdminRowDivider(skin)
         AdminInfoRow("今天复核", "${lite?.optJSONObject("usage")?.optJSONObject("today")?.i("calls") ?: 0} 次", skin)
         AdminRowDivider(skin)
-        AdminInfoRow("模型", lite?.s("model").ifEmpty { "—" } ?: "—", skin)
+        AdminInfoRow("模型", lite?.s("model")?.ifEmpty { "—" } ?: "—", skin)
     }
 
     val aiImage = ov.optJSONObject("aiImage")
@@ -523,7 +523,7 @@ private fun WeekBarsPanel(daysArr: org.json.JSONArray?, skin: Skin) {
             days.forEachIndexed { idx, day ->
                 val calls = day.i("calls")
                 val h = max(5, (calls.toFloat() / maxCalls * 56).toInt())
-                Column(Modifier.weight(1f).fillMaxHeight(), verticalAlignment = Alignment.Bottom, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Column(Modifier.weight(1f).fillMaxHeight(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.Bottom)) {
                     Box(Modifier.fillMaxWidth().height(h.dp).background(if (idx == days.size - 1) skin.accent else skin.accent.copy(alpha = 0.22f), RoundedCornerShape(6.dp)))
                     Text(weekDayLabel(day, idx, days.size), color = skin.muted, fontSize = 10.sp)
                 }
@@ -1129,7 +1129,7 @@ private fun AiSub() {
             AdminRowDivider(skin)
             AdminFreeQuotaRow("免费额度", q?.optJSONObject("free"), skin)
             AdminRowDivider(skin)
-            AdminInfoRow("模型", q?.s("model").ifEmpty { "—" } ?: "—", skin)
+            AdminInfoRow("模型", q?.s("model")?.ifEmpty { "—" } ?: "—", skin)
             AdminRowDivider(skin)
             AdminNoteRow("余额取自火山引擎账单接口，就是费用中心里那个数。免费额度是方舟给每个模型的（这一个是 50 万 token），接口查不到，所以按控制台「开通管理」里的余量起了一条基线，之后每次识别从里面扣。", skin)
         }
@@ -1143,7 +1143,7 @@ private fun AiSub() {
             AdminRowDivider(skin)
             AdminInfoRow("今天", "${lite?.optJSONObject("usage")?.optJSONObject("today")?.i("calls") ?: 0} 次", skin)
             AdminRowDivider(skin)
-            AdminInfoRow("模型", lite?.s("model").ifEmpty { "—" } ?: "—", skin)
+            AdminInfoRow("模型", lite?.s("model")?.ifEmpty { "—" } ?: "—", skin)
             AdminRowDivider(skin)
             AdminNoteRow("复核模型用 Lite，只在「配料表反推料汁」里读标签结构化数据做配方复核，不读图。它也有 50 万 token 免费额度，超出后输入 0.8 / 输出 2.7 元每百万 token 计费；这里记的是它单独消耗的 token。", skin)
         }

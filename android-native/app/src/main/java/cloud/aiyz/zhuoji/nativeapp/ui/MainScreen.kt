@@ -402,7 +402,7 @@ private fun RecipeListPage(
                         }
                     }
                 }
-                else -> itemsIndexed(filtered, key = { _, r -> r.id.ifEmpty { it.toString() } }) { index, recipe ->
+                else -> itemsIndexed(filtered, key = { index, r -> r.id.ifEmpty { index.toString() } }) { index, recipe ->
                     val a by animateFloatAsState(
                         targetValue = if (cardsShown) 1f else 0f,
                         animationSpec = tween(durationMillis = 260, delayMillis = minOf(index, 5) * 35),

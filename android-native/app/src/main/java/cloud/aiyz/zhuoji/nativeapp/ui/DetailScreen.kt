@@ -37,7 +37,7 @@ fun DetailScreen(
     val skin = LocalSkin.current
     val scope = rememberCoroutineScope()
     val myId = AuthStore.user?.id ?: ""
-    val canEdit = recipe.authorId == myId || recipe.authorId.isEmpty
+    val canEdit = recipe.authorId == myId || recipe.authorId.isEmpty()
     var working by remember { mutableStateOf(false) }
     var copied by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf("") }
@@ -490,7 +490,7 @@ fun TimerScreen(label: String, seconds: Double, onBack: () -> Unit) {
                     fontSize = 46.sp, fontWeight = FontWeight.Bold
                 )
                 Text(label.ifBlank { "计时" }, color = skin.muted, fontSize = 14.sp, modifier = Modifier.padding(top = 16.dp))
-                Row(Modifier.padding(top = 22.dp), horizontalAlignment = Alignment.CenterHorizontally, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(Modifier.padding(top = 22.dp), horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally)) {
                     if (running) {
                         TimerBtn("暂停", "pause", false, skin) { running = false }
                     } else {

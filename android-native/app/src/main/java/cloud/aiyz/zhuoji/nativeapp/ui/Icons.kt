@@ -76,7 +76,7 @@ fun SfIcon(
             "chevron.left" -> path { moveTo(15 * s, 5 * s); lineTo(9 * s, 12 * s); lineTo(15 * s, 19 * s) }
             "chevron.up" -> path { moveTo(5 * s, 15 * s); lineTo(12 * s, 8 * s); lineTo(19 * s, 15 * s) }
             "chevron.down" -> path { moveTo(5 * s, 9 * s); lineTo(12 * s, 16 * s); lineTo(19 * s, 9 * s) }
-            "checkmark" -> path { moveTo(5 * s, 12.6 * s); lineTo(10 * s, 17.4 * s); lineTo(19 * s, 6.8 * s) }
+            "checkmark" -> path { moveTo(5 * s, 12.6f * s); lineTo(10 * s, 17.4f * s); lineTo(19 * s, 6.8f * s) }
             "xmark" -> { line(6.5f, 6.5f, 17.5f, 17.5f); line(17.5f, 6.5f, 6.5f, 17.5f) }
             "xmark.circle.fill" -> {
                 circle(12f, 12f, 10.2f, fill = true)
