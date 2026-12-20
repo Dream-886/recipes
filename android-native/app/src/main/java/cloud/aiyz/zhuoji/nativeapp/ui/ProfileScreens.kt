@@ -46,6 +46,8 @@ fun ProfileScreen(
     var showLogout by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
+        // 每次进「我的」都顺手刷新一次用户信息和统计（我加的 / 库里的菜），避免数字停留旧值
+        try { AuthStore.refreshMe() } catch (_: Exception) {}
         try { unread = Api.get("/api/notifications/count").i("unread") } catch (_: Exception) {}
     }
 

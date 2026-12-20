@@ -84,9 +84,19 @@ object AuthStore {
 
     suspend fun adoptFrom(res: JSONObject) {
         setToken(res.s("token"))
-        user = parseUser(res.optJSONObject("user"))
-        refreshMe()
+        val fallbackUser = parseUser(res.optJSONObject("user"))
+        // 先把 /api/auth/me（含 stats）和皮肤都取回来，再统一设置 user 切进主页；
+        // 否则 user 一变登录页就被销毁，登录协程会被取消，统计数字会一直是 0。
+        val me = try { Api.get("/api/auth/me") } catch (e: ApiException) { if (e.status == 401) setToken(null); null } catch (_: Exception) { null }
         reloadSkin()
+        if (me != null) {
+            val meUser = me.optJSONObject("user")
+            user = if (meUser != null) parseUser(meUser) else fallbackUser
+            stats = parseStats(me.optJSONObject("stats"))
+        } else {
+            user = fallbackUser
+            stats = null
+        }
     }
 
     suspend fun logout() {
@@ -226,6 +236,9 @@ object PasteParser {
 
 data class ChangelogEntry(val version: String, val time: String, val items: List<String>)
 val CHANGELOG = listOf(
+    ChangelogEntry("1.0.13", "2026-12-21", listOf(
+        "修复「我的」主页「我加的」和「库里的菜」一直显示 0：登录时先取回 /api/auth/me 的用户统计和皮肤，再切进主页，避免登录页销毁导致统计请求被取消；每次进入「我的」页也会后台刷新一次统计数字。"
+    )),
     ChangelogEntry("1.0.12", "2026-12-20", listOf(
         "修复返回手势/返回键的转场 bug：之前返回时旧页面向左滑出并整页淡出，会透出底层页面形成重影，且返回方向与 iOS 相反；现在改为 iOS 式不透明横向滑动，进入下一页从右滑入、旧页向左让出 1/3 视差，返回时当前页向右滑出、上一页从左侧回到原位。",
         "页面切换统一 iOS 的减速缓动曲线（0.32,0.72,0,1），去掉整页淡入淡出造成的发灰重影，滑动更顺滑自然；主页面同步做轻微左移视差。"
