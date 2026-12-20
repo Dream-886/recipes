@@ -253,21 +253,33 @@ object Api {
     const val BASE = "https://api.aiyz.cloud"
     var tokenProvider: () -> String? = { null }
 
+    private val watchdog = java.util.concurrent.Executors.newScheduledThreadPool(2) { r ->
+        Thread(r, "api-watchdog").apply { isDaemon = true }
+    }
+
     private suspend fun perform(method: String, path: String, body: ByteArray?, contentType: String?, timeoutSec: Int): JSONObject {
         return kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
             val conn = (URL(BASE + path).openConnection() as HttpURLConnection).apply {
                 requestMethod = method
-                connectTimeout = 15000
+                connectTimeout = 12000
                 readTimeout = timeoutSec * 1000
                 setRequestProperty("Accept", "application/json")
                 tokenProvider()?.takeIf { it.isNotEmpty() }?.let { setRequestProperty("Authorization", "Bearer $it") }
-                if (body != null) {
-                    doOutput = true
-                    setRequestProperty("Content-Type", contentType ?: "application/json")
-                    outputStream.use { it.write(body) }
-                }
             }
+            val timedOut = java.util.concurrent.atomic.AtomicBoolean(false)
+            var task: java.util.concurrent.ScheduledFuture<*>? = null
             try {
+                // 看门狗：Android 的 HttpURLConnection 在部分网络下会卡在 DNS / TLS / 读响应，
+                // 单靠 connectTimeout/readTimeout 不一定能回来；到点强制断开连接，界面进失败重试态。
+                task = watchdog.schedule({
+                    timedOut.set(true)
+                    try { conn.disconnect() } catch (_: Exception) {}
+                }, timeoutSec.toLong().coerceAtLeast(5L), java.util.concurrent.TimeUnit.SECONDS)
+                if (body != null) {
+                    conn.doOutput = true
+                    conn.setRequestProperty("Content-Type", contentType ?: "application/json")
+                    conn.outputStream.use { it.write(body) }
+                }
                 val code = conn.responseCode
                 val stream = if (code in 200..299) conn.inputStream else conn.errorStream
                 val text = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() } ?: ""
@@ -277,14 +289,18 @@ object Api {
                     val err = try { JSONObject(text) } catch (e: Exception) { null }
                     throw ApiException(code, err?.s("error").orEmpty().ifEmpty { "请求失败（$code）" }, err?.sn("code"))
                 }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
             } catch (e: ApiException) {
                 throw e
             } catch (e: java.net.SocketTimeoutException) {
-                throw ApiException(504, "等太久了", "timeout")
+                throw ApiException(504, "网络有点慢，请稍后再试", "timeout")
             } catch (e: Exception) {
+                if (timedOut.get()) throw ApiException(504, "网络有点慢，请稍后再试", "timeout")
                 throw ApiException(0, "连不上服务器，检查一下网络", "network")
             } finally {
-                conn.disconnect()
+                task?.cancel(false)
+                try { conn.disconnect() } catch (_: Exception) {}
             }
         }
     }

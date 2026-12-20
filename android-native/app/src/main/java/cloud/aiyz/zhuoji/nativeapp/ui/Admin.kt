@@ -289,14 +289,13 @@ private fun AdminUserCard(
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             // 头像
             Box(Modifier.size(38.dp).clip(CircleShape).background(skin.deep).border(1.dp, skin.line, CircleShape), contentAlignment = Alignment.Center) {
+                Text(
+                    (user.nick.ifEmpty { user.username }).take(1).uppercase(),
+                    color = skin.accent, fontSize = 15.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Serif
+                )
                 val url = Api.avatarUrl(user.avatar)
                 if (url != null) {
                     coil.compose.AsyncImage(model = url, contentDescription = null, contentScale = androidx.compose.ui.layout.ContentScale.Crop, modifier = Modifier.fillMaxSize())
-                } else {
-                    Text(
-                        (user.nick.ifEmpty { user.username }).take(1).uppercase(),
-                        color = skin.accent, fontSize = 15.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Serif
-                    )
                 }
             }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {

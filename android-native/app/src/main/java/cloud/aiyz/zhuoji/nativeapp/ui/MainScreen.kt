@@ -84,8 +84,9 @@ fun MainScreen(
             all = res.arr("recipes").objs().map(::parseRecipe)
             error = ""
         } catch (e: ApiException) { error = e.message ?: "菜谱加载失败" }
+        catch (e: kotlinx.coroutines.CancellationException) { throw e }
         catch (e: Exception) { error = "菜谱加载失败，检查一下网络" }
-        loading = false
+        finally { loading = false }
     }
 
     LaunchedEffect(Unit) {
@@ -511,16 +512,15 @@ fun AvatarCircle(user: ApiUser?, size: androidx.compose.ui.unit.Dp = 34.dp) {
         Modifier.size(size).clip(CircleShape).background(skin.deep).border(1.dp, skin.line, CircleShape),
         contentAlignment = Alignment.Center
     ) {
+        Text(
+            user?.initial ?: "我",
+            color = if (size > 50.dp) skin.accent else skin.ink.copy(alpha = 0.65f),
+            fontSize = (size.value * (if (size > 50.dp) 0.4f else 0.41f)).sp,
+            fontWeight = if (size > 50.dp) FontWeight.Bold else FontWeight.SemiBold,
+            fontFamily = FontFamily.Serif
+        )
         if (url != null) {
             AsyncImage(model = url, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-        } else {
-            Text(
-                user?.initial ?: "我",
-                color = if (size > 50.dp) skin.accent else skin.ink.copy(alpha = 0.65f),
-                fontSize = (size.value * (if (size > 50.dp) 0.4f else 0.41f)).sp,
-                fontWeight = if (size > 50.dp) FontWeight.Bold else FontWeight.SemiBold,
-                fontFamily = FontFamily.Serif
-            )
         }
     }
 }
@@ -532,15 +532,14 @@ fun CoverView(coverId: String?, title: String, size: androidx.compose.ui.unit.Dp
         Modifier.size(size).clip(RoundedCornerShape(radius)).background(skin.deep),
         contentAlignment = Alignment.Center
     ) {
+        Text(
+            title.take(1).ifEmpty { "灼" },
+            color = skin.muted,
+            fontSize = maxOf(18f, minOf(size.value, size.value) * 0.38f).sp,
+            fontWeight = FontWeight.Bold, fontFamily = FontFamily.Serif
+        )
         if (url != null) {
             AsyncImage(model = url, contentDescription = title, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-        } else {
-            Text(
-                title.take(1).ifEmpty { "灼" },
-                color = skin.muted,
-                fontSize = maxOf(18f, minOf(size.value, size.value) * 0.38f).sp,
-                fontWeight = FontWeight.Bold, fontFamily = FontFamily.Serif
-            )
         }
     }
 }

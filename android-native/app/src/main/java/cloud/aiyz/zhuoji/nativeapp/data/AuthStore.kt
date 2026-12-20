@@ -215,6 +215,10 @@ object PasteParser {
 
 data class ChangelogEntry(val version: String, val time: String, val items: List<String>)
 val CHANGELOG = listOf(
+    ChangelogEntry("1.0.9", "2026-12-20", listOf(
+        "修复网络不稳定时首页一直显示「正在加载菜谱…」转圈的问题：所有接口请求增加硬超时看门狗（到点强制断开连接），超时或连不上会马上进入失败状态并显示「重试」按钮，不再无限等待。",
+        "头像和菜谱封面加载失败时保留昵称首字/菜名首字占位，不再显示空白圆圈。"
+    )),
     ChangelogEntry("1.0.8", "2026-12-20", listOf(
         "修复首页底部胶囊底栏和搜索圆钮被菜谱列表盖住的问题：调整绘制层级，底栏始终浮在列表之上，并提高玻璃底不透明度，列表文字不再穿透底栏。",
         "按 iOS 造型重画了分享、编辑、删除、铃铛、齿轮、个人、多人和退出登录等图标，修正扫描页抖音图文链接与粘贴文字整理的图标。"
