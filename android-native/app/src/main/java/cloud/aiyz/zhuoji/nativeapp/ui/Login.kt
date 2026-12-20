@@ -73,20 +73,21 @@ fun LoginScreen() {
                     Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    Spacer(Modifier.height(54.dp))
+                    Spacer(Modifier.height(48.dp))
                     Image(painterResource(R.mipmap.ic_launcher), contentDescription = "灼记", modifier = Modifier.size(76.dp).clip(RoundedCornerShape(18.dp)), contentScale = ContentScale.Crop)
                     Text("灼记", color = skin.ink, fontSize = 36.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Serif, modifier = Modifier.padding(top = 14.dp))
                     Text("百味配方\n一同共享", color = skin.muted, fontSize = 13.sp, fontWeight = FontWeight.Medium, textAlign = TextAlign.Center, lineHeight = 19.sp, modifier = Modifier.padding(top = 6.dp))
 
                     // 登录 / 注册切换
                     Row(
-                        Modifier.padding(top = 26.dp).background(skin.deep, RoundedCornerShape(14.dp)).padding(4.dp)
+                        Modifier.fillMaxWidth().padding(top = 26.dp).background(skin.deep, RoundedCornerShape(14.dp)).padding(4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
                         listOf("login" to "登录", "register" to "注册", "phone" to "手机号").forEach { (key, label) ->
                             val on = mode == key
-                            PressBox(onClick = { mode = key; error = "" }, modifier = Modifier.weight(1f), pressedScale = 0.98f) {
+                            PressBox(onClick = { mode = key; error = "" }, modifier = Modifier.weight(1f), pressedScale = 0.985f) {
                                 Box(
-                                    Modifier.width(120.dp).height(36.dp).background(if (on) skin.card else Color.Transparent, RoundedCornerShape(10.dp)),
+                                    Modifier.fillMaxWidth().height(36.dp).background(if (on) skin.card else Color.Transparent, RoundedCornerShape(10.dp)),
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Text(label, color = if (on) skin.ink else skin.muted, fontSize = 14.sp, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal)
@@ -138,7 +139,9 @@ fun LoginScreen() {
                     PrimaryButton(
                         text = if (mode == "login") "登录" else if (mode == "register") "注册" else "登录 / 注册",
                         loading = loading,
-                        modifier = Modifier.padding(top = 18.dp),
+                        height = 52.dp,
+                        radius = 16.dp,
+                        modifier = Modifier.fillMaxWidth().padding(top = 18.dp),
                         onClick = {
                             if (loading) return@PrimaryButton
                             error = ""
@@ -188,13 +191,12 @@ fun LoginScreen() {
                     val versionCode = if (android.os.Build.VERSION.SDK_INT >= 28) pkg.longVersionCode else @Suppress("DEPRECATION") pkg.versionCode.toLong()
                     val uriHandler = LocalUriHandler.current
                     Row(Modifier.padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text("登录即表示同意", color = skin.muted, fontSize = 12.sp)
-                        PressBox(onClick = { uriHandler.openUri("https://app.aiyz.cloud/terms.html") }, pressedScale = 0.96f) { Text("《用户协议》", color = skin.accent, fontSize = 12.sp, modifier = Modifier.padding(2.dp)) }
+                        PressBox(onClick = { uriHandler.openUri("https://app.aiyz.cloud/terms.html") }, pressedScale = 0.96f) { Text("《用户协议》", color = skin.muted, fontSize = 12.sp) }
                         Text("和", color = skin.muted, fontSize = 12.sp)
-                        PressBox(onClick = { uriHandler.openUri("https://app.aiyz.cloud/privacy.html") }, pressedScale = 0.96f) { Text("《隐私政策》", color = skin.accent, fontSize = 12.sp, modifier = Modifier.padding(2.dp)) }
+                        PressBox(onClick = { uriHandler.openUri("https://app.aiyz.cloud/privacy.html") }, pressedScale = 0.96f) { Text("《隐私政策》", color = skin.muted, fontSize = 12.sp) }
                     }
                     Text("灼记原生 ${pkg.versionName} ($versionCode)", color = skin.muted.copy(alpha = 0.7f), fontSize = 11.sp, modifier = Modifier.padding(top = 10.dp))
-                    Spacer(Modifier.height(36.dp))
+                    Spacer(Modifier.height(40.dp))
                 }
             }
         } else {
@@ -233,14 +235,14 @@ fun RecoverScreen(onBack: () -> Unit) {
 
     SkinBackground {
         Column(Modifier.fillMaxSize()) {
-            ScreenHeader(title = "用恢复码重设密码", onBack = onBack)
-            Column(Modifier.padding(horizontal = 20.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            ScreenHeader(title = "用恢复码重设密码", backLabel = "返回", onBack = onBack)
+            Column(Modifier.fillMaxWidth().padding(24.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 Text("用注册时给你的 6 位恢复码重设密码，成功后会自动登录并换一个新的恢复码。", color = skin.muted, fontSize = 13.sp, lineHeight = 20.sp)
                 ZField(label = "用户名", value = username, onValueChange = { username = it }, placeholder = "你的用户名")
                 ZField(label = "恢复码", value = code, onValueChange = { code = it }, placeholder = "6 位恢复码")
                 ZField(label = "新密码", value = password, onValueChange = { password = it }, placeholder = "至少 6 位")
                 if (error.isNotEmpty()) Text(error, color = skin.danger, fontSize = 13.sp)
-                PrimaryButton("重设密码", loading = loading, modifier = Modifier.padding(top = 6.dp), onClick = {
+                PrimaryButton("重设密码", loading = loading, height = 50.dp, radius = 15.dp, modifier = Modifier.fillMaxWidth().padding(top = 6.dp), onClick = {
                     error = ""
                     val name = username.trim()
                     if (name.isEmpty() || code.isBlank() || password.length < 6) { error = "用户名、恢复码都要填，新密码至少 6 位"; return@PrimaryButton }

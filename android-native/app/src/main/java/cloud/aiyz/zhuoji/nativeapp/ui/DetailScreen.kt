@@ -8,22 +8,20 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import cloud.aiyz.zhuoji.nativeapp.data.*
+import coil.compose.AsyncImage
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -32,15 +30,16 @@ fun DetailScreen(
     recipe: Recipe,
     onBack: () -> Unit,
     onOpenEditor: (RecipeDraft) -> Unit,
-    onOpenTimer: (String) -> Unit,
+    onOpenTimer: (String, Double) -> Unit,
     onOpenShare: (Recipe) -> Unit = {},
     onChanged: () -> Unit
 ) {
     val skin = LocalSkin.current
     val scope = rememberCoroutineScope()
     val myId = AuthStore.user?.id ?: ""
-    val isMine = recipe.authorId == myId
+    val canEdit = recipe.authorId == myId || recipe.authorId.isEmpty
     var working by remember { mutableStateOf(false) }
+    var copied by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf("") }
     var showDelete by remember { mutableStateOf(false) }
     var showReport by remember { mutableStateOf(false) }
@@ -48,259 +47,483 @@ fun DetailScreen(
     var reporting by remember { mutableStateOf(false) }
     var blocking by remember { mutableStateOf(false) }
     var menuOpen by remember { mutableStateOf(false) }
+    var scalingOpen by remember { mutableStateOf(false) }
+    var chosenServings by remember { mutableStateOf<Double?>(null) }
+    var subOpenIndex by remember { mutableStateOf<Int?>(null) }
+    var alertText by remember { mutableStateOf("") }
+
+    val parsedServings = remember(recipe.servings) { Scaling.parseServings(recipe.servings) }
+    val scaled = remember(chosenServings, recipe.ingredients, recipe.servings) {
+        chosenServings?.let { Scaling.scaleRecipe(recipe.ingredients, recipe.servings, it) }
+    }
+
+    fun formatServings(v: Double): String = if (kotlin.math.abs(v - Math.rint(v)) < 0.001) Math.rint(v).toInt().toString() else "%g".format(v)
+    fun servingLabel(base: Pair<Double, String>): String {
+        val chosen = chosenServings
+        if (chosen != null && kotlin.math.abs(chosen - base.first) > 0.001) return "${formatServings(chosen)} 人份（原方 ${base.second}）"
+        return recipe.servings
+    }
 
     SkinBackground {
         Column(Modifier.fillMaxSize()) {
-            ScreenHeader(title = "", onBack = onBack, actions = {
-                Box {
-                    PressBox(onClick = { menuOpen = true }, modifier = Modifier.size(38.dp), pressedScale = 0.9f) {
-                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Icon(Icons.Filled.MoreVert, "更多操作", tint = skin.ink, modifier = Modifier.size(22.dp)) }
-                    }
-                    DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }, containerColor = skin.card) {
-                        DropdownMenuItem(
-                            text = { Text("分享", color = skin.ink, fontSize = 15.sp) },
-                            leadingIcon = { Icon(Icons.Filled.Share, null, tint = skin.ink, modifier = Modifier.size(18.dp)) },
-                            onClick = { menuOpen = false; onOpenShare(recipe) }
-                        )
-                        if (isMine) {
-                            DropdownMenuItem(
-                                text = { Text("编辑菜谱", color = skin.ink, fontSize = 15.sp) },
-                                leadingIcon = { Icon(Icons.Filled.Edit, null, tint = skin.ink, modifier = Modifier.size(18.dp)) },
-                                onClick = { menuOpen = false; onOpenEditor(recipe.toDraft()) }
-                            )
-                            DropdownMenuItem(
-                                text = { Text("删除菜谱", color = skin.danger, fontSize = 15.sp) },
-                                leadingIcon = { Icon(Icons.Filled.Delete, null, tint = skin.danger, modifier = Modifier.size(18.dp)) },
-                                onClick = { menuOpen = false; showDelete = true }
-                            )
-                        } else {
-                            DropdownMenuItem(
-                                text = { Text(if (working) "正在添加…" else "添加到我的菜谱", color = skin.ink, fontSize = 15.sp) },
-                                leadingIcon = { Icon(Icons.Filled.Add, null, tint = skin.ink, modifier = Modifier.size(18.dp)) },
-                                enabled = !working,
-                                onClick = {
+            ScreenHeader(
+                title = "菜谱详情",
+                backLabel = "返回",
+                onBack = onBack,
+                actions = {
+                    Box {
+                        PressBox(onClick = { menuOpen = true }, modifier = Modifier.size(38.dp), pressedScale = 0.92f) {
+                            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                SfIcon("ellipsis.circle", tint = skin.accent, size = 23.dp, strokeWidth = 1.7f)
+                            }
+                        }
+                        DropdownMenu(
+                            expanded = menuOpen,
+                            onDismissRequest = { menuOpen = false },
+                            containerColor = skin.card
+                        ) {
+                            DetailMenuItem("分享", "square.and.arrow.up", skin.ink, skin) {
+                                menuOpen = false; onOpenShare(recipe)
+                            }
+                            if (canEdit) {
+                                DetailMenuItem("编辑菜谱", "square.and.pencil", skin.ink, skin) {
+                                    menuOpen = false; onOpenEditor(recipe.toDraft())
+                                }
+                                DetailMenuItem("删除菜谱", "trash", skin.danger, skin) {
+                                    menuOpen = false; showDelete = true
+                                }
+                            } else {
+                                DetailMenuItem(
+                                    if (copied) "已添加到我的菜谱" else if (working) "正在添加…" else "添加到我的菜谱",
+                                    if (copied) "checkmark" else "plus", skin.ink, skin, enabled = !working && !copied
+                                ) {
                                     menuOpen = false
-                                    if (working) return@DropdownMenuItem
+                                    if (working || copied) return@DetailMenuItem
                                     working = true; error = ""
                                     scope.launch {
                                         try {
-                                            val copied = Api.copyRecipe(recipe)
-                                            if (copied != null) { onChanged(); toast("已添加到我的菜谱") } else error = "添加失败，稍后再试"
-                                        } catch (e: ApiException) { error = e.message ?: "添加失败" } catch (e: Exception) { error = "添加失败，稍后再试" }
-                                        working = false
+                                            val r = Api.copyRecipe(recipe)
+                                            if (r != null) { working = false; copied = true; toast("已添加到我的菜谱"); onChanged() }
+                                            else { working = false; error = "添加失败，稍后再试" }
+                                        } catch (e: ApiException) { working = false; alertText = e.message ?: "添加失败" }
+                                        catch (e: Exception) { working = false; alertText = "添加失败，稍后再试" }
                                     }
                                 }
-                            )
-                            DropdownMenuItem(
-                                text = { Text("举报", color = skin.ink, fontSize = 15.sp) },
-                                leadingIcon = { Icon(Icons.Filled.Warning, null, tint = skin.ink, modifier = Modifier.size(18.dp)) },
-                                onClick = { menuOpen = false; showReport = true }
-                            )
-                            if (recipe.authorId.isNotEmpty()) {
-                                DropdownMenuItem(
-                                    text = { Text("拉黑作者", color = skin.danger, fontSize = 15.sp) },
-                                    leadingIcon = { Icon(Icons.Filled.Lock, null, tint = skin.danger, modifier = Modifier.size(18.dp)) },
-                                    onClick = { menuOpen = false; showBlock = true }
-                                )
+                                DetailMenuItem("举报", "exclamationmark.triangle", skin.ink, skin) {
+                                    menuOpen = false; showReport = true
+                                }
+                                if (recipe.authorId.isNotEmpty()) {
+                                    DetailMenuItem("拉黑作者", "hand.raised", skin.ink, skin) {
+                                        menuOpen = false; showBlock = true
+                                    }
+                                }
                             }
                         }
                     }
                 }
-            })
-            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
-                Box(Modifier.fillMaxWidth().height(230.dp).clip(RoundedCornerShape(22.dp)).background(skin.deep), contentAlignment = Alignment.Center) {
+            )
+
+            Column(
+                Modifier.fillMaxSize().verticalScroll(rememberScrollState())
+                    .padding(horizontal = 16.dp).padding(bottom = 32.dp),
+                verticalArrangement = Arrangement.spacedBy(18.dp)
+            ) {
+                // 封面
+                Box(
+                    Modifier.fillMaxWidth().padding(top = 8.dp).height(210.dp)
+                        .clip(RoundedCornerShape(22.dp)).background(skin.deep)
+                        .border(1.dp, skin.line, RoundedCornerShape(22.dp)),
+                    contentAlignment = Alignment.Center
+                ) {
                     val cover = recipe.coverId
                     if (cover != null) {
-                        CoverView(cover, recipe.title, size = 230.dp, radius = 22.dp, skin = skin)
+                        val url = Api.photoUrl(cover, thumb = false)
+                        if (url != null) {
+                            AsyncImage(model = url, contentDescription = recipe.title, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                        } else {
+                            Text(recipe.title.take(1), color = skin.muted, fontSize = 72.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Serif)
+                        }
                     } else {
-                        Text(recipe.title.take(1), color = skin.ink.copy(alpha = 0.4f), fontSize = 80.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Serif)
+                        Text(recipe.title.take(1), color = skin.muted, fontSize = 72.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Serif)
                     }
                 }
-                Spacer(Modifier.height(16.dp))
-                Text(recipe.title, color = skin.ink, fontSize = 27.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Serif, lineHeight = 35.sp)
-                Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    if (recipe.time.isNotBlank()) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Filled.Schedule, null, tint = skin.accent, modifier = Modifier.size(14.dp))
-                            Text(recipe.time.timeText(), color = skin.accent, fontSize = 13.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(start = 4.dp))
-                        }
-                    }
-                    if (recipe.servings.isNotBlank()) Text(recipe.servings, color = skin.muted, fontSize = 13.sp)
-                    val author = if (isMine) (AuthStore.user?.displayName ?: recipe.authorName) else recipe.authorName
-                    if (author.isNotBlank()) Text(author, color = skin.muted, fontSize = 13.sp)
-                }
-                if (recipe.tags.isNotEmpty()) {
-                    Row(Modifier.padding(top = 12.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        recipe.tags.forEach { tag ->
-                            Text(tag, color = skin.ink, fontSize = 12.sp, modifier = Modifier.background(skin.card, CircleShape).border(1.dp, skin.line, CircleShape).padding(horizontal = 11.dp, vertical = 6.dp))
-                        }
-                    }
-                }
-                if (error.isNotEmpty()) Text(error, color = skin.danger, fontSize = 13.sp, modifier = Modifier.padding(top = 12.dp))
-                if (recipe.ingredients.isNotEmpty()) {
-                    Spacer(Modifier.height(20.dp))
-                    SectionTitle("食材", "${recipe.ingredients.size} 种")
-                    Column(Modifier.fillMaxWidth().padding(top = 10.dp).softCard(skin).padding(horizontal = 14.dp)) {
-                        recipe.ingredients.forEachIndexed { idx, ing ->
-                            Row(Modifier.fillMaxWidth().height(46.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Text(ing.name, color = skin.ink, fontSize = 15.sp, modifier = Modifier.weight(1f))
-                                Text(ing.amount, color = skin.muted, fontSize = 14.sp)
-                            }
-                            if (idx < recipe.ingredients.size - 1) HorizontalDivider(color = skin.line, thickness = 1.dp)
-                        }
-                    }
-                }
-                if (recipe.steps.isNotEmpty()) {
-                    Spacer(Modifier.height(20.dp))
-                    SectionTitle("做法", "${recipe.steps.size} 步")
-                    Column(Modifier.padding(top = 10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        recipe.steps.forEachIndexed { idx, step ->
-                            Row(Modifier.fillMaxWidth().softCard(skin).padding(14.dp), verticalAlignment = Alignment.Top) {
-                                Box(Modifier.size(26.dp).background(skin.accentSoft, CircleShape), contentAlignment = Alignment.Center) {
-                                    Text("${idx + 1}", color = skin.accent, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+
+                // 标题与元信息
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(recipe.title, color = skin.ink, fontSize = 27.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Serif, lineHeight = 35.sp)
+
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (recipe.servings.isNotBlank()) {
+                            val base = parsedServings
+                            if (base != null) {
+                                PressBox(onClick = { scalingOpen = !scalingOpen }, pressedScale = 0.96f) {
+                                    Row(
+                                        Modifier.height(28.dp)
+                                            .background(skin.card, CircleShape)
+                                            .border(1.dp, if (chosenServings == null) skin.line else skin.accent.copy(alpha = 0.4f), CircleShape)
+                                            .padding(horizontal = 10.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                    ) {
+                                        val tint = if (chosenServings == null) skin.muted else skin.accent
+                                        SfIcon("person.2", tint = tint, size = 12.dp, strokeWidth = 1.7f)
+                                        Text(servingLabel(base), color = tint, fontSize = 12.sp, fontWeight = if (chosenServings != null) FontWeight.SemiBold else FontWeight.Normal, maxLines = 1)
+                                        SfIcon(if (scalingOpen) "chevron.up" else "chevron.down", tint = tint, size = 10.dp, strokeWidth = 2.2f)
+                                    }
                                 }
-                                Text(step, color = skin.ink, fontSize = 15.sp, lineHeight = 23.sp, modifier = Modifier.weight(1f).padding(start = 10.dp))
+                            } else {
+                                MetaChip("person.2", recipe.servings, skin)
+                            }
+                        }
+                        if (recipe.time.isNotBlank()) MetaChip("clock", recipe.time.timeText(), skin)
+                        MetaChip("list.number", "${recipe.steps.size} 步", skin)
+                    }
+
+                    if (parsedServings != null && scalingOpen) {
+                        val baseVal = parsedServings.first
+                        val options = setOf(2.0, 4.0, 6.0, baseVal).filter { it >= 1 }.sorted()
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            options.forEach { value ->
+                                val active = (chosenServings ?: baseVal) == value
+                                PressBox(onClick = { chosenServings = if (value == baseVal) null else value }, pressedScale = 0.96f) {
+                                    Box(
+                                        Modifier.height(30.dp).background(if (active) skin.accent else skin.card, CircleShape)
+                                            .border(1.dp, if (active) Color.Transparent else skin.line, CircleShape)
+                                            .padding(horizontal = 11.dp),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text("${formatServings(value)} 人份", color = if (active) Color.White else skin.ink, fontSize = 12.sp, fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal)
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    if (recipe.tags.isNotEmpty()) {
+                        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            recipe.tags.forEach { tag ->
+                                Box(Modifier.height(26.dp).background(skin.deep, CircleShape).padding(horizontal = 10.dp), contentAlignment = Alignment.Center) {
+                                    Text(tag, color = skin.accent, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                                }
+                            }
+                        }
+                    }
+
+                    if (recipe.authorName.isNotBlank()) {
+                        Text("作者 · ${recipe.authorName}", color = skin.muted, fontSize = 12.sp)
+                    }
+                }
+
+                if (error.isNotEmpty()) Text(error, color = skin.danger, fontSize = 13.sp)
+
+                // 食材
+                if (recipe.ingredients.isNotEmpty()) {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        SectionTitle("食材", "${recipe.ingredients.size} 种")
+                        Column(Modifier.fillMaxWidth().lineCard(skin, 18.dp)) {
+                            recipe.ingredients.forEachIndexed { index, item ->
+                                val shown = scaled?.ingredients?.getOrNull(index)
+                                val amount = shown?.amount ?: item.amount
+                                val byTaste = shown?.note == "按口味加"
+                                Column {
+                                    Row(
+                                        Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 11.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        Text(item.name, color = skin.ink, fontSize = 15.sp)
+                                        Box(Modifier.weight(1f).height(1.dp).background(skin.line))
+                                        Text(if (amount.isEmpty()) "—" else amount, color = if (byTaste || amount.isEmpty()) skin.muted else skin.ink, fontSize = 14.sp, maxLines = 1)
+                                        if (byTaste) Text("按口味加", color = skin.muted, fontSize = 11.sp)
+                                        PressBox(onClick = { subOpenIndex = if (subOpenIndex == index) null else index }, pressedScale = 0.93f) {
+                                            Box(Modifier.height(22.dp).background(skin.deep, CircleShape).padding(horizontal = 8.dp), contentAlignment = Alignment.Center) {
+                                                Text("换", color = skin.accent, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                                            }
+                                        }
+                                    }
+                                    if (subOpenIndex == index) {
+                                        val list = Substitutes.find(item.name)
+                                        Column(
+                                            Modifier.padding(start = 14.dp, end = 14.dp, bottom = 12.dp).fillMaxWidth()
+                                                .background(skin.deep.copy(alpha = 0.6f), RoundedCornerShape(12.dp)).padding(10.dp),
+                                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                                        ) {
+                                            if (list.isEmpty()) {
+                                                Text("没查到替代", color = skin.muted, fontSize = 12.sp)
+                                            } else {
+                                                list.forEach { s ->
+                                                    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                                            Text("可用 ${s.to} 代替", color = skin.ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                                                            Box(Modifier.height(20.dp).background(skin.deep, CircleShape).padding(horizontal = 6.dp), contentAlignment = Alignment.Center) {
+                                                                Text(s.ratio, color = skin.accent, fontSize = 11.sp, fontWeight = FontWeight.Medium)
+                                                            }
+                                                            Text(when (s.kind) { "adjust" -> "需要调整"; "omit" -> "可以不放"; else -> "可直接替代" }, color = skin.muted, fontSize = 11.sp)
+                                                        }
+                                                        if (s.note.isNotEmpty()) Text(s.note, color = skin.muted, fontSize = 12.sp, lineHeight = 17.sp)
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                                if (index < recipe.ingredients.size - 1) {
+                                    HorizontalDivider(color = skin.line, thickness = 1.dp, modifier = Modifier.padding(start = 14.dp))
+                                }
+                            }
+                        }
+                        val vague = scaled?.vague
+                        if (!vague.isNullOrEmpty()) {
+                            Text("${vague.joinToString("、")} 按口味加", color = skin.muted, fontSize = 12.sp)
+                        }
+                    }
+                }
+
+                // 做法
+                if (recipe.steps.isNotEmpty()) {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        SectionTitle("做法", "${recipe.steps.size} 步")
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            recipe.steps.forEachIndexed { index, step ->
+                                Column(
+                                    Modifier.fillMaxWidth().lineCard(skin, 16.dp).padding(14.dp),
+                                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                        Box(Modifier.size(24.dp).background(skin.accent, CircleShape), contentAlignment = Alignment.Center) {
+                                            Text("${index + 1}", color = skin.onAccent, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                                        }
+                                        Text(step, color = skin.ink, fontSize = 15.sp, lineHeight = 23.sp, modifier = Modifier.weight(1f))
+                                    }
+                                    val dur = StepDuration.first(step)
+                                    if (dur != null) {
+                                        Row(Modifier.padding(start = 36.dp)) {
+                                            PressBox(onClick = { onOpenTimer(dur.second, dur.first) }, pressedScale = 0.96f) {
+                                                Row(
+                                                    Modifier.height(28.dp).background(skin.deep, CircleShape).padding(horizontal = 10.dp),
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                                ) {
+                                                    SfIcon("timer", tint = skin.accent, size = 12.dp, strokeWidth = 1.9f)
+                                                    Text(dur.second, color = skin.accent, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
                             }
                         }
                     }
                 }
+
+                // 备注
                 if (recipe.notes.isNotBlank()) {
-                    Spacer(Modifier.height(20.dp))
-                    SectionTitle("小贴士")
-                    Text(recipe.notes, color = skin.muted, fontSize = 14.sp, lineHeight = 22.sp, modifier = Modifier.fillMaxWidth().padding(top = 10.dp).softCard(skin).padding(14.dp))
-                }
-                Spacer(Modifier.height(20.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    GhostButton("计时器", onClick = { onOpenTimer(recipe.title) }, modifier = Modifier.weight(1f))
-                    if (isMine) {
-                        PrimaryButton("编辑菜谱", onClick = { onOpenEditor(recipe.toDraft()) }, modifier = Modifier.weight(1f))
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        SectionTitle("备注")
+                        Text(
+                            recipe.notes, color = skin.ink, fontSize = 14.sp, lineHeight = 24.sp,
+                            modifier = Modifier.fillMaxWidth().lineCard(skin, 16.dp).padding(14.dp)
+                        )
                     }
                 }
-                Spacer(Modifier.height(30.dp))
+
+                if (recipe.fromName.isNotBlank()) {
+                    Text("参考自 ${recipe.fromName}", color = skin.muted, fontSize = 12.sp)
+                }
             }
         }
     }
 
     if (showDelete) {
-        AlertDialog(
-            onDismissRequest = { showDelete = false }, containerColor = skin.card,
-            title = { Text("确定删除这道菜谱？", color = skin.ink, fontWeight = FontWeight.Bold) },
-            text = { Text("删除后菜谱广场和列表里都不再显示。", color = skin.muted) },
-            confirmButton = { TextButton(onClick = {
+        DetailChoiceSheet(
+            title = "确定删除这道菜谱？",
+            message = "删除后菜谱广场和列表里都不再显示。",
+            skin = skin,
+            options = listOf(Triple("删除", skin.danger, {
                 showDelete = false
                 working = true
                 scope.launch {
                     try { Api.deleteRecipe(recipe.id); onChanged(); onBack() }
-                    catch (e: ApiException) { error = e.message ?: "删除失败"; onBack() }
-                    catch (e: Exception) { error = "删除失败"; onBack() }
+                    catch (e: ApiException) { alertText = e.message ?: "删除失败" }
+                    catch (e: Exception) { alertText = "删除失败，稍后再试" }
+                    working = false
                 }
-            }) { Text("删除", color = skin.danger, fontWeight = FontWeight.SemiBold) } },
-            dismissButton = { TextButton(onClick = { showDelete = false }) { Text("取消", color = skin.muted) } }
+            })),
+            onDismiss = { showDelete = false }
         )
     }
     if (showReport) {
-        AlertDialog(
-            onDismissRequest = { showReport = false }, containerColor = skin.card,
-            title = { Text("举报原因", color = skin.ink, fontWeight = FontWeight.Bold) },
-            text = {
-                Column {
-                    listOf("垃圾广告", "色情低俗", "违法违规", "侵权抄袭", "其他").forEach { reason ->
-                        PressBox(onClick = {
-                            showReport = false
-                            if (reporting) return@PressBox
-                            reporting = true
-                            scope.launch {
-                                try { Api.reportRecipe(recipe.id, reason); toast("已提交举报，管理员会尽快核实处理") }
-                                catch (e: ApiException) { toast(e.message ?: "举报失败") }
-                                catch (e: Exception) { toast("举报失败，稍后再试") }
-                                reporting = false
-                            }
-                        }, modifier = Modifier.fillMaxWidth(), pressedScale = 0.98f) {
-                            Text(reason, color = skin.ink, fontSize = 15.sp, modifier = Modifier.fillMaxWidth().padding(vertical = 11.dp))
+        DetailChoiceSheet(
+            title = "举报原因",
+            message = "举报后管理员会核实处理，恶意举报可能会被限制使用。",
+            skin = skin,
+            options = listOf("垃圾广告", "色情低俗", "违法违规", "侵权抄袭", "其他").map { reason ->
+                Triple(reason, skin.ink, {
+                    showReport = false
+                    if (!reporting) {
+                        reporting = true
+                        scope.launch {
+                            try { Api.reportRecipe(recipe.id, reason); alertText = "已提交举报，管理员会尽快核实处理。" }
+                            catch (e: ApiException) { alertText = e.message ?: "举报失败" }
+                            catch (e: Exception) { alertText = "举报失败，稍后再试" }
+                            reporting = false
                         }
                     }
-                    Text("举报后管理员会核实处理，恶意举报可能会被限制使用。", color = skin.muted, fontSize = 12.sp, lineHeight = 18.sp, modifier = Modifier.padding(top = 6.dp))
-                }
+                })
             },
-            confirmButton = { TextButton(onClick = { showReport = false }) { Text("取消", color = skin.muted) } }
+            onDismiss = { showReport = false }
         )
     }
     if (showBlock) {
-        AlertDialog(
-            onDismissRequest = { showBlock = false }, containerColor = skin.card,
-            title = { Text("拉黑作者？", color = skin.ink, fontWeight = FontWeight.Bold) },
-            text = { Text("拉黑后，列表和广场里将不再显示「${recipe.authorName}」的菜谱；可以随时在「设置 → 黑名单」解除。", color = skin.muted, fontSize = 13.sp, lineHeight = 19.sp) },
-            confirmButton = { TextButton(onClick = {
+        DetailChoiceSheet(
+            title = "拉黑作者？",
+            message = "拉黑后，广场和列表里将不再显示这位作者（${recipe.authorName}）的菜谱；可以随时在「设置 → 黑名单」里解除。",
+            skin = skin,
+            options = listOf(Triple("拉黑并隐藏他的菜谱", skin.danger, {
                 showBlock = false
-                if (blocking || recipe.authorId.isEmpty()) return@TextButton
-                blocking = true
-                scope.launch {
-                    try {
-                        Api.blockUser(recipe.authorId)
-                        toast("已拉黑该作者")
-                        onChanged(); onBack()
-                    } catch (e: ApiException) { toast(e.message ?: "操作失败") }
-                    catch (e: Exception) { toast("操作失败，稍后再试") }
-                    blocking = false
+                if (!blocking && recipe.authorId.isNotEmpty()) {
+                    blocking = true
+                    scope.launch {
+                        try { Api.blockUser(recipe.authorId); alertText = "已拉黑该作者，他的菜谱将不再显示。"; onChanged(); onBack() }
+                        catch (e: ApiException) { alertText = e.message ?: "操作失败" }
+                        catch (e: Exception) { alertText = "操作失败，稍后再试" }
+                        blocking = false
+                    }
                 }
-            }) { Text("拉黑并隐藏", color = skin.danger, fontWeight = FontWeight.SemiBold) } },
-            dismissButton = { TextButton(onClick = { showBlock = false }) { Text("取消", color = skin.muted) } }
+            })),
+            onDismiss = { showBlock = false }
+        )
+    }
+    if (alertText.isNotEmpty()) {
+        AlertDialog(
+            onDismissRequest = { alertText = "" },
+            containerColor = skin.card,
+            title = { Text("提示", color = skin.ink, fontSize = 17.sp, fontWeight = FontWeight.SemiBold) },
+            text = { Text(alertText, color = skin.ink, fontSize = 14.sp) },
+            confirmButton = { TextButton(onClick = { alertText = "" }) { Text("知道了", color = skin.accent, fontWeight = FontWeight.SemiBold) } }
         )
     }
 }
 
 @Composable
-fun TimerScreen(label: String, onBack: () -> Unit) {
-    val skin = LocalSkin.current
-    var total by remember { mutableStateOf(180) }
-    var remaining by remember { mutableStateOf(180) }
-    var running by remember { mutableStateOf(false) }
-    var done by remember { mutableStateOf(false) }
-    var started by remember { mutableStateOf(false) }
+private fun MetaChip(icon: String, text: String, skin: Skin) {
+    Row(
+        Modifier.height(28.dp).background(skin.card, CircleShape).border(1.dp, skin.line, CircleShape).padding(horizontal = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        SfIcon(icon, tint = skin.muted, size = 12.dp, strokeWidth = 1.7f)
+        Text(text, color = skin.muted, fontSize = 12.sp, maxLines = 1)
+    }
+}
 
-    LaunchedEffect(running) {
-        while (running && remaining > 0) {
-            delay(1000)
-            remaining -= 1
-            if (remaining <= 0) { running = false; done = true }
+@Composable
+private fun DetailMenuItem(text: String, icon: String, color: Color, skin: Skin, enabled: Boolean = true, onClick: () -> Unit) {
+    PressBox(onClick = onClick, enabled = enabled, modifier = Modifier.fillMaxWidth(), pressedScale = 0.98f) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 11.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            SfIcon(icon, tint = if (enabled) color else color.copy(alpha = 0.4f), size = 18.dp, strokeWidth = 1.7f)
+            Text(text, color = if (enabled) color else color.copy(alpha = 0.4f), fontSize = 15.sp)
+        }
+    }
+}
+
+@Composable
+private fun DetailChoiceSheet(
+    title: String,
+    message: String,
+    skin: Skin,
+    options: List<Triple<String, Color, () -> Unit>>,
+    onDismiss: () -> Unit
+) {
+    ZhuSheet(onDismiss = onDismiss) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text(title, color = skin.ink, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
+            Text(message, color = skin.muted, fontSize = 13.sp, lineHeight = 19.sp, textAlign = TextAlign.Center)
+            Column(Modifier.fillMaxWidth().background(skin.card, RoundedCornerShape(16.dp)).border(1.dp, skin.line, RoundedCornerShape(16.dp))) {
+                options.forEachIndexed { idx, (label, color, action) ->
+                    PressBox(onClick = action, modifier = Modifier.fillMaxWidth(), pressedScale = 0.98f) {
+                        Box(Modifier.fillMaxWidth().height(52.dp), contentAlignment = Alignment.Center) {
+                            Text(label, color = color, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                        }
+                    }
+                    if (idx < options.size - 1) HorizontalDivider(color = skin.line, modifier = Modifier.padding(horizontal = 14.dp))
+                }
+            }
+            PressBox(onClick = onDismiss, modifier = Modifier.fillMaxWidth(), pressedScale = 0.98f) {
+                Box(Modifier.fillMaxWidth().height(52.dp).background(skin.card, RoundedCornerShape(16.dp)).border(1.dp, skin.line, RoundedCornerShape(16.dp)), contentAlignment = Alignment.Center) {
+                    Text("取消", color = skin.ink, fontSize = 16.sp, fontWeight = FontWeight.Medium)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun TimerScreen(label: String, seconds: Double, onBack: () -> Unit) {
+    val skin = LocalSkin.current
+    val total = remember(seconds) { maxOf(1.0, seconds) }
+    var remaining by remember(seconds) { mutableStateOf(total) }
+    var running by remember(seconds) { mutableStateOf(true) }
+    var done by remember(seconds) { mutableStateOf(false) }
+
+    LaunchedEffect(running, remaining <= 0) {
+        if (running && remaining > 0) {
+            while (running && remaining > 0) {
+                delay(200)
+                remaining = maxOf(0.0, remaining - 0.2)
+                if (remaining <= 0.0) { running = false; done = true }
+            }
         }
     }
 
     SkinBackground {
         Column(Modifier.fillMaxSize()) {
-            ScreenHeader(title = "计时", onBack = onBack)
-            Column(Modifier.fillMaxSize().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                val mins = remaining / 60
-                val secs = remaining % 60
-                Text(if (done) "时间到" else String.format("%02d:%02d", mins, secs), color = if (done) skin.accent else skin.ink, fontSize = 58.sp, fontWeight = FontWeight.Bold)
-                Text(label.ifBlank { "计时" }, color = skin.muted, fontSize = 14.sp, modifier = Modifier.padding(top = 8.dp))
-                if (!started) {
-                    Text("选择时长", color = skin.muted, fontSize = 13.sp, modifier = Modifier.padding(top = 24.dp))
-                    Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        listOf(1, 3, 5, 10, 15, 30).forEach { m ->
-                            PressBox(onClick = { total = m * 60; remaining = total; done = false; started = false }, pressedScale = 0.95f) {
-                                Text("${m}分", color = if (total == m * 60) skin.onAccent else skin.ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
-                                    modifier = Modifier.background(if (total == m * 60) skin.accent else skin.card, CircleShape).border(1.dp, if (total == m * 60) Color.Transparent else skin.line, CircleShape).padding(horizontal = 14.dp, vertical = 9.dp))
-                            }
-                        }
-                    }
-                }
-                Row(Modifier.padding(top = 26.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    if (!done) {
-                        Button(
-                            onClick = { started = true; running = !running },
-                            colors = ButtonDefaults.buttonColors(containerColor = skin.accent),
-                            shape = RoundedCornerShape(14.dp)
-                        ) { Text(if (running) "暂停" else "开始", color = skin.onAccent, fontWeight = FontWeight.SemiBold) }
-                        OutlinedButton(onClick = { running = false; remaining = total; done = false; started = false }, shape = RoundedCornerShape(14.dp)) {
-                            Text("重开", color = skin.ink)
-                        }
-                        OutlinedButton(onClick = onBack, shape = RoundedCornerShape(14.dp)) { Text("关闭", color = skin.ink) }
+            ScreenHeader(title = "计时", backLabel = "菜谱详情", onBack = onBack)
+            Column(
+                Modifier.fillMaxSize().padding(24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center
+            ) {
+                Text(
+                    if (done) "时间到" else StepDuration.formatClock(remaining),
+                    color = if (done) skin.accent else skin.ink,
+                    fontSize = 46.sp, fontWeight = FontWeight.Bold
+                )
+                Text(label.ifBlank { "计时" }, color = skin.muted, fontSize = 14.sp, modifier = Modifier.padding(top = 16.dp))
+                Row(Modifier.padding(top = 22.dp), horizontalAlignment = Alignment.CenterHorizontally, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    if (running) {
+                        TimerBtn("暂停", "pause", false, skin) { running = false }
                     } else {
-                        Button(onClick = onBack, colors = ButtonDefaults.buttonColors(containerColor = skin.accent), shape = RoundedCornerShape(14.dp)) { Text("好的", color = skin.onAccent, fontWeight = FontWeight.SemiBold) }
+                        TimerBtn("继续", "play", false, skin, enabled = !done && remaining > 0) { running = true }
+                    }
+                    TimerBtn("重开", "arrow.counterclockwise", false, skin) {
+                        remaining = total; running = true; done = false
+                    }
+                    if (done) {
+                        TimerBtn("好的", "checkmark", true, skin) { onBack() }
+                    } else {
+                        TimerBtn("关闭", "xmark", false, skin) { onBack() }
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun TimerBtn(title: String, icon: String, primary: Boolean, skin: Skin, enabled: Boolean = true, onClick: () -> Unit) {
+    PressBox(onClick = onClick, enabled = enabled, pressedScale = 0.96f) {
+        Row(
+            Modifier.height(40.dp)
+                .background(if (primary) skin.accent else skin.card, RoundedCornerShape(12.dp))
+                .border(1.dp, if (primary) Color.Transparent else skin.line, RoundedCornerShape(12.dp))
+                .padding(horizontal = 13.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp)
+        ) {
+            val color = if (primary) Color.White else skin.ink
+            SfIcon(icon, tint = if (enabled) color else color.copy(alpha = 0.4f), size = 13.dp, strokeWidth = 2f)
+            Text(title, color = if (enabled) color else color.copy(alpha = 0.4f), fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
         }
     }
 }

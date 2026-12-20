@@ -19,20 +19,19 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.ExitToApp
-import androidx.compose.material.icons.filled.KeyboardArrowRight
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -45,7 +44,7 @@ fun SettingsScreen(onBack: () -> Unit, onOpenChangelog: () -> Unit, onOpenBlackl
     val skin = LocalSkin.current
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
-    val uriHandler = androidx.compose.ui.platform.LocalUriHandler.current
+    val uriHandler = LocalUriHandler.current
     var refreshing by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf("") }
     var showDelete by remember { mutableStateOf(false) }
@@ -54,64 +53,93 @@ fun SettingsScreen(onBack: () -> Unit, onOpenChangelog: () -> Unit, onOpenBlackl
     var deleteError by remember { mutableStateOf("") }
     val pkg = remember { ctx.packageManager.getPackageInfo(ctx.packageName, 0) }
     val build = if (Build.VERSION.SDK_INT >= 28) pkg.longVersionCode.toString() else @Suppress("DEPRECATION") pkg.versionCode.toString()
+
     SkinBackground {
         Column(Modifier.fillMaxSize()) {
-            ScreenHeader(title = "设置", onBack = onBack)
-            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
-                SectionTitle("关于")
-                Column(Modifier.fillMaxWidth().softCard(skin)) {
-                    InfoRow("版本", pkg.versionName ?: "", skin)
-                    HorizontalDivider(color = skin.line, modifier = Modifier.padding(horizontal = 14.dp))
-                    InfoRow("构建", build, skin)
-                    HorizontalDivider(color = skin.line, modifier = Modifier.padding(horizontal = 14.dp))
-                    PressBox(onClick = onOpenChangelog, modifier = Modifier.fillMaxWidth(), pressedScale = 0.99f) {
-                        Row(Modifier.fillMaxWidth().height(50.dp).padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Text("更新日志", color = skin.ink, fontSize = 15.sp, modifier = Modifier.weight(1f))
-                            Text("${CHANGELOG.size} 个版本", color = skin.muted, fontSize = 13.sp)
-                            Text("  ›", color = skin.muted, fontSize = 16.sp)
+            ScreenHeader(title = "设置", backLabel = "我的", onBack = onBack)
+            Column(
+                Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp).padding(bottom = 24.dp),
+                verticalArrangement = Arrangement.spacedBy(20.dp)
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    SectionTitle("关于")
+                    Column(Modifier.fillMaxWidth().cornerCard(skin, 18.dp)) {
+                        InfoRow("版本", pkg.versionName ?: "", skin)
+                        HorizontalDivider(color = skin.line, thickness = 1.dp)
+                        InfoRow("构建", build, skin)
+                        HorizontalDivider(color = skin.line, thickness = 1.dp)
+                        PressBox(onClick = onOpenChangelog, modifier = Modifier.fillMaxWidth(), pressedScale = 0.99f) {
+                            Row(
+                                Modifier.fillMaxWidth().height(50.dp).padding(horizontal = 14.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text("更新日志", color = skin.ink, fontSize = 15.sp)
+                                Spacer(Modifier.weight(1f))
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Text("${CHANGELOG.size} 个版本", color = skin.muted, fontSize = 13.sp)
+                                    SfIcon("chevron.right", tint = skin.muted.copy(alpha = 0.5f), size = 12.dp, strokeWidth = 2.2f)
+                                }
+                            }
                         }
                     }
                 }
-                SectionTitle("数据")
-                Column(Modifier.fillMaxWidth().softCard(skin)) {
-                    PressBox(onClick = {
-                        if (refreshing) return@PressBox
-                        refreshing = true; status = ""
-                        scope.launch {
-                            AuthStore.refreshMe(); AuthStore.reloadSkin()
-                            refreshing = false; status = "数据已刷新"
-                        }
-                    }, modifier = Modifier.fillMaxWidth(), pressedScale = 0.99f) {
-                        Row(Modifier.fillMaxWidth().height(50.dp).padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Text(if (refreshing) "正在刷新…" else "刷新数据", color = skin.ink, fontSize = 15.sp, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
-                            Icon(Icons.Filled.Refresh, null, tint = skin.accent, modifier = Modifier.size(17.dp))
-                        }
-                    }
-                }
-                SectionTitle("协议与安全")
-                Column(Modifier.fillMaxWidth().softCard(skin)) {
-                    SettingsRow("隐私政策", skin) { uriHandler.openUri("https://app.aiyz.cloud/privacy.html") }
-                    HorizontalDivider(color = skin.line, modifier = Modifier.padding(start = 14.dp))
-                    SettingsRow("用户协议", skin) { uriHandler.openUri("https://app.aiyz.cloud/terms.html") }
-                    HorizontalDivider(color = skin.line, modifier = Modifier.padding(start = 14.dp))
-                    SettingsRow("黑名单", skin) { onOpenBlacklist() }
-                }
-                SectionTitle("注销账号")
-                if (deleteError.isNotEmpty()) Text(deleteError, color = skin.danger, fontSize = 13.sp)
-                Column(Modifier.fillMaxWidth().softCard(skin)) {
-                    PressBox(onClick = { deleteText = ""; deleteError = ""; showDelete = true }, enabled = !deleting, modifier = Modifier.fillMaxWidth(), pressedScale = 0.99f) {
-                        Row(Modifier.fillMaxWidth().height(50.dp).padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Text(if (deleting) "正在注销…" else "注销当前账号", color = skin.danger, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-                            Icon(Icons.Filled.ExitToApp, null, tint = skin.danger, modifier = Modifier.size(18.dp))
+
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    SectionTitle("数据")
+                    Column(Modifier.fillMaxWidth().cornerCard(skin, 18.dp)) {
+                        PressBox(onClick = {
+                            if (refreshing) return@PressBox
+                            refreshing = true; status = ""
+                            scope.launch {
+                                AuthStore.refreshMe(); AuthStore.reloadSkin()
+                                refreshing = false; status = "已刷新"
+                            }
+                        }, modifier = Modifier.fillMaxWidth(), pressedScale = 0.99f) {
+                            Row(
+                                Modifier.fillMaxWidth().height(50.dp).padding(horizontal = 14.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(if (refreshing) "正在刷新…" else "刷新数据", color = skin.ink, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                                Spacer(Modifier.weight(1f))
+                                SfIcon("arrow.clockwise", tint = skin.accent, size = 15.dp, strokeWidth = 1.7f)
+                            }
                         }
                     }
                 }
-                if (status.isNotEmpty()) Text(status, color = skin.muted, fontSize = 13.sp, modifier = Modifier.fillMaxWidth(), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-                Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text("灼记原生安卓 ${pkg.versionName} ($build)", color = skin.muted, fontSize = 12.sp)
-                    Text("数据接口 api.aiyz.cloud", color = skin.muted.copy(alpha = 0.75f), fontSize = 11.sp, modifier = Modifier.padding(top = 4.dp))
+
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    SectionTitle("协议与安全")
+                    Column(Modifier.fillMaxWidth().cornerCard(skin, 18.dp)) {
+                        SettingsRow("隐私政策", skin) { uriHandler.openUri("https://app.aiyz.cloud/privacy.html") }
+                        HorizontalDivider(color = skin.line, thickness = 1.dp, modifier = Modifier.padding(start = 14.dp))
+                        SettingsRow("用户协议", skin) { uriHandler.openUri("https://app.aiyz.cloud/terms.html") }
+                        HorizontalDivider(color = skin.line, thickness = 1.dp, modifier = Modifier.padding(start = 14.dp))
+                        SettingsRow("黑名单", skin) { onOpenBlacklist() }
+                    }
                 }
-                Spacer(Modifier.height(20.dp))
+
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    SectionTitle("注销账号")
+                    if (deleteError.isNotEmpty()) Text(deleteError, color = skin.danger, fontSize = 13.sp)
+                    PressBox(onClick = { deleteText = ""; deleteError = ""; showDelete = true }, enabled = !deleting, modifier = Modifier.fillMaxWidth().cornerCard(skin, 18.dp), pressedScale = 0.99f) {
+                        Row(
+                            Modifier.fillMaxWidth().height(50.dp).padding(horizontal = 14.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(if (deleting) "正在注销…" else "注销当前账号", color = skin.danger, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                            Spacer(Modifier.weight(1f))
+                            SfIcon("person.crop.circle.badge.xmark", tint = skin.danger, size = 17.dp, strokeWidth = 1.7f)
+                        }
+                    }
+                }
+
+                if (status.isNotEmpty()) {
+                    Text(status, color = skin.muted, fontSize = 13.sp, modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center)
+                }
+                Column(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text("灼记原生 ${pkg.versionName} ($build)", color = skin.muted, fontSize = 12.sp)
+                    Text("数据接口 api.aiyz.cloud", color = skin.muted.copy(alpha = 0.75f), fontSize = 11.sp)
+                }
             }
         }
     }
@@ -120,7 +148,7 @@ fun SettingsScreen(onBack: () -> Unit, onOpenChangelog: () -> Unit, onOpenBlackl
         AlertDialog(
             onDismissRequest = { if (!deleting) showDelete = false },
             containerColor = skin.card,
-            title = { Text("确定注销账号？", color = skin.ink, fontWeight = FontWeight.Bold) },
+            title = { Text("确定注销账号？", color = skin.ink, fontSize = 17.sp, fontWeight = FontWeight.SemiBold) },
             text = {
                 Column {
                     Text("注销后账号、菜谱和照片、积分、手机号绑定将被删除且无法恢复。请输入「注销」确认。", color = skin.muted, fontSize = 13.sp, lineHeight = 19.sp)
@@ -147,19 +175,29 @@ fun SettingsScreen(onBack: () -> Unit, onOpenChangelog: () -> Unit, onOpenBlackl
     }
 }
 
+private fun Modifier.cornerCard(skin: Skin, radius: androidx.compose.ui.unit.Dp): Modifier = this
+    .background(skin.card, RoundedCornerShape(radius))
+    .border(1.dp, skin.line, RoundedCornerShape(radius))
+
 @Composable
 private fun SettingsRow(label: String, skin: Skin, onClick: () -> Unit) {
     PressBox(onClick = onClick, modifier = Modifier.fillMaxWidth(), pressedScale = 0.99f) {
-        Row(Modifier.fillMaxWidth().height(50.dp).padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(
+            Modifier.fillMaxWidth().height(50.dp).padding(horizontal = 14.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
             Text(label, color = skin.ink, fontSize = 15.sp, modifier = Modifier.weight(1f))
-            Icon(Icons.Filled.KeyboardArrowRight, null, tint = skin.muted.copy(alpha = 0.5f), modifier = Modifier.size(18.dp))
+            SfIcon("chevron.right", tint = skin.muted.copy(alpha = 0.5f), size = 12.dp, strokeWidth = 2.2f)
         }
     }
 }
 
 @Composable
 private fun InfoRow(label: String, value: String, skin: Skin) {
-    Row(Modifier.fillMaxWidth().height(50.dp).padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(
+        Modifier.fillMaxWidth().height(50.dp).padding(horizontal = 14.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
         Text(label, color = skin.ink, fontSize = 15.sp, modifier = Modifier.weight(1f))
         Text(value, color = skin.muted, fontSize = 14.sp)
     }
@@ -170,24 +208,31 @@ fun ChangelogScreen(onBack: () -> Unit) {
     val skin = LocalSkin.current
     SkinBackground {
         Column(Modifier.fillMaxSize()) {
-            ScreenHeader(title = "更新日志", onBack = onBack)
-            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                CHANGELOG.forEach { entry ->
-                    Column(Modifier.fillMaxWidth().softCard(skin).padding(16.dp)) {
-                        Row(verticalAlignment = Alignment.Bottom) {
-                            Text("v${entry.version}", color = skin.ink, fontSize = 18.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Serif)
+            ScreenHeader(title = "更新日志", backLabel = "设置", onBack = onBack)
+            Column(
+                Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp).padding(bottom = 24.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp)
+            ) {
+                CHANGELOG.forEachIndexed { index, entry ->
+                    Column(Modifier.fillMaxWidth().cornerCard(skin, 16.dp).padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text(entry.version, color = skin.ink, fontSize = 19.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Serif)
+                            if (index == 0) {
+                                Box(Modifier.height(20.dp).background(skin.deep, CircleShape).padding(horizontal = 7.dp), contentAlignment = Alignment.Center) {
+                                    Text("当前版本", color = skin.accent, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
+                                }
+                            }
                             Spacer(Modifier.weight(1f))
-                            Text(entry.time, color = skin.muted, fontSize = 12.sp)
+                            Text(entry.time, color = skin.muted, fontSize = 11.sp)
                         }
                         entry.items.forEach { item ->
-                            Row(Modifier.padding(top = 8.dp)) {
-                                Text("·", color = skin.accent, fontWeight = FontWeight.Bold, fontSize = 15.sp)
-                                Text(item, color = skin.muted, fontSize = 13.sp, lineHeight = 20.sp, modifier = Modifier.padding(start = 6.dp))
+                            Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Box(Modifier.padding(top = 7.dp).size(4.dp).background(skin.muted.copy(alpha = 0.5f), CircleShape))
+                                Text(item, color = skin.muted, fontSize = 13.sp, lineHeight = 20.sp, modifier = Modifier.weight(1f))
                             }
                         }
                     }
                 }
-                Spacer(Modifier.height(20.dp))
             }
         }
     }

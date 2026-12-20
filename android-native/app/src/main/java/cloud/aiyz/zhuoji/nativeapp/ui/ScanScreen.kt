@@ -6,8 +6,6 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.*
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -17,18 +15,20 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material3.*
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -78,7 +78,7 @@ fun ScanScreen(onBack: () -> Unit, onFinish: (RecipeDraft) -> Unit) {
     fun failMessage(e: Throwable): String {
         if (e is ApiException) {
             if (e.code == "expired" || e.status == 402) return "AI 识别到期啦，续上之后就能继续用"
-            if (e.code == "timeout" || e.status == 504) return "AI 想太久了，稍后再试一次"
+            if (e.code == "timeout" || e.status == 504) return "AI 想太久了，再试一次"
             return e.message ?: "识别失败，稍后再试"
         }
         return "识别失败，稍后再试"
@@ -222,24 +222,40 @@ fun ScanScreen(onBack: () -> Unit, onFinish: (RecipeDraft) -> Unit) {
 
     fun cancelRun() {
         job?.cancel(); job = null
-        phase = ScanPhase.ENTRY
-        photos = emptyList(); runDone = 0; runTotal = 0
+        resetToEntry(ScanPanel.NONE)
     }
 
     SkinBackground {
         Column(Modifier.fillMaxSize()) {
-            ScreenHeader(title = "识别配方", onBack = {
-                when {
-                    phase == ScanPhase.RUNNING -> cancelRun()
-                    phase == ScanPhase.ERROR -> resetToEntry(if (failMode == ScanMode.LINK) ScanPanel.LINK else if (failMode == ScanMode.FORMULA) ScanPanel.FORMULA else ScanPanel.NONE)
-                    panel != ScanPanel.NONE -> panel = ScanPanel.NONE
-                    else -> onBack()
+            // 顶栏：圆形返回/关闭按钮 + 居中标题
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(top = 8.dp, bottom = 6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                PressBox(onClick = {
+                    when (phase) {
+                        ScanPhase.ENTRY -> onBack()
+                        ScanPhase.RUNNING -> cancelRun()
+                        ScanPhase.ERROR -> resetToEntry(ScanPanel.NONE)
+                    }
+                }, modifier = Modifier.size(38.dp), pressedScale = 0.92f) {
+                    Box(
+                        Modifier.fillMaxSize().background(skin.card.copy(alpha = 0.9f), CircleShape).border(1.dp, skin.line, CircleShape),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        SfIcon(if (phase == ScanPhase.ENTRY) "chevron.left" else "xmark", tint = skin.ink, size = 16.dp, strokeWidth = 2.2f)
+                    }
                 }
-            })
+                Spacer(Modifier.weight(1f))
+                Text("识别配方", color = skin.ink, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                Spacer(Modifier.weight(1f))
+                Spacer(Modifier.size(38.dp))
+            }
+
             AnimatedContent(
                 targetState = phase,
                 transitionSpec = {
-                    (slideInVertically(tween(260)) { 24 } + fadeIn(tween(260))) togetherWith (fadeOut(tween(180)))
+                    (fadeIn(tween(220)) + androidx.compose.animation.slideInVertically(tween(220)) { 8 }) togetherWith fadeOut(tween(160))
                 },
                 label = "scanPhase"
             ) { ph ->
@@ -259,10 +275,15 @@ fun ScanScreen(onBack: () -> Unit, onFinish: (RecipeDraft) -> Unit) {
                         onGallery = { gallery() }, onCamera = { camera() },
                         onDirectManual = { finishSuccess(RecipeDraft()) }
                     )
-                    ScanPhase.RUNNING -> ScanRunningContent(mode, photos, runDone, runTotal, elapsed, onCancel = { cancelRun() })
-                    ScanPhase.ERROR -> ScanErrorContent(failMode, errorText, onRetry = {
-                        resetToEntry(if (failMode == ScanMode.LINK) ScanPanel.LINK else if (failMode == ScanMode.FORMULA) ScanPanel.FORMULA else ScanPanel.NONE)
-                    }, onCamera = { camera() }, onGallery = { gallery() }, onBack = onBack)
+                    ScanPhase.RUNNING -> ScanRunningContent(mode, photos, formulaPhotos, runDone, runTotal, elapsed, onCancel = { cancelRun() })
+                    ScanPhase.ERROR -> ScanErrorContent(
+                        failMode = failMode, errorText = errorText,
+                        onRetry = {
+                            resetToEntry(if (failMode == ScanMode.LINK) ScanPanel.LINK else if (failMode == ScanMode.FORMULA) ScanPanel.FORMULA else ScanPanel.NONE)
+                        },
+                        onCamera = { camera() }, onGallery = { gallery() },
+                        onCancel = { resetToEntry(ScanPanel.NONE) }
+                    )
                 }
             }
         }
@@ -279,87 +300,132 @@ private fun ScanEntryContent(
     onGallery: () -> Unit, onCamera: () -> Unit, onDirectManual: () -> Unit
 ) {
     val skin = LocalSkin.current
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 24.dp)) {
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 28.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        // 顶部介绍卡
+        Column(
+            Modifier.fillMaxWidth().softCard(skin, 24.dp, shadow = true).padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(
+                Modifier.height(28.dp).background(skin.accentSoft, CircleShape).padding(horizontal = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(5.dp)
+            ) {
+                SfIcon("sparkles", tint = skin.accent, size = 13.dp, strokeWidth = 1.7f)
+                Text("AI 识别", color = skin.accent, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+            }
+            Text("拍张照片或贴个链接，\n我来整理成菜谱", color = skin.ink, fontSize = 25.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Serif, lineHeight = 33.sp)
+        }
+
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            EntryShotCard("camera", "拍照识别", skin, Modifier.weight(1f)) { onCamera() }
+            EntryShotCard("photo", "从相册选", skin, Modifier.weight(1f)) { onGallery() }
+        }
+
         when (panel) {
-            ScanPanel.NONE -> {
-                Column(Modifier.fillMaxWidth().softCard(skin, 24.dp).padding(18.dp)) {
-                    Text("✦ AI 识别", color = skin.accent, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.background(skin.accentSoft, CircleShape).padding(horizontal = 10.dp, vertical = 5.dp))
-                    Text("拍张照片或贴个链接，\n我来整理成菜谱", color = skin.ink, fontSize = 25.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Serif, lineHeight = 34.sp, modifier = Modifier.padding(top = 12.dp))
+            ScanPanel.NONE -> Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                EntryRowCard("square.and.arrow.up", "抖音图文链接", skin) { onPanel(ScanPanel.LINK) }
+                EntryRowCard("doc.text", "拍配料表反推料汁", skin) { onPanel(ScanPanel.FORMULA) }
+                Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Box(Modifier.weight(1f).height(1.dp).background(skin.line))
+                    Text("或", color = skin.muted, fontSize = 12.sp)
+                    Box(Modifier.weight(1f).height(1.dp).background(skin.line))
                 }
-                Row(Modifier.padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    ScanShotCard("拍照识别", Icons.Filled.PhotoCamera, Modifier.weight(1f), onCamera)
-                    ScanShotCard("从相册选", Icons.Filled.PhotoLibrary, Modifier.weight(1f), onGallery)
-                }
-                EntryRow("抖音图文链接", Icons.Filled.Link, Modifier.padding(top = 12.dp)) { onPanel(ScanPanel.LINK) }
-                EntryRow("拍配料表反推料汁", Icons.Filled.Science, Modifier.padding(top = 12.dp)) { onPanel(ScanPanel.FORMULA) }
-                Row(Modifier.fillMaxWidth().padding(vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-                    HorizontalDivider(Modifier.weight(1f), color = skin.line)
-                    Text("或", color = skin.muted, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 10.dp))
-                    HorizontalDivider(Modifier.weight(1f), color = skin.line)
-                }
-                EntryRow("粘贴文字整理", Icons.Filled.Edit, Modifier.padding(top = 2.dp)) { onPanel(ScanPanel.PASTE) }
-                EntryRow("直接手动录入", Icons.Filled.Add, Modifier.padding(top = 12.dp)) { onDirectManual() }
-            }
-            ScanPanel.LINK -> {
-                Column(Modifier.fillMaxWidth().softCard(skin, 22.dp).padding(16.dp)) {
-                    Text("抖音图文链接", color = skin.ink, fontSize = 20.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Serif)
-                    Text("贴分享链接或整段分享文案，AI 会读取图文整理成菜谱（目前支持图文帖）。", color = skin.muted, fontSize = 13.sp, lineHeight = 20.sp, modifier = Modifier.padding(top = 8.dp))
-                    ZField(value = linkText, onValueChange = onLinkText, placeholder = "粘贴抖音分享链接或文案", modifier = Modifier.padding(top = 14.dp), singleLine = false, minHeight = 100.dp)
-                    if (linkError.isNotEmpty()) Text(linkError, color = skin.danger, fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp))
-                    PrimaryButton("开始整理", onClick = onStartLink, modifier = Modifier.padding(top = 14.dp))
-                    GhostButton("取消", onClick = { onPanel(ScanPanel.NONE) }, modifier = Modifier.padding(top = 10.dp))
+                Column(Modifier.fillMaxWidth().lineCard(skin, 18.dp)) {
+                    PressBox(onClick = { onPanel(ScanPanel.PASTE) }, modifier = Modifier.fillMaxWidth(), pressedScale = 0.99f) {
+                        EntryRowLabel("square.and.pencil", "粘贴文字整理", skin, Modifier.padding(horizontal = 14.dp).height(54.dp))
+                    }
+                    HorizontalDivider(color = skin.line, thickness = 1.dp, modifier = Modifier.padding(start = 46.dp))
+                    PressBox(onClick = onDirectManual, modifier = Modifier.fillMaxWidth(), pressedScale = 0.99f) {
+                        EntryRowLabel("plus", "直接手动录入", skin, Modifier.padding(horizontal = 14.dp).height(54.dp))
+                    }
                 }
             }
-            ScanPanel.PASTE -> {
-                Column(Modifier.fillMaxWidth().softCard(skin, 22.dp).padding(16.dp)) {
-                    Text("粘贴文字整理", color = skin.ink, fontSize = 20.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Serif)
-                    Text("把配方文字整段贴进来，本地自动整理成食材和步骤。", color = skin.muted, fontSize = 13.sp, lineHeight = 20.sp, modifier = Modifier.padding(top = 8.dp))
-                    ZField(value = pasteText, onValueChange = onPasteText, placeholder = "例如：\n番茄牛腩（2人份）\n食材：牛腩 500克、番茄 2个\n步骤：\n1. 牛腩焯水…", modifier = Modifier.padding(top = 14.dp), singleLine = false, minHeight = 180.dp)
-                    if (pasteError.isNotEmpty()) Text(pasteError, color = skin.danger, fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp))
-                    PrimaryButton("整理成菜谱", onClick = onUsePaste, modifier = Modifier.padding(top = 14.dp))
-                    GhostButton("取消", onClick = { onPanel(ScanPanel.NONE) }, modifier = Modifier.padding(top = 10.dp))
+
+            ScanPanel.LINK -> Column(
+                Modifier.fillMaxWidth().background(skin.card.copy(alpha = 0.8f), RoundedCornerShape(22.dp))
+                    .border(1.dp, skin.line, RoundedCornerShape(22.dp)).padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                ScanTextArea(
+                    value = linkText, onValueChange = onLinkText, minHeight = 120.dp,
+                    placeholder = "把抖音分享链接或整段分享文案粘在这里，例如：\n\n7.43 复制打开抖音，看看【xxx】… https://v.douyin.com/xxxx/"
+                )
+                if (linkError.isNotEmpty()) Text(linkError, color = skin.danger, fontSize = 12.sp)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    ScanGhost("取消", skin, Modifier.weight(1f)) { onPanel(ScanPanel.NONE); }
+                    ScanPrimary("解析成菜谱", skin, enabled = linkText.trim().isNotEmpty(), modifier = Modifier.weight(1f)) { onStartLink() }
                 }
             }
-            ScanPanel.FORMULA -> {
-                Column(Modifier.fillMaxWidth().softCard(skin, 22.dp).padding(16.dp)) {
-                    Text("拍配料表反推料汁", color = skin.ink, fontSize = 20.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Serif)
-                    Text("拍瓶身或包装上的配料表（最多 3 张），AI 反推出可复刻的料汁配方。", color = skin.muted, fontSize = 13.sp, lineHeight = 20.sp, modifier = Modifier.padding(top = 8.dp))
-                    Row(Modifier.padding(top = 12.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+
+            ScanPanel.PASTE -> Column(
+                Modifier.fillMaxWidth().background(skin.card.copy(alpha = 0.8f), RoundedCornerShape(22.dp))
+                    .border(1.dp, skin.line, RoundedCornerShape(22.dp)).padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                ScanTextArea(
+                    value = pasteText, onValueChange = onPasteText, minHeight = 150.dp,
+                    placeholder = "把配方文字粘在这里，例如：\n\n红烧肉（3人份）\n\n食材\n五花肉 500克\n冰糖 25克\n\n做法\n1. 五花肉切块，冷水下锅焯水。\n2. 小火炒糖色，倒入肉块翻炒上色。"
+                )
+                if (pasteError.isNotEmpty()) Text(pasteError, color = skin.danger, fontSize = 12.sp)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    ScanGhost("取消", skin, Modifier.weight(1f)) { onPanel(ScanPanel.NONE) }
+                    ScanPrimary("整理成菜谱", skin, enabled = pasteText.trim().isNotEmpty(), modifier = Modifier.weight(1f)) { onUsePaste() }
+                }
+            }
+
+            ScanPanel.FORMULA -> Column(
+                Modifier.fillMaxWidth().background(skin.card.copy(alpha = 0.8f), RoundedCornerShape(22.dp))
+                    .border(1.dp, skin.line, RoundedCornerShape(22.dp)).padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                if (formulaPhotos.isNotEmpty()) {
+                    Row(
+                        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(vertical = 3.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
                         formulaPhotos.forEachIndexed { idx, bmp ->
                             Box(Modifier.size(76.dp)) {
-                                Image(bmp.asImageBitmap(), null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(12.dp)))
-                                PressBox(onClick = { onRemoveFormula(idx) }, modifier = Modifier.align(Alignment.TopEnd).size(20.dp), pressedScale = 0.85f) {
-                                    Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.55f), CircleShape), contentAlignment = Alignment.Center) { Icon(Icons.Filled.Close, "删除", tint = Color.White, modifier = Modifier.size(12.dp)) }
-                                }
-                            }
-                        }
-                        if (formulaPhotos.size < 3) {
-                            PressBox(onClick = onFormulaCamera, modifier = Modifier.size(76.dp), pressedScale = 0.95f) {
-                                Column(Modifier.fillMaxSize().background(skin.card, RoundedCornerShape(12.dp)).border(1.dp, skin.line, RoundedCornerShape(12.dp)), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                                    Icon(Icons.Filled.PhotoCamera, null, tint = skin.accent, modifier = Modifier.size(20.dp)); Text("拍照", color = skin.muted, fontSize = 11.sp)
-                                }
-                            }
-                            PressBox(onClick = onFormulaGallery, modifier = Modifier.size(76.dp), pressedScale = 0.95f) {
-                                Column(Modifier.fillMaxSize().background(skin.card, RoundedCornerShape(12.dp)).border(1.dp, skin.line, RoundedCornerShape(12.dp)), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                                    Icon(Icons.Filled.PhotoLibrary, null, tint = skin.accent, modifier = Modifier.size(20.dp)); Text("相册", color = skin.muted, fontSize = 11.sp)
+                                Image(bmp.asImageBitmap(), null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(14.dp)))
+                                PressBox(onClick = { onRemoveFormula(idx) }, modifier = Modifier.align(Alignment.TopEnd).offset(x = 4.dp, y = (-4).dp).size(20.dp), pressedScale = 0.86f) {
+                                    Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.6f), CircleShape), contentAlignment = Alignment.Center) {
+                                        SfIcon("xmark", tint = Color.White, size = 9.dp, strokeWidth = 2.4f)
+                                    }
                                 }
                             }
                         }
                     }
-                    Text("版本", color = skin.muted, fontSize = 12.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(top = 14.dp, bottom = 6.dp))
-                    Row(Modifier.fillMaxWidth().background(skin.deep, RoundedCornerShape(12.dp)).padding(3.dp)) {
-                        listOf("home" to "家庭厨房版", "factory" to "工厂版").forEach { (key, label) ->
-                            val on = formulaVersion == key
-                            PressBox(onClick = { onFormulaVersion(key) }, modifier = Modifier.weight(1f), pressedScale = 0.98f) {
-                                Box(Modifier.fillMaxWidth().height(36.dp).background(if (on) skin.card else Color.Transparent, RoundedCornerShape(9.dp)), contentAlignment = Alignment.Center) {
-                                    Text(label, color = if (on) skin.ink else skin.muted, fontSize = 13.sp, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal)
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("选择版本", color = skin.muted, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                        Row(
+                            Modifier.fillMaxWidth().background(skin.deep, RoundedCornerShape(9.dp)).padding(2.dp),
+                            horizontalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            listOf("home" to "家庭厨房版", "factory" to "工厂版").forEach { (key, label) ->
+                                val on = formulaVersion == key
+                                PressBox(onClick = { onFormulaVersion(key) }, modifier = Modifier.weight(1f), pressedScale = 0.985f) {
+                                    Box(
+                                        Modifier.fillMaxWidth().height(34.dp).background(if (on) skin.card else Color.Transparent, RoundedCornerShape(7.dp)),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(label, color = if (on) skin.ink else skin.muted, fontSize = 13.sp, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Medium)
+                                    }
                                 }
                             }
                         }
                     }
-                    if (formulaError.isNotEmpty()) Text(formulaError, color = skin.danger, fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp))
-                    PrimaryButton("开始反推", onClick = onStartFormula, modifier = Modifier.padding(top = 14.dp))
-                    GhostButton("取消", onClick = { onPanel(ScanPanel.NONE) }, modifier = Modifier.padding(top = 10.dp))
+                }
+                if (formulaError.isNotEmpty()) Text(formulaError, color = skin.danger, fontSize = 12.sp)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    ScanGhost("拍照一张", skin, Modifier.weight(1f), enabled = formulaPhotos.size < 3) { onFormulaCamera() }
+                    ScanGhost("从相册选", skin, Modifier.weight(1f), enabled = formulaPhotos.size < 3) { onFormulaGallery() }
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    ScanGhost("取消", skin, Modifier.weight(1f)) { onPanel(ScanPanel.NONE) }
+                    ScanPrimary("开始反推", skin, enabled = formulaPhotos.isNotEmpty(), modifier = Modifier.weight(1f)) { onStartFormula() }
                 }
             }
         }
@@ -367,30 +433,93 @@ private fun ScanEntryContent(
 }
 
 @Composable
-private fun ScanShotCard(title: String, icon: androidx.compose.ui.graphics.vector.ImageVector, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    val skin = LocalSkin.current
-    PressBox(onClick = onClick, modifier = modifier, pressedScale = 0.97f) {
-        Column(Modifier.fillMaxWidth().height(88.dp).softCard(skin, 20.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-            Icon(icon, null, tint = skin.accent, modifier = Modifier.size(24.dp))
-            Text(title, color = skin.ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 7.dp))
+private fun EntryShotCard(icon: String, title: String, skin: Skin, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    PressBox(onClick = onClick, modifier = modifier, pressedScale = 0.985f) {
+        Column(
+            Modifier.fillMaxWidth().height(88.dp).softCard(skin, 20.dp, shadow = true),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically)
+        ) {
+            SfIcon(icon, tint = skin.accent, size = 24.dp, strokeWidth = 1.7f)
+            Text(title, color = skin.ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
         }
     }
 }
 
 @Composable
-private fun EntryRow(title: String, icon: androidx.compose.ui.graphics.vector.ImageVector, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    val skin = LocalSkin.current
-    PressBox(onClick = onClick, modifier = modifier.fillMaxWidth(), pressedScale = 0.99f) {
-        Row(Modifier.fillMaxWidth().height(54.dp).softCard(skin).padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(icon, null, tint = skin.accent, modifier = Modifier.size(19.dp))
-            Text(title, color = skin.ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f).padding(start = 12.dp))
-            Icon(Icons.Filled.KeyboardArrowRight, null, tint = skin.muted.copy(alpha = 0.5f), modifier = Modifier.size(18.dp))
+private fun EntryRowLabel(icon: String, title: String, skin: Skin, modifier: Modifier = Modifier) {
+    Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Box(Modifier.width(22.dp), contentAlignment = Alignment.CenterStart) {
+            SfIcon(icon, tint = skin.accent, size = 18.dp, strokeWidth = 1.7f)
+        }
+        Text(title, color = skin.ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+        SfIcon("chevron.right", tint = skin.muted.copy(alpha = 0.6f), size = 12.dp, strokeWidth = 2.2f)
+    }
+}
+
+@Composable
+private fun EntryRowCard(icon: String, title: String, skin: Skin, onClick: () -> Unit) {
+    PressBox(onClick = onClick, modifier = Modifier.fillMaxWidth(), pressedScale = 0.985f) {
+        Box(Modifier.fillMaxWidth().softCard(skin, 18.dp, shadow = true)) {
+            EntryRowLabel(icon, title, skin, Modifier.padding(horizontal = 14.dp).height(54.dp))
         }
     }
 }
 
 @Composable
-private fun ScanRunningContent(mode: ScanMode, photos: List<Bitmap>, runDone: Int, runTotal: Int, elapsed: Int, onCancel: () -> Unit) {
+private fun ScanTextArea(value: String, onValueChange: (String) -> Unit, minHeight: androidx.compose.ui.unit.Dp, placeholder: String) {
+    val skin = LocalSkin.current
+    BasicTextField(
+        value = value,
+        onValueChange = onValueChange,
+        textStyle = TextStyle(color = skin.ink, fontSize = 14.sp, lineHeight = 20.sp),
+        cursorBrush = SolidColor(skin.accent),
+        modifier = Modifier.fillMaxWidth().heightIn(min = minHeight)
+            .background(skin.card, RoundedCornerShape(14.dp))
+            .border(1.dp, skin.line, RoundedCornerShape(14.dp))
+            .padding(8.dp),
+        decorationBox = { inner ->
+            Box(Modifier.fillMaxSize()) {
+                if (value.isEmpty()) {
+                    Text(placeholder, color = skin.muted.copy(alpha = 0.7f), fontSize = 14.sp, lineHeight = 20.sp, modifier = Modifier.padding(horizontal = 5.dp, vertical = 8.dp))
+                }
+                inner()
+            }
+        }
+    )
+}
+
+@Composable
+private fun ScanPrimary(title: String, skin: Skin, enabled: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    PressBox(onClick = onClick, enabled = enabled, modifier = modifier, pressedScale = 0.985f) {
+        Box(
+            Modifier.fillMaxWidth().height(48.dp)
+                .background(if (enabled) skin.accent else skin.muted.copy(alpha = 0.45f), RoundedCornerShape(14.dp)),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(title, color = skin.onAccent, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+        }
+    }
+}
+
+@Composable
+private fun ScanGhost(title: String, skin: Skin, modifier: Modifier = Modifier, enabled: Boolean = true, onClick: () -> Unit) {
+    PressBox(onClick = onClick, enabled = enabled, modifier = modifier, pressedScale = 0.985f) {
+        Box(
+            Modifier.fillMaxWidth().height(44.dp).background(skin.card, RoundedCornerShape(14.dp))
+                .border(1.dp, skin.line, RoundedCornerShape(14.dp)),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(title, color = if (enabled) skin.ink else skin.ink.copy(alpha = 0.45f), fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+        }
+    }
+}
+
+@Composable
+private fun ScanRunningContent(
+    mode: ScanMode, photos: List<Bitmap>, formulaPhotos: List<Bitmap>,
+    runDone: Int, runTotal: Int, elapsed: Int, onCancel: () -> Unit
+) {
     val skin = LocalSkin.current
     val title = when (mode) { ScanMode.FORMULA -> "正在反推料汁配方"; ScanMode.LINK -> "正在整理抖音图文"; else -> "正在识别菜谱" }
     val metaLeft = when (mode) {
@@ -399,54 +528,94 @@ private fun ScanRunningContent(mode: ScanMode, photos: List<Bitmap>, runDone: In
         else -> if (runTotal > 1) "第 ${minOf(runDone + 1, runTotal)} 张正在认" else "正在读照片里的字"
     }
     val metaRight = if (mode == ScanMode.PHOTO && runTotal > 1) "已读完 $runDone / $runTotal 张" else "已用 $elapsed 秒"
-    Column(Modifier.fillMaxSize().padding(horizontal = 16.dp).padding(bottom = 22.dp)) {
-        Text(title, color = skin.ink, fontSize = 28.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Serif, modifier = Modifier.padding(top = 4.dp, bottom = 16.dp))
+    Column(
+        Modifier.fillMaxSize().padding(horizontal = 16.dp).padding(bottom = 22.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp)
+    ) {
+        Text(title, color = skin.ink, fontSize = 28.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Serif, modifier = Modifier.padding(top = 4.dp))
         if (mode == ScanMode.LINK) {
-            Column(Modifier.fillMaxWidth().height(210.dp).softCard(skin, 24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                Icon(Icons.Filled.Share, null, tint = skin.accent, modifier = Modifier.size(30.dp))
-                Text("抖音图文", color = skin.ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 10.dp))
+            Column(
+                Modifier.fillMaxWidth().height(210.dp).lineCard(skin, 24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterVertically)
+            ) {
+                SfIcon("square.and.arrow.up", tint = skin.accent, size = 29.dp, strokeWidth = 1.8f)
+                Text("抖音图文", color = skin.ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
             }
         } else {
-            val bmp = photos.getOrNull(minOf(runDone, maxOf(0, photos.size - 1))) ?: photos.firstOrNull()
-            if (bmp != null) {
-                Image(bmp.asImageBitmap(), null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxWidth().height(240.dp).clip(RoundedCornerShape(24.dp)).border(1.dp, skin.line, RoundedCornerShape(24.dp)))
-                if (runTotal > 1) {
-                    Row(Modifier.padding(top = 10.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        photos.forEachIndexed { idx, item ->
-                            Box(Modifier.size(44.dp)) {
-                                Image(item.asImageBitmap(), null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(10.dp)).border(if (idx == runDone) 2.dp else 1.dp, if (idx == runDone) skin.accent else skin.line, RoundedCornerShape(10.dp)))
-                                if (idx < runDone) Box(Modifier.align(Alignment.BottomEnd).size(15.dp).background(skin.accent, CircleShape), contentAlignment = Alignment.Center) { Icon(Icons.Filled.Check, null, tint = skin.onAccent, modifier = Modifier.size(9.dp)) }
-                            }
-                        }
-                    }
-                    Text(if (runDone > 0) "第 $runDone 张已读完" else "正在读第 1 张", color = skin.muted, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                val preview = if (mode == ScanMode.FORMULA) formulaPhotos.firstOrNull() else photos.getOrNull(minOf(runDone, maxOf(0, photos.size - 1))) ?: photos.firstOrNull()
+                if (preview != null) {
+                    Image(
+                        preview.asImageBitmap(), null, contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxWidth().height(240.dp)
+                            .clip(RoundedCornerShape(24.dp)).border(1.dp, skin.line, RoundedCornerShape(24.dp))
+                    )
+                }
+                if (mode == ScanMode.FORMULA && formulaPhotos.size > 1) {
+                    ThumbnailProgressRow(formulaPhotos, done = -1, active = -1, caption = "已选 ${formulaPhotos.size} 张")
+                } else if (mode == ScanMode.PHOTO && photos.size > 1) {
+                    ThumbnailProgressRow(photos, done = runDone, active = runDone, caption = if (runDone > 0) "第 $runDone 张已读完" else "正在读第 1 张")
                 }
             }
         }
         Spacer(Modifier.weight(1f))
-        Column(Modifier.fillMaxWidth().softCard(skin, 24.dp).padding(16.dp)) {
+        Column(
+            Modifier.fillMaxWidth().softCard(skin, 24.dp, shadow = true).padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text(metaLeft, color = skin.ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
                 Text(metaRight, color = skin.muted, fontSize = 12.sp)
             }
-            Spacer(Modifier.height(12.dp))
             if (mode == ScanMode.PHOTO && runTotal > 1) {
+                val frac by animateFloatAsState(minOf(1f, runDone.toFloat() / maxOf(1, runTotal)), tween(350), label = "photoProgress")
                 Box(Modifier.fillMaxWidth().height(4.dp).background(skin.accent.copy(alpha = 0.16f), CircleShape)) {
-                    Box(Modifier.fillMaxWidth(minOf(1f, runDone.toFloat() / maxOf(1, runTotal))).height(4.dp).background(skin.accent, CircleShape))
+                    Box(Modifier.fillMaxWidth(frac).height(4.dp).background(skin.accent, CircleShape))
                 }
             } else {
                 FlowingProgressBar(skin)
             }
-            Spacer(Modifier.height(14.dp))
-            GhostButton("取消", onClick = onCancel)
+            PressBox(onClick = onCancel, modifier = Modifier.fillMaxWidth(), pressedScale = 0.985f) {
+                Box(
+                    Modifier.fillMaxWidth().height(44.dp).background(skin.card, RoundedCornerShape(14.dp))
+                        .border(1.dp, skin.line, RoundedCornerShape(14.dp)),
+                    contentAlignment = Alignment.Center
+                ) { Text("取消", color = skin.ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold) }
+            }
         }
+    }
+}
+
+@Composable
+private fun ThumbnailProgressRow(images: List<Bitmap>, done: Int, active: Int, caption: String) {
+    val skin = LocalSkin.current
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        images.forEachIndexed { index, bmp ->
+            Box(Modifier.size(44.dp)) {
+                Image(
+                    bmp.asImageBitmap(), null, contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(10.dp))
+                        .alpha(if (done >= 0 && index > done) 0.45f else 1f)
+                        .border(2.dp, if (index == active) skin.accent else Color.Transparent, RoundedCornerShape(10.dp))
+                )
+                if (done >= 0 && index < done) {
+                    Box(
+                        Modifier.align(Alignment.BottomEnd).offset(x = 3.dp, y = 3.dp).size(16.dp).background(skin.accent, CircleShape),
+                        contentAlignment = Alignment.Center
+                    ) { SfIcon("checkmark", tint = skin.onAccent, size = 9.dp, strokeWidth = 2.6f) }
+                }
+            }
+        }
+        Text(caption, color = skin.muted, fontSize = 12.sp, modifier = Modifier.padding(start = 4.dp))
+        Spacer(Modifier.weight(1f))
     }
 }
 
 @Composable
 private fun FlowingProgressBar(skin: Skin) {
     val transition = rememberInfiniteTransition(label = "flow")
-    val x by transition.animateFloat(initialValue = -0.36f, targetValue = 1.0f, animationSpec = infiniteRepeatable(tween(1300, easing = LinearEasing)), label = "x")
+    val x by transition.animateFloat(initialValue = -0.36f, targetValue = 1.0f, animationSpec = infiniteRepeatable(tween(1500, easing = LinearEasing)), label = "x")
     BoxWithConstraints(Modifier.fillMaxWidth().height(4.dp).clip(CircleShape).background(skin.accent.copy(alpha = 0.16f))) {
         val barW = maxWidth * 0.36f
         Box(Modifier.offset(x = (maxWidth - barW) * x).width(barW).height(4.dp).background(skin.accent, CircleShape))
@@ -454,36 +623,55 @@ private fun FlowingProgressBar(skin: Skin) {
 }
 
 @Composable
-private fun ScanErrorContent(failMode: ScanMode, errorText: String, onRetry: () -> Unit, onCamera: () -> Unit, onGallery: () -> Unit, onBack: () -> Unit) {
+private fun ScanErrorContent(
+    failMode: ScanMode, errorText: String,
+    onRetry: () -> Unit, onCamera: () -> Unit, onGallery: () -> Unit, onCancel: () -> Unit
+) {
     val skin = LocalSkin.current
-    val title = when (failMode) { ScanMode.LINK -> "这篇图文没认出来"; ScanMode.FORMULA -> "这份标签没认出来"; else -> "这张照片没认出来" }
-    Column(Modifier.fillMaxSize().padding(horizontal = 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+    val title = when (failMode) { ScanMode.LINK -> "这个链接没认出来"; ScanMode.FORMULA -> "这份标签没认清楚"; else -> "这张没认清楚" }
+    val defaultText = when (failMode) {
+        ScanMode.FORMULA -> "换一张清楚点的配料表照片，或者把配料表和营养成分表分开拍。"
+        ScanMode.LINK -> "换个链接，或者把图文截图发我识别。"
+        else -> "换一张清楚一点的再试一次。"
+    }
+    Column(Modifier.fillMaxSize()) {
         Spacer(Modifier.weight(1f))
-        Box(Modifier.size(64.dp).background(skin.card.copy(alpha = 0.86f), CircleShape).border(1.5.dp, skin.accent, CircleShape), contentAlignment = Alignment.Center) {
-            Text("!", color = skin.accent, fontSize = 26.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Serif)
+        Column(
+            Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            Box(
+                Modifier.size(64.dp).background(skin.card.copy(alpha = 0.84f), CircleShape).border(1.5.dp, skin.accent, CircleShape),
+                contentAlignment = Alignment.Center
+            ) { Text("!", color = skin.accent, fontSize = 26.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Serif) }
+            Text(title, color = skin.ink, fontSize = 26.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Serif)
+            Text(errorText.ifEmpty { defaultText }, color = skin.muted, fontSize = 14.sp, lineHeight = 21.sp, textAlign = TextAlign.Center, modifier = Modifier.padding(horizontal = 24.dp))
         }
-        Text(title, color = skin.ink, fontSize = 25.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Serif, modifier = Modifier.padding(top = 14.dp))
-        Text(errorText.ifEmpty { "换一张清楚一点的照片再试试" }, color = skin.muted, fontSize = 14.sp, lineHeight = 21.sp, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 10.dp, start = 16.dp, end = 16.dp))
         Spacer(Modifier.weight(1f))
-        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(
+            Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 28.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
             when (failMode) {
-                ScanMode.LINK -> {
-                    PrimaryButton("重新贴链接", onClick = onRetry)
-                    GhostButton("改用拍照识别", onClick = onCamera)
-                }
                 ScanMode.FORMULA -> {
-                    PrimaryButton("重新拍配料表", onClick = onRetry)
-                    GhostButton("改用拍照识别", onClick = onCamera)
+                    ScanPrimary("重新拍配料表", skin, enabled = true) { onRetry() }
+                    ScanGhost("改用拍照识别", skin) { onCamera() }
                 }
-                else -> {
-                    PrimaryButton("重新选照片", onClick = onGallery)
-                    GhostButton("换个方式识别", onClick = onRetry)
+                ScanMode.LINK -> {
+                    ScanPrimary("重新贴链接", skin, enabled = true) { onRetry() }
+                    ScanGhost("改用拍照识别", skin) { onCamera() }
+                }
+                ScanMode.PHOTO -> {
+                    ScanPrimary("重新拍一张", skin, enabled = true) { onCamera() }
+                    ScanGhost("从相册换一张", skin) { onGallery() }
                 }
             }
-            PressBox(onClick = onBack, modifier = Modifier.fillMaxWidth(), pressedScale = 0.98f) {
-                Text("先不识别了", color = skin.muted, fontSize = 13.sp, modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp), textAlign = TextAlign.Center)
+            PressBox(onClick = onCancel, modifier = Modifier.fillMaxWidth().padding(top = 6.dp), pressedScale = 0.96f) {
+                Box(Modifier.fillMaxWidth().padding(vertical = 6.dp), contentAlignment = Alignment.Center) {
+                    Text("取消", color = skin.muted, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                }
             }
         }
-        Spacer(Modifier.height(24.dp))
     }
 }

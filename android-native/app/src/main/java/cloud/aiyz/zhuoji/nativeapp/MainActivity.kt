@@ -58,7 +58,7 @@ sealed interface Screen {
     data class Editor(val draft: RecipeDraft) : Screen
     data object Scan : Screen
     data object Share : Screen
-    data class Timer(val label: String) : Screen
+    data class Timer(val label: String, val seconds: Double) : Screen
 }
 
 class MainActivity : ComponentActivity() {
@@ -160,7 +160,7 @@ private fun AppNav() {
                 recipe = s.recipe,
                 onBack = { pop() },
                 onOpenEditor = { push(Screen.Editor(it)) },
-                onOpenTimer = { push(Screen.Timer(it)) },
+                onOpenTimer = { label, seconds -> push(Screen.Timer(label, seconds)) },
                 onOpenShare = { push(Screen.RecipeShare(it)) },
                 onChanged = { adminReload++ }
             )
@@ -210,7 +210,7 @@ private fun AppNav() {
                 }
             )
             Screen.Share -> ShareScreen(onBack = { pop() })
-            is Screen.Timer -> TimerScreen(label = s.label, onBack = { pop() })
+            is Screen.Timer -> TimerScreen(label = s.label, seconds = s.seconds, onBack = { pop() })
         }
     }
 }

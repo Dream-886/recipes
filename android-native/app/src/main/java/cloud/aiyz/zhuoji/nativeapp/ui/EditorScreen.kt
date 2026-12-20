@@ -9,19 +9,23 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
-import androidx.compose.material3.*
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import cloud.aiyz.zhuoji.nativeapp.data.*
@@ -39,8 +43,8 @@ fun EditorScreen(draft: RecipeDraft, onBack: () -> Unit, onSaved: () -> Unit) {
     var notes by remember { mutableStateOf(draft.notes) }
     var tags by remember { mutableStateOf(draft.tags.toList()) }
     var customTag by remember { mutableStateOf("") }
-    var ingredients by remember { mutableStateOf(draft.ingredients.map { it.copy() }) }
-    var steps by remember { mutableStateOf(draft.steps.toList()) }
+    var ingredients by remember { mutableStateOf(draft.ingredients.map { it.copy() }.ifEmpty { mutableListOf(Ingredient()) }) }
+    var steps by remember { mutableStateOf(draft.steps.toList().ifEmpty { listOf("") }) }
     var imageIds by remember { mutableStateOf(draft.imageIds.toList()) }
     var newImages by remember { mutableStateOf(draft.newImages.toList()) }
     var saving by remember { mutableStateOf(false) }
@@ -57,25 +61,25 @@ fun EditorScreen(draft: RecipeDraft, onBack: () -> Unit, onSaved: () -> Unit) {
 
     fun save() {
         if (saving) return
-        if (title.trim().isEmpty()) { error = "菜名要填一下"; return }
-        if (ingredients.none { it.name.isNotBlank() } && steps.none { it.isNotBlank() }) { error = "至少填一种食材或一步做法"; return }
         error = ""
         saving = true
+        statusText = "保存中…"
         scope.launch {
             try {
                 val uploaded = mutableListOf<String>()
                 newImages.forEachIndexed { idx, bmp ->
-                    statusText = "上传照片 ${idx + 1}/${newImages.size}…"
+                    statusText = "正在上传照片 ${idx + 1}/${newImages.size}…"
                     uploaded.add(Api.uploadPhoto(bmp))
                 }
+                val finalTitle = title.trim().ifEmpty { "未命名菜谱" }
                 val finalDraft = RecipeDraft(
                     existingId = draft.existingId,
-                    title = title.trim(),
+                    title = finalTitle,
                     servings = servings.trim(),
                     time = time.trim(),
-                    tags = tags.toMutableList(),
-                    ingredients = ingredients.filter { it.name.isNotBlank() }.map { Ingredient(it.name.trim(), it.amount.trim()) }.toMutableList(),
-                    steps = steps.filter { it.isNotBlank() }.toMutableList(),
+                    tags = tags.map { it.trim() }.filter { it.isNotEmpty() }.distinct().toMutableList(),
+                    ingredients = ingredients.map { Ingredient(it.name.trim(), it.amount.trim()) }.filter { it.name.isNotEmpty() }.toMutableList(),
+                    steps = steps.map { it.trim() }.filter { it.isNotEmpty() }.toMutableList(),
                     notes = notes,
                     imageIds = (imageIds + uploaded).toMutableList(),
                     aiCover = draft.aiCover,
@@ -87,15 +91,15 @@ fun EditorScreen(draft: RecipeDraft, onBack: () -> Unit, onSaved: () -> Unit) {
                 )
                 statusText = "保存中…"
                 val saved = Api.saveRecipe(finalDraft, finalDraft.createdAt)
+                val needsAiCover = finalDraft.imageIds.isEmpty() && draft.aiCover.isEmpty()
                 saving = false
                 onSaved()
                 onBack()
-                if ((finalDraft.imageIds.isEmpty() && draft.aiCover.isEmpty()) && saved != null) {
+                if (needsAiCover && saved != null) {
                     scope.launch { try { Api.requestAiCover(saved.id) } catch (_: Exception) {} }
                 }
-                toast("菜谱已保存")
             } catch (e: ApiException) {
-                error = e.message ?: "保存失败"; saving = false
+                error = e.message ?: "保存失败，稍后再试"; saving = false
             } catch (e: Exception) {
                 error = "保存失败，稍后再试"; saving = false
             }
@@ -107,128 +111,190 @@ fun EditorScreen(draft: RecipeDraft, onBack: () -> Unit, onSaved: () -> Unit) {
             Column(Modifier.fillMaxSize()) {
                 ScreenHeader(
                     title = if (draft.existingId.isEmpty()) "新建菜谱" else "编辑菜谱",
+                    backLabel = if (draft.existingId.isEmpty()) "返回" else "菜谱详情",
                     onBack = { if (!saving) onBack() },
                     actions = {
-                        PressBox(onClick = { save() }, enabled = !saving, modifier = Modifier.padding(end = 8.dp), pressedScale = 0.95f) {
-                            Text(if (saving) "保存中" else "保存", color = skin.accent, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(8.dp))
+                        PressBox(onClick = { save() }, enabled = !saving, pressedScale = 0.94f) {
+                            Text(if (saving) "保存中" else "保存", color = skin.accent, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(horizontal = 6.dp, vertical = 8.dp))
                         }
                     }
                 )
-                Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
+                Column(
+                    Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp).padding(bottom = 24.dp),
+                    verticalArrangement = Arrangement.spacedBy(20.dp)
+                ) {
                     // 照片
-                    Column {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         SectionTitle("照片", "最多 12 张")
-                        Row(Modifier.padding(top = 10.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Row(
+                            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(vertical = 2.dp),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            if (imageIds.isEmpty() && newImages.isEmpty() && draft.aiCover.isNotEmpty()) {
+                                Box(Modifier.size(84.dp)) {
+                                    CoverView(draft.aiCover, title, size = 84.dp, radius = 14.dp)
+                                    Box(
+                                        Modifier.align(Alignment.BottomStart).padding(5.dp).height(18.dp)
+                                            .background(Color.Black.copy(alpha = 0.55f), CircleShape).padding(horizontal = 5.dp),
+                                        contentAlignment = Alignment.Center
+                                    ) { Text("AI 封面", color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.SemiBold) }
+                                }
+                            }
                             imageIds.forEachIndexed { idx, id ->
                                 Box(Modifier.size(84.dp)) {
                                     CoverView(id, title, size = 84.dp, radius = 14.dp)
-                                    SmallDeleteButton(Modifier.align(Alignment.TopEnd)) { imageIds = imageIds.filterIndexed { i, _ -> i != idx } }
+                                    Box(Modifier.align(Alignment.TopEnd).offset(x = 4.dp, y = (-4).dp)) {
+                                        RemovePhotoBadge(skin) { imageIds = imageIds.filterIndexed { i, _ -> i != idx } }
+                                    }
                                 }
                             }
                             newImages.forEachIndexed { idx, bmp ->
                                 Box(Modifier.size(84.dp)) {
                                     Image(bmp.asImageBitmap(), null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(14.dp)))
-                                    SmallDeleteButton(Modifier.align(Alignment.TopEnd)) { newImages = newImages.filterIndexed { i, _ -> i != idx } }
+                                    Box(Modifier.align(Alignment.TopEnd).offset(x = 4.dp, y = (-4).dp)) {
+                                        RemovePhotoBadge(skin) { newImages = newImages.filterIndexed { i, _ -> i != idx } }
+                                    }
                                 }
                             }
-                            if (imageIds.isEmpty() && newImages.isEmpty() && draft.aiCover.isNotEmpty()) {
-                                Box(Modifier.size(84.dp)) {
-                                    CoverView(draft.aiCover, title, size = 84.dp, radius = 14.dp)
-                                    Text("AI 封面", color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.align(Alignment.BottomStart).padding(4.dp).background(Color.Black.copy(alpha = 0.45f), RoundedCornerShape(6.dp)).padding(horizontal = 5.dp, vertical = 2.dp))
-                                }
-                            }
-                            PressBox(onClick = { gallery() }, modifier = Modifier.size(84.dp), pressedScale = 0.95f) {
-                                Column(Modifier.fillMaxSize().softCard(skin, 14.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                                    Icon(Icons.Filled.AddPhotoAlternate, null, tint = skin.accent, modifier = Modifier.size(24.dp))
-                                    Text("相册", color = skin.muted, fontSize = 11.sp, modifier = Modifier.padding(top = 4.dp))
-                                }
-                            }
-                            PressBox(onClick = { camera() }, modifier = Modifier.size(84.dp), pressedScale = 0.95f) {
-                                Column(Modifier.fillMaxSize().softCard(skin, 14.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                                    Icon(Icons.Filled.PhotoCamera, null, tint = skin.accent, modifier = Modifier.size(24.dp))
-                                    Text("拍照", color = skin.muted, fontSize = 11.sp, modifier = Modifier.padding(top = 4.dp))
-                                }
+                            if (imageIds.size + newImages.size < 12) {
+                                PhotoAddTile("photo.on.rectangle", "相册", skin) { gallery() }
+                                PhotoAddTile("camera", "拍照", skin) { camera() }
                             }
                         }
                     }
+
                     // 基本信息
                     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         SectionTitle("基本信息")
-                        ZField(label = "菜名", value = title, onValueChange = { title = it }, placeholder = "例如：红烧肉")
+                        EditorInput(
+                            value = title, onValueChange = { title = it }, placeholder = "菜名",
+                            fontSize = 17, fontWeight = FontWeight.SemiBold, minHeight = 44.dp
+                        )
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            ZField(label = "耗时", value = time, onValueChange = { time = it }, placeholder = "30 分钟", modifier = Modifier.weight(1f))
-                            ZField(label = "份量", value = servings, onValueChange = { servings = it }, placeholder = "2 人份", modifier = Modifier.weight(1f))
+                            EditorInput(value = time, onValueChange = { time = it }, placeholder = "耗时，如 30 分钟", modifier = Modifier.weight(1f))
+                            EditorInput(value = servings, onValueChange = { servings = it }, placeholder = "份量，如 2 人份", modifier = Modifier.weight(1f))
                         }
                     }
+
                     // 标签
-                    Column {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         SectionTitle("标签")
-                        Row(Modifier.padding(top = 10.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            (editorPresetTags + tags.filter { it !in editorPresetTags }).distinct().forEach { tag ->
+                        Row(
+                            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            (editorPresetTags + tags.filter { it !in editorPresetTags }).forEach { tag ->
                                 val on = tags.contains(tag)
-                                PressBox(onClick = { tags = if (on) tags - tag else tags + tag }, pressedScale = 0.95f) {
-                                    Text(tag, color = if (on) skin.onAccent else skin.ink, fontSize = 12.sp, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal,
-                                        modifier = Modifier.background(if (on) skin.accent else skin.card, CircleShape).border(1.dp, if (on) Color.Transparent else skin.line, CircleShape).padding(horizontal = 12.dp, vertical = 7.dp))
+                                PressBox(onClick = { tags = if (on) tags - tag else tags + tag }, pressedScale = 0.96f) {
+                                    Box(
+                                        Modifier.height(32.dp).background(if (on) skin.accent else skin.card, CircleShape)
+                                            .border(1.dp, if (on) Color.Transparent else skin.line, CircleShape)
+                                            .padding(horizontal = 12.dp),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(tag, color = if (on) Color.White else skin.ink, fontSize = 13.sp, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal)
+                                    }
                                 }
                             }
                         }
-                        Row(Modifier.padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            ZField(value = customTag, onValueChange = { customTag = it }, placeholder = "自定义标签", modifier = Modifier.weight(1f), minHeight = 42.dp)
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            EditorInput(value = customTag, onValueChange = { customTag = it }, placeholder = "自定义标签", modifier = Modifier.weight(1f))
                             PressBox(onClick = {
-                                val t = customTag.trim()
-                                if (t.isNotEmpty() && !tags.contains(t)) tags = tags + t
+                                val value = customTag.trim()
                                 customTag = ""
-                            }, pressedScale = 0.95f) {
-                                Text("添加", color = skin.accent, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp))
+                                if (value.isNotEmpty() && !tags.contains(value)) tags = tags + value
+                            }, pressedScale = 0.96f) {
+                                Box(
+                                    Modifier.height(44.dp).background(skin.card, RoundedCornerShape(12.dp)).border(1.dp, skin.line, RoundedCornerShape(12.dp)).padding(horizontal = 14.dp),
+                                    contentAlignment = Alignment.Center
+                                ) { Text("添加", color = skin.accent, fontSize = 13.sp, fontWeight = FontWeight.SemiBold) }
                             }
                         }
                     }
+
                     // 食材
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         SectionTitle("食材", "${ingredients.count { it.name.isNotBlank() }} 种")
-                        ingredients.forEachIndexed { idx, ing ->
-                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                ZField(value = ing.name, onValueChange = { v -> ingredients = ingredients.toMutableList().also { list -> list[idx] = list[idx].copy(name = v) } }, placeholder = "食材名", modifier = Modifier.weight(1.2f), minHeight = 44.dp)
-                                ZField(value = ing.amount, onValueChange = { v -> ingredients = ingredients.toMutableList().also { list -> list[idx] = list[idx].copy(amount = v) } }, placeholder = "用量", modifier = Modifier.weight(0.8f), minHeight = 44.dp)
-                                PressBox(onClick = { ingredients = ingredients.filterIndexed { i, _ -> i != idx } }, modifier = Modifier.size(32.dp), pressedScale = 0.9f) {
-                                    Icon(Icons.Filled.RemoveCircleOutline, "删除食材", tint = skin.danger, modifier = Modifier.size(21.dp))
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            ingredients.forEachIndexed { idx, ing ->
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    EditorInput(
+                                        value = ing.name,
+                                        onValueChange = { v -> ingredients = ingredients.toMutableList().also { it[idx] = it[idx].copy(name = v) } },
+                                        placeholder = "食材", modifier = Modifier.weight(1f)
+                                    )
+                                    EditorInput(
+                                        value = ing.amount,
+                                        onValueChange = { v -> ingredients = ingredients.toMutableList().also { it[idx] = it[idx].copy(amount = v) } },
+                                        placeholder = "用量", modifier = Modifier.width(86.dp)
+                                    )
+                                    if (ingredients.size > 1) {
+                                        PressBox(onClick = { ingredients = ingredients.filterIndexed { i, _ -> i != idx } }, modifier = Modifier.size(28.dp), pressedScale = 0.9f) {
+                                            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                                SfIcon("minus.circle", tint = skin.muted, size = 20.dp, strokeWidth = 1.7f)
+                                            }
+                                        }
+                                    }
                                 }
                             }
                         }
-                        PressBox(onClick = { ingredients = ingredients + Ingredient() }, pressedScale = 0.97f) {
-                            Text("+ 添加食材", color = skin.accent, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(vertical = 6.dp))
-                        }
+                        AddRowButton("添加食材", skin) { ingredients = ingredients + Ingredient() }
                     }
-                    // 步骤
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+
+                    // 做法
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         SectionTitle("做法", "${steps.count { it.isNotBlank() }} 步")
-                        steps.forEachIndexed { idx, step ->
-                            Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Box(Modifier.size(26.dp).padding(top = 4.dp).background(skin.accentSoft, CircleShape), contentAlignment = Alignment.Center) { Text("${idx + 1}", color = skin.accent, fontSize = 12.sp, fontWeight = FontWeight.Bold) }
-                                ZField(value = step, onValueChange = { v -> steps = steps.toMutableList().also { list -> list[idx] = v } }, placeholder = "这一步怎么做…", modifier = Modifier.weight(1f), singleLine = false, minHeight = 48.dp)
-                                PressBox(onClick = { steps = steps.filterIndexed { i, _ -> i != idx } }, modifier = Modifier.size(32.dp).padding(top = 4.dp), pressedScale = 0.9f) {
-                                    Icon(Icons.Filled.RemoveCircleOutline, "删除步骤", tint = skin.danger, modifier = Modifier.size(21.dp))
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            steps.forEachIndexed { idx, step ->
+                                Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    Box(Modifier.padding(top = 10.dp).size(24.dp).background(skin.accent, CircleShape), contentAlignment = Alignment.Center) {
+                                        Text("${idx + 1}", color = skin.onAccent, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                                    }
+                                    EditorInput(
+                                        value = step,
+                                        onValueChange = { v -> steps = steps.toMutableList().also { it[idx] = v } },
+                                        placeholder = if (idx == 0) "第一步做什么" else "接着做什么",
+                                        modifier = Modifier.weight(1f), singleLine = false, minHeight = 44.dp
+                                    )
+                                    if (steps.size > 1) {
+                                        PressBox(onClick = { steps = steps.filterIndexed { i, _ -> i != idx } }, modifier = Modifier.padding(top = 8.dp).size(28.dp), pressedScale = 0.9f) {
+                                            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                                SfIcon("minus.circle", tint = skin.muted, size = 20.dp, strokeWidth = 1.7f)
+                                            }
+                                        }
+                                    }
                                 }
                             }
                         }
-                        PressBox(onClick = { steps = steps + "" }, pressedScale = 0.97f) {
-                            Text("+ 添加一步", color = skin.accent, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(vertical = 6.dp))
-                        }
+                        AddRowButton("添加步骤", skin) { steps = steps + "" }
                     }
-                    // 小贴士
-                    Column {
-                        SectionTitle("小贴士")
-                        ZField(value = notes, onValueChange = { notes = it }, placeholder = "火候、替代食材、注意事项…", modifier = Modifier.padding(top = 10.dp), singleLine = false, minHeight = 90.dp)
+
+                    // 备注
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        SectionTitle("备注")
+                        BasicTextField(
+                            value = notes,
+                            onValueChange = { notes = it },
+                            textStyle = TextStyle(color = skin.ink, fontSize = 15.sp, lineHeight = 22.sp),
+                            cursorBrush = SolidColor(skin.accent),
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 110.dp)
+                                .background(skin.card, RoundedCornerShape(14.dp))
+                                .border(1.dp, skin.line, RoundedCornerShape(14.dp))
+                                .padding(10.dp)
+                        )
                     }
+
                     if (error.isNotEmpty()) Text(error, color = skin.danger, fontSize = 13.sp)
-                    Spacer(Modifier.height(30.dp))
                 }
             }
         }
         if (saving) {
             Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.18f)), contentAlignment = Alignment.Center) {
-                Column(Modifier.background(skin.card, RoundedCornerShape(18.dp)).padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    CircularProgressIndicator(color = skin.accent, strokeWidth = 2.dp)
+                Column(
+                    Modifier.background(skin.card, RoundedCornerShape(18.dp)).padding(24.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    CircularProgressIndicator(color = skin.accent, strokeWidth = 2.dp, modifier = Modifier.size(26.dp))
                     Text(statusText.ifEmpty { "保存中…" }, color = skin.ink, fontSize = 14.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(top = 12.dp))
                 }
             }
@@ -237,10 +303,76 @@ fun EditorScreen(draft: RecipeDraft, onBack: () -> Unit, onSaved: () -> Unit) {
 }
 
 @Composable
-private fun SmallDeleteButton(modifier: Modifier = Modifier, onClick: () -> Unit) {
-    PressBox(onClick = onClick, modifier = modifier.size(22.dp), pressedScale = 0.85f) {
-        Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.55f), CircleShape), contentAlignment = Alignment.Center) {
-            Icon(Icons.Filled.Close, "删除", tint = Color.White, modifier = Modifier.size(12.dp))
+private fun RemovePhotoBadge(skin: Skin, onClick: () -> Unit) {
+    PressBox(onClick = onClick, modifier = Modifier.size(20.dp), pressedScale = 0.88f) {
+        Box(Modifier.fillMaxSize().background(skin.ink.copy(alpha = 0.7f), CircleShape), contentAlignment = Alignment.Center) {
+            SfIcon("xmark", tint = Color.White, size = 10.dp, strokeWidth = 2.4f)
         }
     }
+}
+
+@Composable
+private fun PhotoAddTile(icon: String, text: String, skin: Skin, onClick: () -> Unit) {
+    PressBox(onClick = onClick, modifier = Modifier.size(84.dp), pressedScale = 0.96f) {
+        Column(
+            Modifier.fillMaxSize().dashedCard(skin, 14.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterVertically)
+        ) {
+            SfIcon(icon, tint = skin.accent, size = 21.dp, strokeWidth = 1.7f)
+            Text(text, color = skin.muted, fontSize = 11.sp, fontWeight = FontWeight.Medium)
+        }
+    }
+}
+
+@Composable
+private fun AddRowButton(title: String, skin: Skin, onClick: () -> Unit) {
+    PressBox(onClick = onClick, modifier = Modifier.fillMaxWidth(), pressedScale = 0.985f) {
+        Row(
+            Modifier.fillMaxWidth().height(42.dp).dashedCard(skin, 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            SfIcon("plus.circle", tint = skin.accent, size = 16.dp, strokeWidth = 1.7f)
+            Text(title, color = skin.accent, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+        }
+    }
+}
+
+@Composable
+private fun EditorInput(
+    value: String,
+    onValueChange: (String) -> Unit,
+    placeholder: String,
+    modifier: Modifier = Modifier,
+    singleLine: Boolean = true,
+    minHeight: Dp = 44.dp,
+    fontSize: Int = 15,
+    fontWeight: FontWeight = FontWeight.Normal,
+    keyboardType: KeyboardType = KeyboardType.Text
+) {
+    val skin = LocalSkin.current
+    BasicTextField(
+        value = value,
+        onValueChange = onValueChange,
+        singleLine = singleLine,
+        textStyle = TextStyle(color = skin.ink, fontSize = fontSize.sp, fontWeight = fontWeight, lineHeight = (fontSize + 7).sp),
+        cursorBrush = SolidColor(skin.accent),
+        keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
+        modifier = modifier,
+        decorationBox = { inner ->
+            Box(
+                Modifier.fillMaxWidth().heightIn(min = minHeight)
+                    .background(skin.card, RoundedCornerShape(12.dp))
+                    .border(1.dp, skin.line, RoundedCornerShape(12.dp))
+                    .padding(horizontal = 12.dp, vertical = if (singleLine) 0.dp else 11.dp),
+                contentAlignment = if (singleLine) Alignment.CenterStart else Alignment.TopStart
+            ) {
+                if (value.isEmpty() && placeholder.isNotEmpty()) {
+                    Text(placeholder, color = skin.muted.copy(alpha = 0.8f), fontSize = fontSize.sp)
+                }
+                inner()
+            }
+        }
+    )
 }

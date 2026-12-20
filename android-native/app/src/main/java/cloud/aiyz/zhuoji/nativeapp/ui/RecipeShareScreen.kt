@@ -302,7 +302,7 @@ fun RecipeShareScreen(recipe: Recipe, onBack: () -> Unit) {
 
     SkinBackground {
         Column(Modifier.fillMaxSize()) {
-            ScreenHeader(title = "分享这道菜", onBack = onBack)
+            ScreenHeader(title = "分享这道菜", backLabel = "菜谱详情", onBack = onBack)
             Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 val bmp = bitmap
                 if (bmp != null) {
