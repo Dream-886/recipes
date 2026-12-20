@@ -135,34 +135,20 @@ fun SfIcon(
                 roundRect(2.4f, 7.8f, 15.6f, 20.8f, 2.6f)
             }
             "square.and.arrow.up" -> {
-                path {
-                    moveTo(8.4f * s, 7.2f * s)
-                    lineTo(6f * s, 7.2f * s)
-                    arcTo(Rect(3.4f * s, 7.2f * s, 8.6f * s, 12.4f * s), 180f, 90f, false)
-                    lineTo(3.4f * s, 17.4f * s)
-                    arcTo(Rect(3.4f * s, 15.4f * s, 5.4f * s, 19.6f * s), 180f, -90f, false)
-                    lineTo(18.6f * s, 19.6f * s)
-                    arcTo(Rect(16.6f * s, 15.4f * s, 20.6f * s, 19.6f * s), 90f, -90f, false)
-                    lineTo(20.6f * s, 12.4f * s)
-                    arcTo(Rect(15.4f * s, 7.2f * s, 20.6f * s, 12.4f * s), 0f, 90f, false)
-                    lineTo(15.6f * s, 7.2f * s)
-                }
-                line(12f, 15.4f, 12f, 3f)
-                path { moveTo(8.4f * s, 6.6f * s); lineTo(12f * s, 3f); lineTo(15.6f * s, 6.6f * s) }
+                roundRect(4.2f, 7.6f, 19.8f, 20.2f, 3.0f)
+                line(12f, 15.2f, 12f, 3.4f)
+                path { moveTo(8.2f * s, 7.2f * s); lineTo(12f * s, 3.4f * s); lineTo(15.8f * s, 7.2f * s) }
             }
             "square.and.pencil" -> {
-                path {
-                    moveTo(12.4f * s, 5f * s)
-                    lineTo(6.6f * s, 5f * s)
-                    arcTo(Rect(3.6f * s, 5f * s, 8.6f * s, 10f * s), 180f, 90f, false)
-                    lineTo(3.6f * s, 17f * s)
-                    arcTo(Rect(3.6f * s, 15f * s, 5.6f * s, 19f * s), 180f, -90f, false)
-                    lineTo(12.6f * s, 19f * s)
-                    arcTo(Rect(10.6f * s, 15f * s, 14.6f * s, 19f * s), 90f, -90f, false)
-                    lineTo(14.6f * s, 15.4f * s)
+                roundRect(4f, 5f, 16.2f, 19.4f, 2.8f)
+                path(fill = true) {
+                    moveTo(18.4f * s, 5.0f * s)
+                    lineTo(20.8f * s, 7.4f * s)
+                    lineTo(12.2f * s, 16.0f * s)
+                    lineTo(9.4f * s, 16.8f * s)
+                    lineTo(10.2f * s, 14.0f * s)
+                    close()
                 }
-                line(13.4f, 16.2f, 20.4f, 9.2f)
-                path { moveTo(17.4f * s, 6f * s); lineTo(20.4f * s, 9f * s) }
             }
             "doc.text" -> {
                 path {
@@ -225,77 +211,78 @@ fun SfIcon(
             "person.2" -> {
                 circle(8.6f, 7.4f, 3.1f)
                 path {
-                    moveTo(2.6f * s, 19.2f * s)
-                    arcTo(Rect(2.6f * s, 11.6f * s, 14.6f * s, 25f * s), 180f, 180f, false)
+                    moveTo(2.8f * s, 19.2f * s)
+                    cubicTo(2.8f * s, 15.2f * s, 5.4f * s, 13.0f * s, 8.6f * s, 13.0f * s)
+                    cubicTo(11.8f * s, 13.0f * s, 14.4f * s, 15.2f * s, 14.4f * s, 19.2f * s)
                 }
-                circle(16.4f, 8.6f, 2.7f)
+                circle(16.6f, 8.8f, 2.7f)
                 path {
-                    moveTo(15.4f * s, 13.8f * s)
-                    arcTo(Rect(15.2f * s, 12.4f * s, 21.8f * s, 19f * s), 270f, 110f, false)
+                    moveTo(15.6f * s, 13.9f * s)
+                    cubicTo(18.8f * s, 13.9f * s, 21.2f * s, 15.7f * s, 21.2f * s, 19.2f * s)
                 }
-                line(16.4f, 15.2f, 16.4f, 19.4f)
             }
             "person.crop.circle" -> {
                 circle(12f, 12f, 9.2f)
-                circle(12f, 9.4f, 2.9f)
+                circle(12f, 9.4f, 3.0f)
                 path {
-                    moveTo(6.4f * s, 18.6f * s)
-                    arcTo(Rect(6.4f * s, 13.2f * s, 17.6f * s, 23.4f * s), 180f, 180f, false)
+                    moveTo(5.8f * s, 19.0f * s)
+                    cubicTo(5.8f * s, 15.4f * s, 8.4f * s, 13.6f * s, 12f * s, 13.6f * s)
+                    cubicTo(15.6f * s, 13.6f * s, 18.2f * s, 15.4f * s, 18.2f * s, 19.0f * s)
                 }
             }
             "person.crop.circle.badge.xmark" -> {
                 circle(11f, 11.4f, 8.4f)
-                circle(11f, 9f, 2.6f)
-                path { moveTo(6.2f * s, 17f * s); arcTo(Rect(6.2f * s, 12.6f * s, 15.8f * s, 22f * s), 180f, 180f, false) }
+                circle(11f, 9f, 2.7f)
+                path {
+                    moveTo(5.8f * s, 17.4f * s)
+                    cubicTo(5.8f * s, 14.0f * s, 8.2f * s, 12.2f * s, 11f * s, 12.2f * s)
+                    cubicTo(13.8f * s, 12.2f * s, 16.2f * s, 14.0f * s, 16.2f * s, 17.4f * s)
+                }
                 circle(18.4f, 18.2f, 4.2f, fill = true)
                 drawLine(Color.White, pt(16.6f, 16.4f), pt(20.2f, 20f), strokeWidth = 1.5f * s, cap = StrokeCap.Round)
                 drawLine(Color.White, pt(20.2f, 16.4f), pt(16.6f, 20f), strokeWidth = 1.5f * s, cap = StrokeCap.Round)
             }
             "bell" -> {
                 path {
-                    moveTo(5.6f * s, 17f * s)
-                    lineTo(6.4f * s, 15.6f * s)
-                    lineTo(6.4f * s, 10.6f * s)
-                    arcTo(Rect(6.4f * s, 4.4f * s, 17.6f * s, 15.6f * s), 180f, 180f, false)
-                    lineTo(17.6f * s, 15.6f * s)
-                    lineTo(18.4f * s, 17f * s)
+                    moveTo(5.4f * s, 17.2f * s)
+                    cubicTo(7.0f * s, 15.6f * s, 7.0f * s, 14.2f * s, 7.0f * s, 11.4f * s)
+                    cubicTo(7.0f * s, 8.0f * s, 9.2f * s, 5.2f * s, 12f * s, 5.2f * s)
+                    cubicTo(14.8f * s, 5.2f * s, 17f * s, 8.0f * s, 17f * s, 11.4f * s)
+                    cubicTo(17f * s, 14.2f * s, 17f * s, 15.6f * s, 18.6f * s, 17.2f * s)
                     close()
                 }
-                path { moveTo(10f * s, 19.4f * s); arcTo(Rect(10f * s, 17f * s, 14f * s, 21.4f * s), 0f, 180f, false) }
-                line(12f, 2.6f, 12f, 4.4f)
+                path {
+                    moveTo(9.8f * s, 19.2f * s)
+                    cubicTo(10.2f * s, 20.4f * s, 11.0f * s, 20.8f * s, 12f * s, 20.8f * s)
+                    cubicTo(13.0f * s, 20.8f * s, 13.8f * s, 20.4f * s, 14.2f * s, 19.2f * s)
+                }
+                line(12f, 3.2f, 12f, 5.2f)
             }
             "gearshape" -> {
-                circle(12f, 12f, 3.2f)
+                circle(12f, 12f, 5.8f)
+                circle(12f, 12f, 2.5f)
                 for (i in 0 until 8) {
-                    val angle = i * PI / 4.0
-                    val x1 = 12f + (6.2f * cos(angle)).toFloat()
-                    val y1 = 12f + (6.2f * sin(angle)).toFloat()
-                    val x2 = 12f + (9.2f * cos(angle)).toFloat()
-                    val y2 = 12f + (9.2f * sin(angle)).toFloat()
-                    drawLine(tint, pt(x1, y1), pt(x2, y2), strokeWidth = 2.4f * s, cap = StrokeCap.Round)
+                    rotate(i * 45f, pivot = c) {
+                        drawLine(tint, pt(12f, 2.8f), pt(12f, 6.4f), strokeWidth = 2.2f * s, cap = StrokeCap.Round)
+                    }
                 }
-                circle(12f, 12f, 6.2f)
             }
             "gearshape.2" -> {
-                circle(9f, 10f, 4.8f)
-                circle(9f, 10f, 1.6f)
+                val c1 = pt(9.2f, 9.6f)
+                circle(9.2f, 9.6f, 4.4f)
+                circle(9.2f, 9.6f, 1.6f)
                 for (i in 0 until 6) {
-                    val angle = i * PI / 3.0
-                    val x1 = 9f + (5.4f * cos(angle)).toFloat()
-                    val y1 = 10f + (5.4f * sin(angle)).toFloat()
-                    val x2 = 9f + (7f * cos(angle)).toFloat()
-                    val y2 = 10f + (7f * sin(angle)).toFloat()
-                    drawLine(tint, pt(x1, y1), pt(x2, y2), strokeWidth = 2f * s, cap = StrokeCap.Round)
+                    rotate(i * 60f, pivot = c1) {
+                        drawLine(tint, pt(9.2f, 2.9f), pt(9.2f, 5.4f), strokeWidth = 1.9f * s, cap = StrokeCap.Round)
+                    }
                 }
-                circle(17.2f, 16.4f, 3.4f)
-                circle(17.2f, 16.4f, 1.1f)
+                val c2 = pt(17.0f, 16.6f)
+                circle(17.0f, 16.6f, 2.9f)
+                circle(17.0f, 16.6f, 1.0f)
                 for (i in 0 until 5) {
-                    val angle = i * 2 * PI / 5.0
-                    val x1 = 17.2f + (3.8f * cos(angle)).toFloat()
-                    val y1 = 16.4f + (3.8f * sin(angle)).toFloat()
-                    val x2 = 17.2f + (4.9f * cos(angle)).toFloat()
-                    val y2 = 16.4f + (4.9f * sin(angle)).toFloat()
-                    drawLine(tint, pt(x1, y1), pt(x2, y2), strokeWidth = 1.8f * s, cap = StrokeCap.Round)
+                    rotate(i * 72f, pivot = c2) {
+                        drawLine(tint, pt(17f, 11.9f), pt(17f, 13.9f), strokeWidth = 1.7f * s, cap = StrokeCap.Round)
+                    }
                 }
             }
             "paintpalette" -> {
@@ -316,9 +303,16 @@ fun SfIcon(
                 circle(12f, 7.8f, 1.0f, fill = true)
             }
             "rectangle.portrait.and.arrow.right" -> {
-                roundRect(4f, 3f, 14.6f, 21f, 2.6f)
-                line(10.4f, 12f, 20.6f, 12f)
-                path { moveTo(17f * s, 8.4f * s); lineTo(20.6f * s, 12f * s); lineTo(17f * s, 15.6f * s) }
+                path {
+                    moveTo(13.6f * s, 4.2f * s)
+                    lineTo(7.0f * s, 4.2f * s)
+                    cubicTo(5.4f * s, 4.2f * s, 4.2f * s, 5.4f * s, 4.2f * s, 7.0f * s)
+                    lineTo(4.2f * s, 17.0f * s)
+                    cubicTo(4.2f * s, 18.6f * s, 5.4f * s, 19.8f * s, 7.0f * s, 19.8f * s)
+                    lineTo(13.6f * s, 19.8f * s)
+                }
+                line(10.6f, 12f, 20.4f, 12f)
+                path { moveTo(16.8f * s, 8.4f * s); lineTo(20.4f * s, 12f * s); lineTo(16.8f * s, 15.6f * s) }
             }
             "ellipsis.circle" -> {
                 circle(12f, 12f, 9f)
@@ -332,16 +326,16 @@ fun SfIcon(
                 circle(18.5f, 12f, 1.4f, fill = true)
             }
             "trash" -> {
-                line(4f, 6.4f, 20f, 6.4f)
-                path { moveTo(9.2f * s, 6.4f * s); lineTo(9.2f * s, 4f * s); lineTo(14.8f * s, 4f * s); lineTo(14.8f * s, 6.4f * s) }
+                line(4.2f, 6.8f, 19.8f, 6.8f)
+                path { moveTo(9.2f * s, 6.8f * s); lineTo(9.2f * s, 4.2f * s); lineTo(14.8f * s, 4.2f * s); lineTo(14.8f * s, 6.8f * s) }
                 path {
-                    moveTo(6f * s, 6.4f * s)
-                    lineTo(7f * s, 20f * s)
-                    lineTo(17f * s, 20f * s)
-                    lineTo(18f * s, 6.4f * s)
+                    moveTo(6.2f * s, 6.8f * s)
+                    lineTo(7.2f * s, 20.2f * s)
+                    lineTo(16.8f * s, 20.2f * s)
+                    lineTo(17.8f * s, 6.8f * s)
                 }
-                line(10f, 10f, 10.4f, 16.6f)
-                line(14f, 10f, 13.6f, 16.6f)
+                line(10.2f, 10.2f, 10.6f, 17f)
+                line(13.8f, 10.2f, 13.4f, 17f)
             }
             "hand.raised" -> {
                 path {

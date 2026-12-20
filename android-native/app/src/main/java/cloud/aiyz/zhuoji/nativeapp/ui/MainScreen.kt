@@ -177,12 +177,13 @@ fun MainScreen(
                         active = activeScope,
                         onSelect = { tab = it },
                         onSearch = { searchOpen = true },
-                        modifier = Modifier.align(Alignment.BottomCenter)
+                        modifier = Modifier.align(Alignment.BottomCenter).zIndex(2f)
                     )
                 }
             }
 
             if (searchOpen) {
+                Box(Modifier.fillMaxSize().zIndex(3f)) {
                 SearchOverlay(
                     initialScope = activeScope,
                     all = all,
@@ -193,6 +194,7 @@ fun MainScreen(
                         onOpenDetail(r)
                     }
                 )
+                }
             }
         }
 

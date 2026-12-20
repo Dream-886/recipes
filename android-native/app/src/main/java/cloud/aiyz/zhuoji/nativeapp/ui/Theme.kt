@@ -57,7 +57,7 @@ val PaperSkin = Skin(
     Color(0xFFFFFDF9), Color(0xFFE7DFD3), Color(0xFF2B211B), Color(0xFF8A7C72), Color(0xFFE7DFD3),
     Color(0xFFE85A12), Color(0xFFF6E7D8), Color(0xFFD64A37), Color.White, false,
     Color(0x11000000), Color(0xB3FFFFFF),
-    Color(0xDBFFFDF8), Color(0xB8FCF9F2), Color(0xD1F8F4EC),
+    Color(0xF2FFFDF8), Color(0xE8FCF9F2), Color(0xEDF8F4EC),
     Color(0x0D000000)
 )
 val ObsidianSkin = Skin(
@@ -65,7 +65,7 @@ val ObsidianSkin = Skin(
     Color(0x0FFFFFFF), Color(0x1AFFFFFF), Color(0xFFF4EFE5), Color(0xFFA69C8C), Color(0x1AFFFFFF),
     Color(0xFFE8B86A), Color(0x2EE8B86A), Color(0xFFE0574A), Color(0xFF1A140C), true,
     Color(0x1AFFFFFF), Color(0x1FFFFFFF),
-    Color(0xE02A2621), Color(0xDB181512), Color(0xE6100E0C),
+    Color(0xF22A2621), Color(0xEC181512), Color(0xEF100E0C),
     Color(0x8C000000)
 )
 val ScrapbookSkin = Skin(
@@ -73,7 +73,7 @@ val ScrapbookSkin = Skin(
     Color(0xFFFFF8EC), Color(0xFFEADFC8), Color(0xFF3B3128), Color(0xFF8D7A66), Color(0xFFE5D8C0),
     Color(0xFFE46A4A), Color(0xFFFBE3D9), Color(0xFFD6553E), Color.White, false,
     Color(0x29E46A4A), Color(0x478D7A66),
-    Color(0xF0FFFCF4), Color(0xE0F9F0DF), Color(0xE6F4E9D4),
+    Color(0xF5FFFCF4), Color(0xEEF9F0DF), Color(0xF1F4E9D4),
     Color(0x2E805A28)
 )
 val XSkin = Skin(
@@ -81,7 +81,7 @@ val XSkin = Skin(
     Color.White, Color(0xFFEFF3F4), Color(0xFF0F1419), Color(0xFF536471), Color(0xFFEFF3F4),
     Color(0xFF1D9BF0), Color(0xFFE8F5FE), Color(0xFFF4212E), Color.White, false,
     Color(0xFFE8F5FE), Color(0xFFEFF3F4),
-    Color(0xF7FFFFFF), Color(0xE6FFFFFF), Color(0xF0FFFFFF),
+    Color(0xFAFFFFFF), Color(0xF3FFFFFF), Color(0xF6FFFFFF),
     Color(0x0A000000)
 )
 

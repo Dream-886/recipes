@@ -215,6 +215,10 @@ object PasteParser {
 
 data class ChangelogEntry(val version: String, val time: String, val items: List<String>)
 val CHANGELOG = listOf(
+    ChangelogEntry("1.0.8", "2026-12-20", listOf(
+        "修复首页底部胶囊底栏和搜索圆钮被菜谱列表盖住的问题：调整绘制层级，底栏始终浮在列表之上，并提高玻璃底不透明度，列表文字不再穿透底栏。",
+        "按 iOS 造型重画了分享、编辑、删除、铃铛、齿轮、个人、多人和退出登录等图标，修正扫描页抖音图文链接与粘贴文字整理的图标。"
+    )),
     ChangelogEntry("1.0.7", "2026-12-20", listOf(
         "安卓原生端全部页面 UI 与图标按 iOS 原生端 1:1 对齐：重画了整套线性图标（相机、加号、搜索、分享、编辑、删除、铃铛、齿轮等），替换掉原来的 Material 实心图标。",
         "首页：推荐位、标签胶囊、菜谱卡片（时长/份量/步骤食材/作者排版与阴影）、空状态按钮、双页淡化位移切换与顺序入场动画全部对齐 iOS；底栏胶囊和搜索圆钮尺寸、玻璃材质、图标与按压动效按 iOS 重做。",
