@@ -54,7 +54,7 @@ fun parseAdminUser(o: JSONObject): AdminUserRow = AdminUserRow(
 data class AdminRecipeRow(val id: String, val title: String, val authorName: String, val deleted: Int, val updatedAt: Double)
 data class AuditLog(val id: String, val actorName: String, val action: String, val target: String, val detail: String, val createdAt: Double)
 
-enum class AdminSubKind(val title: String) { APPEARANCE("界面风格"), ACCOUNT("账号"), AI("AI 与额度"), CONTENT("内容") }
+enum class AdminSubKind(val title: String) { APPEARANCE("界面风格"), ACCOUNT("账号"), AI("AI 与额度"), CONTENT("内容"), FEEDBACK("意见反馈") }
 
 private val ADMIN_TABS = listOf("概览", "用户", "菜谱", "日志", "举报", "设置")
 
@@ -240,7 +240,8 @@ fun AdminScreen(onBack: () -> Unit, onEditUser: (AdminUserRow) -> Unit, onOpenSu
                                     Triple("界面风格", "paintpalette", AdminSubKind.APPEARANCE),
                                     Triple("账号", "person.crop.circle", AdminSubKind.ACCOUNT),
                                     Triple("AI 与额度", "sparkles", AdminSubKind.AI),
-                                    Triple("内容", "info.circle", AdminSubKind.CONTENT)
+                                    Triple("内容", "info.circle", AdminSubKind.CONTENT),
+                                    Triple("意见反馈", "message", AdminSubKind.FEEDBACK)
                                 )
                                 items.forEachIndexed { idx, (title, icon, kind) ->
                                     PressBox(onClick = { onOpenSub(kind) }, modifier = Modifier.fillMaxWidth(), pressedScale = 0.99f) {
@@ -552,7 +553,8 @@ private fun weekDayLabel(day: JSONObject, index: Int, total: Int): String {
 
 private val ADMIN_ACTION_SET = setOf(
     "user.update", "user.delete", "recipe.hide", "recipe.restore", "notice.send", "notice.clear",
-    "settings.update", "title.add", "title.delete"
+    "settings.update", "title.add", "title.delete",
+    "feedback.handle", "feedback.delete"
 )
 
 private fun actionLabel(action: String): String = mapOf(
@@ -565,6 +567,9 @@ private fun actionLabel(action: String): String = mapOf(
     "settings.update" to "修改站点设置",
     "title.add" to "新增称号",
     "title.delete" to "删除称号",
+    "feedback.submit" to "提交意见反馈",
+    "feedback.handle" to "处理意见反馈",
+    "feedback.delete" to "删除意见反馈",
     "auth.register" to "注册账号",
     "auth.login" to "登录",
     "auth.recover" to "恢复码重设密码",
@@ -777,6 +782,7 @@ fun AdminSubScreen(kind: AdminSubKind, onBack: () -> Unit, onSettingsChanged: ()
                 AdminSubKind.ACCOUNT -> AccountSub()
                 AdminSubKind.AI -> AiSub()
                 AdminSubKind.CONTENT -> ContentSub()
+                AdminSubKind.FEEDBACK -> FeedbackSub()
             }
         }
     }
@@ -1584,5 +1590,80 @@ private fun ContentSub() {
                 savingConfig = false
             }
         }
+    }
+}
+
+@Composable
+private fun FeedbackSub() {
+    val skin = LocalSkin.current
+    val scope = rememberCoroutineScope()
+    var list by remember { mutableStateOf<List<FeedbackItem>>(emptyList()) }
+    var loading by remember { mutableStateOf(true) }
+    var busy by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf("") }
+    suspend fun load() {
+        try { list = Api.loadAdminFeedback(); error = "" }
+        catch (e: ApiException) { error = e.message ?: "反馈加载失败" }
+        catch (e: Exception) { error = "反馈加载失败，拉一下刷新或稍后再试" }
+        loading = false
+    }
+    LaunchedEffect(Unit) { load() }
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        if (error.isNotEmpty()) Text(error, color = skin.danger, fontSize = 13.sp)
+        SectionTitle("意见反馈", "${list.size} 条")
+        if (loading && list.isEmpty()) {
+            Box(Modifier.fillMaxWidth().padding(top = 40.dp), contentAlignment = Alignment.Center) {
+                CircularProgressIndicator(color = skin.accent, strokeWidth = 2.dp, modifier = Modifier.size(26.dp))
+            }
+        } else if (list.isEmpty()) {
+            Text("还没有收到反馈", color = skin.muted, fontSize = 14.sp, modifier = Modifier.fillMaxWidth().padding(top = 40.dp), textAlign = TextAlign.Center)
+        } else {
+            list.forEach { f ->
+                Column(
+                    Modifier.fillMaxWidth().lineCard(skin, 16.dp).padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(f.display, color = skin.ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                        if (f.status == 1) {
+                            Box(Modifier.height(20.dp).background(skin.deep, CircleShape).padding(horizontal = 7.dp), contentAlignment = Alignment.Center) {
+                                Text("已处理", color = skin.accent, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
+                            }
+                        } else {
+                            Box(Modifier.height(20.dp).background(skin.accentSoft, CircleShape).padding(horizontal = 7.dp), contentAlignment = Alignment.Center) {
+                                Text("未处理", color = skin.accent, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
+                            }
+                        }
+                        Spacer(Modifier.weight(1f))
+                        Text(f.createdAt.dateText(), color = skin.muted, fontSize = 11.sp)
+                    }
+                    Text(f.content, color = skin.ink, fontSize = 14.sp, lineHeight = 22.sp)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        AdminActionButton(if (f.status == 1) "恢复未处理" else "标为已处理", skin, enabled = !busy) {
+                            if (busy) return@AdminActionButton
+                            busy = true; error = ""
+                            scope.launch {
+                                try { Api.handleFeedback(f.id, if (f.status == 1) 0 else 1); load() }
+                                catch (e: ApiException) { error = e.message ?: "操作失败" } catch (e: Exception) { error = "操作失败，稍后再试" }
+                                busy = false
+                            }
+                        }
+                        AdminActionButton("删除", skin, danger = true, enabled = !busy) {
+                            if (busy) return@AdminActionButton
+                            busy = true; error = ""
+                            scope.launch {
+                                try { Api.deleteFeedback(f.id); load() }
+                                catch (e: ApiException) { error = e.message ?: "删除失败" } catch (e: Exception) { error = "删除失败，稍后再试" }
+                                busy = false
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        Spacer(Modifier.height(16.dp))
     }
 }

@@ -222,6 +222,13 @@ struct ProfileView: View {
     private var actionRows: some View {
         VStack(spacing: 0) {
             NavigationLink {
+                FeedbackView()
+            } label: {
+                rowLabel(icon: "bubble.left", title: "意见反馈", color: Theme.ink, iconColor: Theme.accent)
+            }
+            .buttonStyle(.plain)
+            Rectangle().fill(Theme.line).frame(height: 1).padding(.leading, 52)
+            NavigationLink {
                 ShareView()
             } label: {
                 rowLabel(icon: "square.and.arrow.up", title: "分享给朋友", color: Theme.ink, iconColor: Theme.accent)

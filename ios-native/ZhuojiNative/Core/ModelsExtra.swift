@@ -337,6 +337,7 @@ struct CopyRecipeRequest: Encodable {
     let servings: String
     let time: String
     let imageIds: [String]
+    let aiCover: String
     let copyOf: String
     let fromName: String
 }

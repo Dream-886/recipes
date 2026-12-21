@@ -608,7 +608,7 @@ struct AdminView: View {
     }
 
     private var adminActionSet: Set<String> {
-        ["user.update", "user.delete", "recipe.hide", "recipe.restore", "notice.send", "notice.clear", "settings.update", "title.add", "title.delete"]
+        ["user.update", "user.delete", "recipe.hide", "recipe.restore", "notice.send", "notice.clear", "settings.update", "title.add", "title.delete", "feedback.handle", "feedback.delete"]
     }
 
     private var filteredLogs: [AuditLog] {
@@ -649,6 +649,9 @@ struct AdminView: View {
             "settings.update": "修改站点设置",
             "title.add": "新增称号",
             "title.delete": "删除称号",
+            "feedback.submit": "提交意见反馈",
+            "feedback.handle": "处理意见反馈",
+            "feedback.delete": "删除意见反馈",
             "auth.register": "注册账号",
             "auth.login": "登录",
             "auth.recover": "恢复码重设密码",

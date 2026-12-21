@@ -420,7 +420,8 @@ object Api {
             .put("ingredients", JSONArray(recipe.ingredients.map { JSONObject().put("name", it.name).put("amount", it.amount) }))
             .put("steps", JSONArray(recipe.steps)).put("tags", JSONArray(recipe.tags))
             .put("notes", recipe.notes).put("servings", recipe.servings).put("time", recipe.time)
-            .put("imageIds", JSONArray(recipe.imageIds)).put("copyOf", recipe.id).put("fromName", recipe.authorName)
+            .put("imageIds", JSONArray(recipe.imageIds)).put("aiCover", recipe.aiCover)
+            .put("copyOf", recipe.id).put("fromName", recipe.authorName)
         val res = put("/api/recipes/" + URLEncoder.encode(id, "UTF-8"), body, 60)
         return res.optJSONObject("recipe")?.let(::parseRecipe)
     }
@@ -436,6 +437,13 @@ object Api {
 
     suspend fun updateProfile(nick: String, avatar: String, title: String): ApiUser? =
         parseUser(post("/api/auth/profile", JSONObject().put("nick", nick).put("avatar", avatar).put("title", title)).optJSONObject("user"))
+}
+
+data class FeedbackItem(
+    val id: String, val userId: String, val content: String, val status: Int,
+    val createdAt: Double, val handledAt: Double, val userNick: String, val username: String
+) {
+    val display: String get() = userNick.ifEmpty { if (username.isNotEmpty()) "@$username" else "用户" }
 }
 
 data class BlockedUser(val userId: String, val nick: String, val username: String) {
@@ -467,6 +475,19 @@ suspend fun Api.blockUser(userId: String) {
 }
 suspend fun Api.unblockUser(userId: String) {
     delete("/api/blocks/$userId")
+}
+suspend fun Api.submitFeedback(content: String) {
+    post("/api/feedback", JSONObject().put("content", content))
+}
+suspend fun Api.loadAdminFeedback(): List<FeedbackItem> =
+    get("/api/admin/feedback").arr("list").objs().map {
+        FeedbackItem(it.s("id"), it.s("userId"), it.s("content"), it.i("status"), it.d("createdAt"), it.d("handledAt"), it.s("userNick"), it.s("username"))
+    }
+suspend fun Api.handleFeedback(id: String, status: Int) {
+    post("/api/admin/feedback/$id", JSONObject().put("status", status))
+}
+suspend fun Api.deleteFeedback(id: String) {
+    delete("/api/admin/feedback/$id")
 }
 suspend fun Api.adminReports(): JSONObject = get("/api/admin/reports")
 suspend fun Api.handleReport(id: String, action: String, hideRecipe: Boolean) {

@@ -52,6 +52,7 @@ extension APIClient {
             servings: recipe.servings,
             time: recipe.time,
             imageIds: recipe.imageIds,
+            aiCover: recipe.aiCover,
             copyOf: recipe.id,
             fromName: recipe.authorName
         )

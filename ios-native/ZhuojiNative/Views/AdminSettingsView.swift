@@ -20,6 +20,10 @@ struct AdminSettingsHubView: View {
                 hubLink(icon: "info.circle", title: "内容") {
                     ContentSettingsView()
                 }
+                divider
+                hubLink(icon: "doc.text", title: "意见反馈") {
+                    FeedbackSettingsView()
+                }
             }
             .background(Theme.card)
             .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))

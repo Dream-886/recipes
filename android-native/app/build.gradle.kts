@@ -6,6 +6,7 @@ plugins {
 
 val zhuojiVersion = (project.findProperty("zhuojiVersion") as String?) ?: "1.0.1"
 val zhuojiVersionCode = (project.findProperty("zhuojiVersionCode") as String?)?.toIntOrNull() ?: 1
+val releaseKeystoreB64 = System.getenv("ANDROID_KEYSTORE_BASE64")
 
 android {
     namespace = "cloud.aiyz.zhuoji.nativeapp"
@@ -19,9 +20,26 @@ android {
         versionName = zhuojiVersion
     }
 
+    signingConfigs {
+        if (!releaseKeystoreB64.isNullOrBlank()) {
+            create("release") {
+                val ksFile = layout.buildDirectory.file("signing/zhuoji-release.jks").get().asFile
+                ksFile.parentFile.mkdirs()
+                ksFile.writeBytes(java.util.Base64.getDecoder().decode(releaseKeystoreB64))
+                storeFile = ksFile
+                storePassword = System.getenv("ANDROID_KEYSTORE_PASSWORD") ?: ""
+                keyAlias = System.getenv("ANDROID_KEY_ALIAS") ?: "zhuoji"
+                keyPassword = System.getenv("ANDROID_KEY_PASSWORD") ?: System.getenv("ANDROID_KEYSTORE_PASSWORD") ?: ""
+            }
+        }
+    }
     buildTypes {
         release {
             isMinifyEnabled = false
+            if (!releaseKeystoreB64.isNullOrBlank()) signingConfig = signingConfigs.getByName("release")
+        }
+        if (!releaseKeystoreB64.isNullOrBlank()) {
+            getByName("debug") { signingConfig = signingConfigs.getByName("release") }
         }
     }
     compileOptions {

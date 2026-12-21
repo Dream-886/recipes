@@ -33,32 +33,37 @@ jobs:
           echo "ZHUOJI_VERSION=$VERSION" >> "$GITHUB_ENV"
           echo "ZHUOJI_VERSION_CODE=$CODE" >> "$GITHUB_ENV"
 
-      - name: Build debug APK
+      - name: Build signed release APK
         working-directory: android-native
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           set -e
-          gradle assembleDebug --no-daemon -PzhuojiVersionCode="$ZHUOJI_VERSION_CODE"
-          APK=$(find app/build/outputs/apk/debug -name '*.apk' | head -1)
+          gradle assembleRelease --no-daemon -PzhuojiVersionCode="$ZHUOJI_VERSION_CODE"
+          APK=$(find app/build/outputs/apk/release -name '*.apk' | head -1)
           echo "APK: $APK"
-          cp "$APK" ZhuojiNative-android-debug.apk
-          ls -lh ZhuojiNative-android-debug.apk
+          cp "$APK" ZhuojiNative-android.apk
+          ls -lh ZhuojiNative-android.apk
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
-          name: ZhuojiNative-android-debug-apk
-          path: android-native/ZhuojiNative-android-debug.apk
+          name: ZhuojiNative-android-apk
+          path: android-native/ZhuojiNative-android.apk
 
       - name: Publish to GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -e
-          APK="android-native/ZhuojiNative-android-debug.apk"
-          VERSIONED="android-native/ZhuojiNative-android-${ZHUOJI_VERSION}-debug.apk"
+          APK="android-native/ZhuojiNative-android.apk"
+          VERSIONED="android-native/ZhuojiNative-android-${ZHUOJI_VERSION}.apk"
           cp "$APK" "$VERSIONED"
           if ! gh release view android-native-test >/dev/null 2>&1; then
             gh release create android-native-test --title "灼记 Android" --notes "灼记 Android 原生正式版 APK，可直接安装。功能与 iOS 版对齐，数据接口 app.aiyz.cloud。"
           fi
           gh release edit android-native-test --title "灼记 Android" --notes "灼记 Android 原生正式版 APK，可直接安装。功能与 iOS 版对齐，数据接口 app.aiyz.cloud。" >/dev/null 2>&1 || true
-          gh release upload android-native-test "$APK#ZhuojiNative-android-debug.apk" "$VERSIONED#ZhuojiNative-android-${ZHUOJI_VERSION}-debug.apk" --clobber
+          gh release upload android-native-test "$APK#ZhuojiNative-android.apk" "$VERSIONED#ZhuojiNative-android-${ZHUOJI_VERSION}.apk" --clobber

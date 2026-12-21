@@ -381,6 +381,20 @@ fun SfIcon(
                 roundRect(6.6f, 4.8f, 10f, 19.2f, 1.3f, fill = true)
                 roundRect(14f, 4.8f, 17.4f, 19.2f, 1.3f, fill = true)
             }
+            "message" -> {
+                path {
+                    moveTo(4.2f * s, 5f * s)
+                    lineTo(19.8f * s, 5f * s)
+                    lineTo(19.8f * s, 16.2f * s)
+                    lineTo(11.4f * s, 16.2f * s)
+                    lineTo(7f * s, 19.8f * s)
+                    lineTo(7f * s, 16.2f * s)
+                    lineTo(4.2f * s, 16.2f * s)
+                    close()
+                }
+                line(8.4f, 9.4f, 15.6f, 9.4f)
+                line(8.4f, 12.6f, 13.4f, 12.6f)
+            }
             "megaphone" -> {
                 path {
                     moveTo(4f * s, 9.6f * s)

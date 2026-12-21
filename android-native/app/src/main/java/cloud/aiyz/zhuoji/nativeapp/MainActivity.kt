@@ -56,6 +56,7 @@ sealed interface Screen {
     data object Points : Screen
     data object Notifications : Screen
     data object Settings : Screen
+    data object Feedback : Screen
     data object Changelog : Screen
     data object BlockedUsers : Screen
     data class Admin(val reloadKey: Int) : Screen
@@ -212,8 +213,10 @@ private fun AppNav() {
                             onSettings = { push(Screen.Settings) },
                             onAdmin = { push(Screen.Admin(adminReload)) },
                             onPoints = { push(Screen.Points) },
-                            onShare = { push(Screen.Share) }
+                            onShare = { push(Screen.Share) },
+                            onFeedback = { push(Screen.Feedback) }
                         )
+                        Screen.Feedback -> FeedbackScreen(onBack = { pop() })
                         Screen.EditProfile -> EditProfileScreen(onBack = { pop() })
                         Screen.Points -> PointsScreen(onBack = { pop() })
                         Screen.Notifications -> NotificationsScreen(onBack = { pop() })

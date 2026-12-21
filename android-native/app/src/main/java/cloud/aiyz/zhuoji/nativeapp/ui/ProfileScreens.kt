@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -39,7 +40,8 @@ fun ProfileScreen(
     onSettings: () -> Unit,
     onAdmin: () -> Unit,
     onPoints: () -> Unit,
-    onShare: () -> Unit
+    onShare: () -> Unit,
+    onFeedback: () -> Unit
 ) {
     val skin = LocalSkin.current
     val scope = rememberCoroutineScope()
@@ -143,6 +145,8 @@ fun ProfileScreen(
                     }
                     // 其他
                     Column(Modifier.fillMaxWidth().lineCard(skin, 18.dp)) {
+                        ProfileRow("意见反馈", "message", skin, onClick = onFeedback)
+                        RowLine(skin)
                         ProfileRow("分享给朋友", "square.and.arrow.up", skin, onClick = onShare)
                         RowLine(skin)
                         ProfileRow("退出登录", "rectangle.portrait.and.arrow.right", skin, tint = skin.danger, onClick = { showLogout = true })
@@ -568,6 +572,66 @@ fun NotificationsScreen(onBack: () -> Unit) {
                     }
                 }
             }
+            }
+        }
+    }
+}
+
+@Composable
+fun FeedbackScreen(onBack: () -> Unit) {
+    val skin = LocalSkin.current
+    val scope = rememberCoroutineScope()
+    var content by remember { mutableStateOf("") }
+    var sending by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf("") }
+    var sent by remember { mutableStateOf(false) }
+    SkinBackground {
+        Column(Modifier.fillMaxSize()) {
+            ScreenHeader(title = "意见反馈", backLabel = "我的", onBack = onBack)
+            Column(
+                Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                BasicTextField(
+                    value = content,
+                    onValueChange = { content = it; if (it.length > 2000) content = it.take(2000); sent = false },
+                    textStyle = androidx.compose.ui.text.TextStyle(color = skin.ink, fontSize = 15.sp, lineHeight = 22.sp),
+                    cursorBrush = androidx.compose.ui.graphics.SolidColor(skin.accent),
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 150.dp)
+                        .background(skin.card, RoundedCornerShape(14.dp))
+                        .border(1.dp, skin.line, RoundedCornerShape(14.dp))
+                        .padding(12.dp),
+                    decorationBox = { inner ->
+                        Box(Modifier.fillMaxSize()) {
+                            if (content.isEmpty()) {
+                                Text("写下你的意见或建议…", color = skin.muted.copy(alpha = 0.75f), fontSize = 15.sp, lineHeight = 22.sp)
+                            }
+                            inner()
+                        }
+                    }
+                )
+                if (error.isNotEmpty()) Text(error, color = skin.danger, fontSize = 13.sp)
+                if (sent) Text("已提交反馈，谢谢你的建议！", color = skin.accent, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                PressBox(onClick = {
+                    if (sending) return@PressBox
+                    val text = content.trim()
+                    if (text.isEmpty()) { error = "先写点内容再提交"; return@PressBox }
+                    error = ""; sending = true
+                    scope.launch {
+                        try {
+                            Api.submitFeedback(text)
+                            content = ""; sent = true
+                            toast("已提交反馈")
+                        } catch (e: ApiException) { error = e.message ?: "提交失败，稍后再试" }
+                        catch (e: Exception) { error = "提交失败，稍后再试" }
+                        sending = false
+                    }
+                }, modifier = Modifier.fillMaxWidth(), pressedScale = 0.985f) {
+                    Box(
+                        Modifier.fillMaxWidth().height(48.dp).background(if (sending) skin.muted.copy(alpha = 0.45f) else skin.accent, RoundedCornerShape(14.dp)),
+                        contentAlignment = Alignment.Center
+                    ) { Text(if (sending) "提交中…" else "提交反馈", color = skin.onAccent, fontSize = 15.sp, fontWeight = FontWeight.SemiBold) }
+                }
             }
         }
     }

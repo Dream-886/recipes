@@ -2555,12 +2555,33 @@ async function saveRecipe(request, env, user, pathId) {
   const title = str(body.title, MAX_TITLE) || '未命名菜谱';
   const now = Date.now();
   const createdAt = Number(body.createdAt) || now;
-  const imageIds = Array.isArray(body.imageIds) ? body.imageIds.slice(0, 12) : [];
+  let imageIds = Array.isArray(body.imageIds) ? body.imageIds.slice(0, 12) : [];
   const steps = Array.isArray(body.steps) ? body.steps : [];
   // 从菜谱广场「添加到我的菜谱库」是复制，不是原创，所以不给积分。
   const isCopy = Boolean(body.copyOf);
   const fromId = isCopy ? str(body.copyOf, 80) : str(body.fromId, 80);
   const fromName = isCopy ? str(body.fromName, 40) : str(body.fromName, 40);
+  // 复制时把原菜谱的照片和 AI 配图一起带过来，不用再手动补图。
+  let copiedCover = '';
+  if (isCopy && fromId) {
+    const source = await env.DB.prepare('SELECT image_ids, ai_cover FROM recipes WHERE id = ?1').bind(fromId).first();
+    if (source) {
+      if (!imageIds.length) {
+        const sourceImages = parse(source.image_ids, []);
+        if (Array.isArray(sourceImages)) imageIds = sourceImages.slice(0, 12);
+      }
+      const rawCover = source.ai_cover || '';
+      const coverKey = String(rawCover).match(/\/api\/photos\/([a-zA-Z0-9]+)/);
+      if (coverKey) copiedCover = `${new URL(request.url).origin}/api/photos/${coverKey[1]}`;
+      else if (/^https?:\/\//.test(rawCover)) copiedCover = rawCover;
+    }
+  }
+  if (!copiedCover && isCopy) {
+    const bodyCover = str(body.aiCover, 500);
+    const coverKey = bodyCover.match(/\/api\/photos\/([a-zA-Z0-9]+)/);
+    if (coverKey) copiedCover = `${new URL(request.url).origin}/api/photos/${coverKey[1]}`;
+    else if (/^https?:\/\//.test(bodyCover)) copiedCover = bodyCover;
+  }
 
   await env.DB.prepare(
     `INSERT INTO recipes (id, title, ingredients, steps, tags, notes, servings, time, image_ids, created_at, updated_at, contributor, deleted, author_id, author_name, from_id, from_name)
@@ -2589,6 +2610,10 @@ async function saveRecipe(request, env, user, pathId) {
       fromName,
     )
     .run();
+
+  if (isCopy && copiedCover) {
+    await env.DB.prepare('UPDATE recipes SET ai_cover = ?2 WHERE id = ?1').bind(id, copiedCover).run();
+  }
 
   if (!existing && !isCopy) {
     let gain = POINTS.recipe;
@@ -2705,6 +2730,7 @@ async function ensureExtraTables(env) {
     env.DB.prepare('CREATE TABLE IF NOT EXISTS user_phones (phone TEXT PRIMARY KEY, user_id TEXT NOT NULL UNIQUE, created_at INTEGER NOT NULL)'),
     env.DB.prepare('CREATE TABLE IF NOT EXISTS content_reports (id TEXT PRIMARY KEY, recipe_id TEXT NOT NULL, reporter_id TEXT NOT NULL, target_user_id TEXT, reason TEXT NOT NULL, detail TEXT NOT NULL DEFAULT \'\', status INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL, handled_at INTEGER, handled_by TEXT)'),
     env.DB.prepare('CREATE TABLE IF NOT EXISTS user_blocks (user_id TEXT NOT NULL, blocked_user_id TEXT NOT NULL, created_at INTEGER NOT NULL, PRIMARY KEY (user_id, blocked_user_id))'),
+    env.DB.prepare('CREATE TABLE IF NOT EXISTS feedbacks (id TEXT PRIMARY KEY, user_id TEXT NOT NULL, content TEXT NOT NULL, status INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL, handled_at INTEGER, handled_by TEXT)'),
   ]);
   extraTablesReady = true;
 }
@@ -3029,6 +3055,51 @@ async function adminHandleReport(request, env, me, id) {
   return json({ ok: true });
 }
 
+async function submitFeedback(request, env, user) {
+  await ensureExtraTables(env);
+  const body = (await request.json().catch(() => null)) || {};
+  const content = str(body.content, 2000).trim();
+  if (!content) return json({ error: '反馈内容不能为空' }, 400);
+  const gate = await throttle(env, `feedback:${user.id}`, 20, 3600000);
+  if (!gate.ok) return tooMany(3600);
+  const id = `fb_${crypto.randomUUID()}`;
+  const now = Date.now();
+  await env.DB.prepare('INSERT INTO feedbacks (id, user_id, content, status, created_at) VALUES (?1, ?2, ?3, 0, ?4)')
+    .bind(id, user.id, content, now)
+    .run();
+  await audit(env, request, user, 'feedback.submit', content.slice(0, 40));
+  return json({ ok: true, id });
+}
+
+async function adminListFeedback(env) {
+  await ensureExtraTables(env);
+  const rows = await env.DB.prepare(
+    `SELECT f.id, f.user_id AS userId, f.content, f.status, f.created_at AS createdAt,
+            f.handled_at AS handledAt, u.nick AS userNick, u.username AS username, u.avatar AS avatar
+     FROM feedbacks f LEFT JOIN users u ON u.id = f.user_id
+     ORDER BY f.status ASC, f.created_at DESC LIMIT 200`,
+  ).all();
+  return json({ list: rows.results || [] });
+}
+
+async function adminHandleFeedback(request, env, me, id) {
+  await ensureExtraTables(env);
+  const row = await env.DB.prepare('SELECT * FROM feedbacks WHERE id = ?1').bind(id).first();
+  if (!row) return json({ error: '没有这条反馈' }, 404);
+  if (request.method === 'DELETE') {
+    await env.DB.prepare('DELETE FROM feedbacks WHERE id = ?1').bind(id).run();
+    await audit(env, request, me, 'feedback.delete', str(row.content, 40));
+    return json({ ok: true });
+  }
+  const body = (await request.json().catch(() => null)) || {};
+  const status = Number(body.status) === 1 ? 1 : 0;
+  await env.DB.prepare('UPDATE feedbacks SET status = ?2, handled_at = ?3, handled_by = ?4 WHERE id = ?1')
+    .bind(id, status, Date.now(), me.id)
+    .run();
+  await audit(env, request, me, 'feedback.handle', str(row.content, 40), status === 1 ? '标为已处理' : '恢复未处理');
+  return json({ ok: true });
+}
+
 const LEGAL_CSS = `body{margin:0;background:#faf5ec;color:#2b211b;font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;line-height:1.85}main{max-width:760px;margin:0 auto;padding:32px 20px 60px}h1{font-family:Georgia,"Songti SC",serif;font-size:28px;margin:0 0 6px}h2{font-size:17px;margin:26px 0 8px}p,li{font-size:14px;color:#4a423a}ul{padding-left:20px}.meta{font-size:12px;color:#8a7c72;margin-bottom:24px}a{color:#c05621}.box{background:#fffdf9;border:1px solid #e7dfd3;border-radius:14px;padding:16px 18px;margin:16px 0}footer{margin-top:36px;font-size:12px;color:#8a7c72}`;
 const PRIVACY_HTML = `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>灼记隐私政策</title><style>${LEGAL_CSS}</style></head><body><main>
 <h1>灼记隐私政策</h1><div class="meta">更新日期：2026 年 12 月 19 日 · 生效日期：2026 年 12 月 19 日</div>
@@ -3180,6 +3251,12 @@ async function handle(request, env) {
           .bind(user.id, id, Date.now())
           .run();
         return json({ ok: true, unread: await unreadCount(env, user) });
+      }
+
+      // 意见反馈：用户提交，管理员在后台查看处理。
+      if (path === '/api/feedback' && request.method === 'POST') {
+        if (!user) return unauthorized();
+        return submitFeedback(request, env, user);
       }
 
       // 通知收件箱：公告 + 只发给自己的账号消息，按时间倒序。
@@ -3351,6 +3428,9 @@ async function handle(request, env) {
         if (path === '/api/admin/overview' && request.method === 'GET') return json(await adminOverview(env));
         if (path === '/api/admin/audit' && request.method === 'GET') return adminAuditList(env);
         if (path === '/api/admin/reports' && request.method === 'GET') return adminListReports(env);
+        if (path === '/api/admin/feedback' && request.method === 'GET') return adminListFeedback(env);
+        const adminFeedbackMatch = path.match(/^\/api\/admin\/feedback\/([^/]+)$/);
+        if (adminFeedbackMatch && (request.method === 'POST' || request.method === 'DELETE')) return adminHandleFeedback(request, env, user, decodeURIComponent(adminFeedbackMatch[1]));
         const adminReportMatch = path.match(/^\/api\/admin\/reports\/([^/]+)$/);
         if (adminReportMatch && request.method === 'POST') return adminHandleReport(request, env, user, decodeURIComponent(adminReportMatch[1]));
         if (path === '/api/admin/ai/quota' && request.method === 'GET') return aiQuota(env);
@@ -3552,9 +3632,72 @@ function siteResponse(request, url) {
   return new Response(request.method === 'HEAD' ? null : payload, { status: 200, headers });
 }
 
+// ── 安装包下载镜像 ──────────────────────────────────────────
+// GitHub 的 Release 链接在国内经常被拦或重置；这里由 Worker 从 GitHub 取包再回给浏览器，
+// 用户只需要访问 app.aiyz.cloud/download/...。
+const GH_RELEASE = 'https://github.com/Dream-886/recipes/releases/download';
+function downloadProxy(request, url) {
+  if (request.method !== 'GET' && request.method !== 'HEAD') return null;
+  let target = null;
+  let fallback = null;
+  let filename = '';
+  if (url.pathname === '/download/android-latest.apk') {
+    target = `${GH_RELEASE}/android-native-test/ZhuojiNative-android.apk`;
+    fallback = `${GH_RELEASE}/android-native-test/ZhuojiNative-android-debug.apk`;
+    filename = 'ZhuojiNative-android-latest.apk';
+  } else if (url.pathname === '/download/ios-latest.ipa') {
+    target = `${GH_RELEASE}/ios-native-test/ZhuojiNative-unsigned.ipa`;
+    filename = 'ZhuojiNative-ios-latest.ipa';
+  } else if (url.pathname.startsWith('/download/android/')) {
+    const name = decodeURIComponent(url.pathname.slice('/download/android/'.length));
+    if (!/^ZhuojiNative-[A-Za-z0-9._-]+\.apk$/.test(name)) return new Response('Not found', { status: 404 });
+    target = `${GH_RELEASE}/android-native-test/${name}`;
+    filename = name;
+  } else if (url.pathname.startsWith('/download/ios/')) {
+    const name = decodeURIComponent(url.pathname.slice('/download/ios/'.length));
+    if (!/^ZhuojiNative-[A-Za-z0-9._-]+\.ipa$/.test(name)) return new Response('Not found', { status: 404 });
+    target = `${GH_RELEASE}/ios-native-test/${name}`;
+    filename = name;
+  }
+  if (!target) return null;
+  return (async () => {
+    try {
+      const fetchUpstream = (u) => fetch(u, {
+        method: 'GET',
+        redirect: 'follow',
+        headers: { 'user-agent': 'Zhuoji-Download-Mirror/1.0', accept: '*/*' },
+      });
+      let upstream = await fetchUpstream(target);
+      if (!upstream.ok && fallback) upstream = await fetchUpstream(fallback);
+      if (!upstream.ok) {
+        return new Response(`安装包暂时取不到（上游 ${upstream.status}），稍后再试`, {
+          status: 502,
+          headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' },
+        });
+      }
+      const headers = new Headers();
+      const isApk = filename.toLowerCase().endsWith('.apk');
+      headers.set('content-type', isApk ? 'application/vnd.android.package-archive' : 'application/octet-stream');
+      headers.set('content-disposition', `attachment; filename="${filename}"; filename*=UTF-8''${encodeURIComponent(filename)}`);
+      headers.set('cache-control', 'public, max-age=600');
+      headers.set('x-content-type-options', 'nosniff');
+      const len = upstream.headers.get('content-length');
+      if (len) headers.set('content-length', len);
+      return new Response(request.method === 'HEAD' ? null : upstream.body, { status: 200, headers });
+    } catch (e) {
+      return new Response('安装包暂时取不到，稍后再试', {
+        status: 502,
+        headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' },
+      });
+    }
+  })();
+}
+
 export default {
   async fetch(request, env) {
     const siteUrl = new URL(request.url);
+    const dl = downloadProxy(request, siteUrl);
+    if (dl) return dl;
     if (SITE_HOSTS.has(siteUrl.hostname) && !siteUrl.pathname.startsWith('/api/')) {
       return siteResponse(request, siteUrl);
     }
