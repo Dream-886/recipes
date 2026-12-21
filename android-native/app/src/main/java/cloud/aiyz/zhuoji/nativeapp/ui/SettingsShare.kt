@@ -136,10 +136,6 @@ fun SettingsScreen(onBack: () -> Unit, onOpenChangelog: () -> Unit, onOpenBlackl
                 if (status.isNotEmpty()) {
                     Text(status, color = skin.muted, fontSize = 13.sp, modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center)
                 }
-                Column(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text("灼记原生 ${pkg.versionName} ($build)", color = skin.muted, fontSize = 12.sp)
-                    Text("数据接口 api.aiyz.cloud", color = skin.muted.copy(alpha = 0.75f), fontSize = 11.sp)
-                }
             }
         }
     }

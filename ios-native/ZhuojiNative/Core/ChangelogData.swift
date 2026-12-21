@@ -9,6 +9,15 @@ struct ChangelogEntry: Identifiable {
 
 let ZHUOJI_CHANGELOG: [ChangelogEntry] = [
     ChangelogEntry(
+        version: "2.0.0",
+        time: "2026-12-21 14:30",
+        items: [
+            "灼记 iOS 正式版：应用名称统一为「灼记」，不再带「原生」「预览版」字样。",
+            "去掉登录页、「我的」页和设置页底部的小字（版本号/接口说明），版本号仍可在「设置 → 关于」和「更新日志」里查看。",
+            "页面切换、登录与统计刷新等逻辑本版保持稳定。"
+        ]
+    ),
+    ChangelogEntry(
         version: "1.3.9",
         time: "2026-12-20 00:52",
         items: [

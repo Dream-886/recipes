@@ -185,16 +185,12 @@ fun LoginScreen() {
                     if (mode == "register" && AuthStore.regMode != "open") {
                         Text(if (AuthStore.regMode == "review") "注册后需要管理员审核才能使用" else "需要邀请码才能注册", color = skin.muted, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
                     }
-                    val ctx = LocalContext.current
-                    val pkg = remember { ctx.packageManager.getPackageInfo(ctx.packageName, 0) }
-                    val versionCode = if (android.os.Build.VERSION.SDK_INT >= 28) pkg.longVersionCode else @Suppress("DEPRECATION") pkg.versionCode.toLong()
                     val uriHandler = LocalUriHandler.current
                     Row(Modifier.padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
                         PressBox(onClick = { uriHandler.openUri("https://app.aiyz.cloud/terms.html") }, pressedScale = 0.96f) { Text("《用户协议》", color = skin.muted, fontSize = 12.sp) }
                         Text("和", color = skin.muted, fontSize = 12.sp)
                         PressBox(onClick = { uriHandler.openUri("https://app.aiyz.cloud/privacy.html") }, pressedScale = 0.96f) { Text("《隐私政策》", color = skin.muted, fontSize = 12.sp) }
                     }
-                    Text("灼记原生 ${pkg.versionName} ($versionCode)", color = skin.muted.copy(alpha = 0.7f), fontSize = 11.sp, modifier = Modifier.padding(top = 10.dp))
                     Spacer(Modifier.height(40.dp))
                 }
             }

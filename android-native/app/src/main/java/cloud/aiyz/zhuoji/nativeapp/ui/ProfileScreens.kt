@@ -148,12 +148,6 @@ fun ProfileScreen(
                         ProfileRow("退出登录", "rectangle.portrait.and.arrow.right", skin, tint = skin.danger, onClick = { showLogout = true })
                     }
                 }
-                Column(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    val pkg = ctx.packageManager.getPackageInfo(ctx.packageName, 0)
-                    val code = if (android.os.Build.VERSION.SDK_INT >= 28) pkg.longVersionCode else @Suppress("DEPRECATION") pkg.versionCode.toLong()
-                    Text("灼记原生 ${pkg.versionName} ($code)", color = skin.muted, fontSize = 12.sp, fontWeight = FontWeight.Medium)
-                    Text("界面 Jetpack Compose · 数据接口 api.aiyz.cloud", color = skin.muted.copy(alpha = 0.75f), fontSize = 11.sp)
-                }
             }
             }
         }

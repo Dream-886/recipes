@@ -171,16 +171,6 @@ struct SettingsView: View {
                             .frame(maxWidth: .infinity, alignment: .center)
                     }
 
-                    VStack(spacing: 4) {
-                        Text("灼记原生 \(AppInfo.versionText)")
-                            .font(.system(size: 12))
-                            .foregroundStyle(Theme.muted)
-                        Text("数据接口 api.aiyz.cloud")
-                            .font(.system(size: 11))
-                            .foregroundStyle(Theme.muted.opacity(0.75))
-                    }
-                    .frame(maxWidth: .infinity)
-                    .padding(.top, 4)
                 }
                 .padding(16)
                 .padding(.bottom, 24)

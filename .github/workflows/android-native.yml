@@ -58,6 +58,7 @@ jobs:
           VERSIONED="android-native/ZhuojiNative-android-${ZHUOJI_VERSION}-debug.apk"
           cp "$APK" "$VERSIONED"
           if ! gh release view android-native-test >/dev/null 2>&1; then
-            gh release create android-native-test --title "灼记原生 Android 预览包（Kotlin Compose）" --notes "原生 Kotlin + Jetpack Compose 版 APK，调试签名可直接安装。功能与 iOS 原生版对齐，数据接 api.aiyz.cloud。"
+            gh release create android-native-test --title "灼记 Android" --notes "灼记 Android 原生正式版 APK，可直接安装。功能与 iOS 版对齐，数据接口 app.aiyz.cloud。"
           fi
+          gh release edit android-native-test --title "灼记 Android" --notes "灼记 Android 原生正式版 APK，可直接安装。功能与 iOS 版对齐，数据接口 app.aiyz.cloud。" >/dev/null 2>&1 || true
           gh release upload android-native-test "$APK#ZhuojiNative-android-debug.apk" "$VERSIONED#ZhuojiNative-android-${ZHUOJI_VERSION}-debug.apk" --clobber

@@ -160,10 +160,6 @@ struct LoginView: View {
                     .font(.system(size: 12))
                     .foregroundStyle(Theme.muted)
                     .padding(.top, 14)
-                    Text("灼记原生 \(AppInfo.versionText)")
-                        .font(.system(size: 11))
-                        .foregroundStyle(Theme.muted.opacity(0.7))
-                        .padding(.top, 10)
                     Spacer(minLength: 40)
                 }
                 .padding(.horizontal, 24)

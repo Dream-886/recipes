@@ -17,7 +17,7 @@ targets:
     info:
       path: ZhuojiNative/Info.plist
       properties:
-        CFBundleDisplayName: 灼记原生
+        CFBundleDisplayName: 灼记
         CFBundleDevelopmentRegion: zh-Hans
         CFBundleLocalizations:
           - zh-Hans
@@ -38,7 +38,7 @@ targets:
         PRODUCT_NAME: Zhuoji
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         TARGETED_DEVICE_FAMILY: "1"
-        MARKETING_VERSION: "1.3.9"
+        MARKETING_VERSION: "2.0.0"
         CURRENT_PROJECT_VERSION: "1"
         SWIFT_VERSION: "5.0"
         ENABLE_USER_SCRIPT_SANDBOXING: NO

@@ -27,7 +27,6 @@ struct ProfileView: View {
                             accountRows
                             actionRows
                         }
-                        footer
                     }
                     .padding(.horizontal, 16)
                     .padding(.bottom, 28)
@@ -278,17 +277,6 @@ struct ProfileView: View {
         .contentShape(Rectangle())
     }
 
-    private var footer: some View {
-        VStack(spacing: 6) {
-            Text("灼记原生 \(AppInfo.versionText)")
-                .font(.system(size: 12, weight: .medium))
-                .foregroundStyle(Theme.muted)
-            Text("界面 SwiftUI · 数据接口 api.aiyz.cloud")
-                .font(.system(size: 11))
-                .foregroundStyle(Theme.muted.opacity(0.75))
-        }
-        .padding(.top, 8)
-    }
 }
 
 struct PointsSheetView: View {
