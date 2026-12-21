@@ -9,6 +9,13 @@ struct ChangelogEntry: Identifiable {
 
 let ZHUOJI_CHANGELOG: [ChangelogEntry] = [
     ChangelogEntry(
+        version: "2.0.1",
+        time: "2026-12-21 15:50",
+        items: [
+            "修复 iOS 覆盖安装后仍显示旧版本的问题：版本号升级为 2.0.1，自签工具可以正常识别为新版本并覆盖安装；如需确认版本，可在「设置 → 关于 → 构建」查看本次构建号。"
+        ]
+    ),
+    ChangelogEntry(
         version: "2.0.0",
         time: "2026-12-21 14:30",
         items: [

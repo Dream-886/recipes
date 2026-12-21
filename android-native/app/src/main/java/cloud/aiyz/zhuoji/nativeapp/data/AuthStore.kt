@@ -237,6 +237,9 @@ object PasteParser {
 
 data class ChangelogEntry(val version: String, val time: String, val items: List<String>)
 val CHANGELOG = listOf(
+    ChangelogEntry("2.0.1", "2026-12-21", listOf(
+        "版本号同步升级为 2.0.1，与 iOS 端版本号保持一致；本次重新构建发布。"
+    )),
     ChangelogEntry("2.0.0", "2026-12-21", listOf(
         "灼记安卓正式版：应用名称统一为「灼记」，不再带「原生」「预览版」字样。",
         "去掉登录页、「我的」页和设置页底部的小字（版本号/接口说明），版本号仍可在「设置 → 关于」和「更新日志」里查看。",
