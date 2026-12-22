@@ -9,6 +9,15 @@ struct ChangelogEntry: Identifiable {
 
 let ZHUOJI_CHANGELOG: [ChangelogEntry] = [
     ChangelogEntry(
+        version: "2.0.2",
+        time: "2026-12-22 22:00",
+        items: [
+            "启动页改为「开屏海报」：默认暖纸手记显示竖排「一餐一味 / 尽在灼记」和胶囊「手记本味 · 好好吃饭」，配陶土色手绘下划线与横向细线。",
+            "后台原生风格切换为「墨夜鎏金」时，启动页自动变为黑金版：竖排「灶火不熄 / 手记常新」和胶囊「今日下厨 · 记一笔」，配金色手绘线与暖光。",
+            "启动入场按节拍依次出现：竖排文字、胶囊标签、手绘下划线与底部「灼记」；系统开启减弱动态效果时直接显示最终画面。"
+        ]
+    ),
+    ChangelogEntry(
         version: "2.0.1",
         time: "2026-12-21 15:50",
         items: [

@@ -237,6 +237,11 @@ object PasteParser {
 
 data class ChangelogEntry(val version: String, val time: String, val items: List<String>)
 val CHANGELOG = listOf(
+    ChangelogEntry("2.0.2", "2026-12-22", listOf(
+        "启动页改为「开屏海报」：默认暖纸手记显示竖排「一餐一味 / 尽在灼记」和胶囊「手记本味 · 好好吃饭」，配陶土色手绘下划线与横向细线。",
+        "后台原生风格切换为「墨夜鎏金」时，启动页自动变为黑金版：竖排「灶火不熄 / 手记常新」和胶囊「今日下厨 · 记一笔」，配金色手绘线与暖光。",
+        "启动入场按节拍依次出现：竖排文字、胶囊标签、手绘下划线与底部「灼记」；系统开启减弱动态效果时直接显示最终画面。"
+    )),
     ChangelogEntry("2.0.1", "2026-12-21", listOf(
         "版本号同步升级为 2.0.1，与 iOS 端版本号保持一致；本次重新构建发布。"
     )),

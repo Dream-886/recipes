@@ -116,13 +116,7 @@ private fun RootApp() {
         label = "root"
     ) { s ->
         when (s) {
-            0 -> SkinBackground {
-                Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                    Image(painterResource(R.mipmap.ic_launcher), "灼记", modifier = Modifier.size(84.dp).clip(RoundedCornerShape(20.dp)), contentScale = ContentScale.Crop)
-                    Text("灼记", color = skin.ink, fontSize = 34.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Serif, modifier = Modifier.padding(top = 18.dp))
-                    CircularProgressIndicator(color = skin.accent, strokeWidth = 2.dp, modifier = Modifier.padding(top = 18.dp).size(24.dp))
-                }
-            }
+            0 -> SplashPoster(Modifier.fillMaxSize())
             1 -> LoginScreen()
             else -> AppNav()
         }

@@ -11,7 +11,7 @@ struct RootView: View {
             SkinBackground()
             Group {
                 if !auth.ready {
-                    SplashView()
+                    SplashView(skinId: auth.nativeSkin)
                         .transition(.opacity)
                 } else if auth.user == nil {
                     LoginView()
@@ -34,22 +34,6 @@ struct RootView: View {
         .animation(reduceMotion ? nil : .easeInOut(duration: 0.3), value: auth.nativeSkin)
         .task {
             await auth.bootstrap()
-        }
-    }
-}
-
-struct SplashView: View {
-    var body: some View {
-        VStack(spacing: 18) {
-            Image("Logo")
-                .resizable()
-                .frame(width: 84, height: 84)
-                .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
-            Text("灼记")
-                .font(.system(size: 34, weight: .bold, design: .serif))
-                .foregroundStyle(Theme.ink)
-            ProgressView()
-                .tint(Theme.accent)
         }
     }
 }
