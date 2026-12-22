@@ -81,6 +81,14 @@ struct AppUpdatePayload: Encodable {
     let iosUrl: String
 }
 
+struct CarouselResponse: Codable {
+    let carousel: [CarouselSlide]?
+}
+
+struct CarouselSaveBody: Encodable {
+    let carousel: [CarouselSlidePayload]
+}
+
 struct TitleAddBody: Encodable {
     let name: String
     let adminOnly: Bool
@@ -251,9 +259,8 @@ struct CarouselSlide: Codable, Identifiable, Hashable {
     let tag: String?
     let title: String?
     let subtitle: String?
+    let content: String?
     let image: String?
-    let linkType: String?
-    let linkValue: String?
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -262,22 +269,18 @@ struct CarouselSlide: Codable, Identifiable, Hashable {
         tag = try? c.decodeIfPresent(String.self, forKey: .tag)
         title = try? c.decodeIfPresent(String.self, forKey: .title)
         subtitle = try? c.decodeIfPresent(String.self, forKey: .subtitle)
+        content = try? c.decodeIfPresent(String.self, forKey: .content)
         image = try? c.decodeIfPresent(String.self, forKey: .image)
-        linkType = try? c.decodeIfPresent(String.self, forKey: .linkType)
-        linkValue = try? c.decodeIfPresent(String.self, forKey: .linkValue)
     }
 
-    init(id: String, enabled: Bool = true, tag: String = "", title: String = "", subtitle: String = "", image: String = "", linkType: String = "none", linkValue: String = "") {
-        self.id = id; self.enabled = enabled; self.tag = tag; self.title = title; self.subtitle = subtitle; self.image = image; self.linkType = linkType; self.linkValue = linkValue
+    init(id: String, enabled: Bool = true, tag: String = "", title: String = "", subtitle: String = "", content: String = "", image: String = "") {
+        self.id = id; self.enabled = enabled; self.tag = tag; self.title = title; self.subtitle = subtitle; self.content = content; self.image = image
     }
 
-    enum CodingKeys: String, CodingKey { case id, enabled, tag, title, subtitle, image, linkType, linkValue }
+    enum CodingKeys: String, CodingKey { case id, enabled, tag, title, subtitle, content, image }
 
     var isOn: Bool { enabled != false }
-    var openURL: URL? {
-        guard linkType == "url", !(linkValue ?? "").isEmpty else { return nil }
-        return URL(string: linkValue ?? "")
-    }
+    var bodyText: String { content ?? "" }
 }
 
 struct SiteConfig: Codable {
@@ -319,15 +322,14 @@ struct CarouselSlidePayload: Encodable {
     let tag: String
     let title: String
     let subtitle: String
+    let content: String
     let image: String
-    let linkType: String
-    let linkValue: String
 }
 
 struct SiteConfigPayload: Encodable {
     let recommend: SiteRecommendPayload
     let activity: SiteActivityPayload
-    let carousel: [CarouselSlidePayload]
+    let carousel: [CarouselSlidePayload]?
 }
 
 struct SiteConfigSaveBody: Encodable {

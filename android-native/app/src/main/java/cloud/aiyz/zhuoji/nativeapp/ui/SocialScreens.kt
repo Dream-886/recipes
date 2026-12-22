@@ -14,9 +14,14 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -35,6 +40,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import cloud.aiyz.zhuoji.nativeapp.R
 import cloud.aiyz.zhuoji.nativeapp.data.*
 import coil.compose.AsyncImage
@@ -223,6 +230,11 @@ fun UserProfileScreen(
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
+    var menuOpen by remember { mutableStateOf(false) }
+    var showReport by remember { mutableStateOf(false) }
+    var reportReason by remember { mutableStateOf("") }
+    var reportDetail by remember { mutableStateOf("") }
+    var reportBusy by remember { mutableStateOf(false) }
 
     suspend fun load() {
         try {
@@ -239,7 +251,40 @@ fun UserProfileScreen(
 
     SkinBackground {
         Column(Modifier.fillMaxSize()) {
-            ScreenHeader(title = "个人主页", backLabel = "返回", onBack = onBack)
+            ScreenHeader(title = "个人主页", backLabel = "返回", onBack = onBack, actions = {
+                val u = user
+                if (u != null && !u.isMe && u.id != AuthStore.user?.id) {
+                    Box {
+                        PressBox(onClick = { menuOpen = true }, modifier = Modifier.size(34.dp), pressedScale = 0.94f) {
+                            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                SfIcon("ellipsis.circle", tint = skin.ink, size = 21.dp, strokeWidth = 1.8f)
+                            }
+                        }
+                        DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }, containerColor = skin.card) {
+                            DropdownMenuItem(text = { Text("举报该用户", color = skin.ink, fontSize = 14.sp) }, onClick = {
+                                menuOpen = false; reportReason = ""; reportDetail = ""; showReport = true
+                            })
+                            DropdownMenuItem(text = { Text("拉黑作者", color = skin.danger, fontSize = 14.sp) }, onClick = {
+                                menuOpen = false
+                                scope.launch {
+                                    try {
+                                        Api.post("/api/blocks", JSONObject().put("userId", userId))
+                                        toast("已拉黑 ${u.displayName}")
+                                    } catch (_: Exception) { toast("拉黑失败，稍后再试") }
+                                }
+                            })
+                            DropdownMenuItem(text = { Text("分享主页", color = skin.ink, fontSize = 14.sp) }, onClick = {
+                                menuOpen = false
+                                val intent = Intent(Intent.ACTION_SEND).apply {
+                                    type = "text/plain"
+                                    putExtra(Intent.EXTRA_TEXT, "https://app.aiyz.cloud")
+                                }
+                                try { ctx.startActivity(Intent.createChooser(intent, "分享主页")) } catch (_: Exception) {}
+                            })
+                        }
+                    }
+                }
+            })
             Column(
                 Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 28.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
@@ -292,27 +337,6 @@ fun UserProfileScreen(
                         PersonStatCell("${u.following}", "关注", skin, Modifier.weight(1f), onClick = { onOpenFollowing(userId) })
                     }
 
-                    Column(Modifier.fillMaxWidth().lineCard(skin, 18.dp)) {
-                        SocialMenuRow("举报该用户", "exclamationmark.triangle", skin, skin.ink) { toast("可以在意见反馈里提交对该用户的举报信息") }
-                        RowLine(skin)
-                        SocialMenuRow("拉黑作者", "hand.raised", skin, skin.ink) {
-                            scope.launch {
-                                try {
-                                    Api.post("/api/blocks", JSONObject().put("userId", userId))
-                                    toast("已拉黑 ${u.displayName}")
-                                } catch (_: Exception) { toast("拉黑失败，稍后再试") }
-                            }
-                        }
-                        RowLine(skin)
-                        SocialMenuRow("分享主页", "square.and.arrow.up", skin, skin.ink) {
-                            val intent = Intent(Intent.ACTION_SEND).apply {
-                                type = "text/plain"
-                                putExtra(Intent.EXTRA_TEXT, "https://app.aiyz.cloud")
-                            }
-                            try { ctx.startActivity(Intent.createChooser(intent, "分享主页")) } catch (_: Exception) {}
-                        }
-                    }
-
                     if (recipes.isNotEmpty()) {
                         Text("TA 的菜谱", color = skin.ink, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(horizontal = 2.dp))
                         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -329,10 +353,59 @@ fun UserProfileScreen(
     }
 }
 
+    if (showReport) {
+        val target = user
+        AlertDialog(
+            onDismissRequest = { if (!reportBusy) showReport = false },
+            containerColor = skin.card,
+            title = { Text("举报该用户", color = skin.ink, fontSize = 17.sp, fontWeight = FontWeight.SemiBold) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("举报 ${target?.displayName ?: "用户"}，提交后管理员会在后台处理并回复你。", color = skin.muted, fontSize = 12.5.sp)
+                    OutlinedTextField(
+                        value = reportReason, onValueChange = { reportReason = it.take(100) },
+                        label = { Text("举报原因（必填）") }, singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = reportDetail, onValueChange = { reportDetail = it.take(300) },
+                        label = { Text("补充说明（可选）") }, minLines = 2, maxLines = 4,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    if (reportBusy) return@TextButton
+                    val r = reportReason.trim()
+                    if (r.isEmpty()) { toast("请填写举报原因"); return@TextButton }
+                    reportBusy = true
+                    scope.launch {
+                        try {
+                            Api.reportUser(userId, r, reportDetail.trim())
+                            showReport = false
+                            toast("举报已提交，管理员会尽快核实处理")
+                        } catch (e: ApiException) { toast(e.message ?: "提交失败") }
+                        catch (_: Exception) { toast("提交失败，稍后再试") }
+                        reportBusy = false
+                    }
+                }, enabled = !reportBusy && reportReason.trim().isNotEmpty()) {
+                    Text(if (reportBusy) "提交中…" else "提交举报", color = skin.accent, fontWeight = FontWeight.SemiBold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { if (!reportBusy) showReport = false }) {
+                    Text("取消", color = skin.muted)
+                }
+            }
+        )
+    }
+}
+
 // ── 广场：轮播 / 热榜 ──────────────────────────────────────
 
 @Composable
-fun SquareCarousel(slides: List<CarouselSlide>, onOpenUrl: (String) -> Unit) {
+fun SquareCarousel(slides: List<CarouselSlide>, onOpenSlide: (CarouselSlide) -> Unit) {
     val skin = LocalSkin.current
     val items = remember(slides) { slides.filter { it.enabled } }
     if (items.isEmpty()) return
@@ -352,19 +425,8 @@ fun SquareCarousel(slides: List<CarouselSlide>, onOpenUrl: (String) -> Unit) {
                 .shadow(8.dp, RoundedCornerShape(20.dp), ambientColor = skin.cardShadow, spotColor = skin.cardShadow)
         ) { page ->
             val item = items[page]
-            Box(
-                Modifier.fillMaxSize().clickable {
-                    if (item.linkType == "url" && (item.linkValue.startsWith("http://") || item.linkValue.startsWith("https://"))) onOpenUrl(item.linkValue)
-                }
-            ) {
-                val rawImg = item.image.trim()
-                val photoId: String? = if (rawImg.isBlank()) null else rawImg
-                val imgUrl = if (rawImg.startsWith("http://") || rawImg.startsWith("https://")) rawImg else Api.photoUrl(photoId, thumb = false)
-                if (imgUrl != null) {
-                    AsyncImage(model = imgUrl, contentDescription = item.title, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-                } else {
-                    Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(skin.accent.copy(alpha = 0.75f), skin.ink.copy(alpha = 0.9f)))))
-                }
+            Box(Modifier.fillMaxSize().clickable { onOpenSlide(item) }) {
+                CarouselCover(item.image, skin)
                 Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.02f), Color.Black.copy(alpha = 0.72f)))))
                 Column(Modifier.align(Alignment.BottomStart).padding(horizontal = 13.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                     if (item.tag.isNotBlank()) {
@@ -384,6 +446,52 @@ fun SquareCarousel(slides: List<CarouselSlide>, onOpenUrl: (String) -> Unit) {
                     Modifier.padding(horizontal = 2.5.dp).height(5.dp).width(if (on) 16.dp else 5.dp)
                         .background(if (on) skin.accent else skin.muted.copy(alpha = 0.28f), CircleShape)
                 )
+            }
+        }
+    }
+}
+
+@Composable
+fun CarouselCover(image: String, skin: Skin = LocalSkin.current) {
+    val raw = image.trim()
+    val photoId: String? = if (raw.isBlank()) null else raw
+    val url = if (raw.startsWith("http://") || raw.startsWith("https://")) raw else Api.photoUrl(photoId, thumb = false)
+    if (url != null) {
+        AsyncImage(model = url, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+    } else {
+        Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(skin.accent.copy(alpha = 0.75f), skin.ink.copy(alpha = 0.9f)))))
+    }
+}
+
+@Composable
+fun ActivityDetailDialog(slide: CarouselSlide, onDismiss: () -> Unit) {
+    val skin = LocalSkin.current
+    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        SkinBackground {
+            Box(Modifier.fillMaxSize()) {
+                Column(
+                    Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp).padding(top = 44.dp, bottom = 24.dp),
+                    verticalArrangement = Arrangement.spacedBy(16.dp)
+                ) {
+                    Box(Modifier.fillMaxWidth().height(210.dp).clip(RoundedCornerShape(22.dp)).border(1.dp, skin.cardStroke, RoundedCornerShape(22.dp))) {
+                        CarouselCover(slide.image, skin)
+                    }
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (slide.tag.isNotBlank()) {
+                            Box(Modifier.height(22.dp).background(skin.accentSoft, CircleShape).padding(horizontal = 9.dp), contentAlignment = Alignment.Center) {
+                                Text(slide.tag, color = skin.accent, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                            }
+                        }
+                        Text(slide.title.ifEmpty { "活动介绍" }, color = skin.ink, fontSize = 26.sp, fontWeight = FontWeight.ExtraBold, fontFamily = FontFamily.Serif)
+                        if (slide.subtitle.isNotBlank()) Text(slide.subtitle, color = skin.muted, fontSize = 14.sp)
+                    }
+                    Text(slide.content.ifEmpty { "暂无活动介绍" }, color = skin.ink.copy(alpha = 0.9f), fontSize = 15.sp, lineHeight = 26.sp, modifier = Modifier.fillMaxWidth().softCard(skin, 18.dp, shadow = true).padding(16.dp))
+                }
+                PressBox(onClick = onDismiss, modifier = Modifier.align(Alignment.TopStart).padding(16.dp).size(38.dp), pressedScale = 0.94f) {
+                    Box(Modifier.fillMaxSize().background(skin.card, CircleShape).border(1.dp, skin.line, CircleShape), contentAlignment = Alignment.Center) {
+                        SfIcon("xmark", tint = skin.ink, size = 15.dp, strokeWidth = 2.2f)
+                    }
+                }
             }
         }
     }

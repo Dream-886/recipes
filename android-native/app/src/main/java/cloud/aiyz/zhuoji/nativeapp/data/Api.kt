@@ -129,9 +129,8 @@ data class CarouselSlide(
     val tag: String = "",
     val title: String = "",
     val subtitle: String = "",
-    val image: String = "",
-    val linkType: String = "none",
-    val linkValue: String = ""
+    val content: String = "",
+    val image: String = ""
 )
 
 data class SiteConfig(
@@ -215,8 +214,8 @@ fun parseSiteConfig(o: JSONObject?): SiteConfig? {
         arr.objs().map { item ->
             CarouselSlide(
                 id = item.s("id"), enabled = item.b("enabled"), tag = item.s("tag"),
-                title = item.s("title"), subtitle = item.s("subtitle"), image = item.s("image"),
-                linkType = item.s("linkType").ifEmpty { "none" }, linkValue = item.s("linkValue")
+                title = item.s("title"), subtitle = item.s("subtitle"), content = item.s("content"),
+                image = item.s("image")
             )
         }
     }
@@ -526,7 +525,8 @@ object Api {
 
 data class FeedbackItem(
     val id: String, val userId: String, val content: String, val status: Int,
-    val createdAt: Double, val handledAt: Double, val userNick: String, val username: String
+    val createdAt: Double, val handledAt: Double, val userNick: String, val username: String,
+    val reply: String = "", val repliedAt: Double = 0.0
 ) {
     val display: String get() = userNick.ifEmpty { if (username.isNotEmpty()) "@$username" else "用户" }
 }
@@ -566,17 +566,23 @@ suspend fun Api.submitFeedback(content: String) {
 }
 suspend fun Api.loadAdminFeedback(): List<FeedbackItem> =
     get("/api/admin/feedback").arr("list").objs().map {
-        FeedbackItem(it.s("id"), it.s("userId"), it.s("content"), it.i("status"), it.d("createdAt"), it.d("handledAt"), it.s("userNick"), it.s("username"))
+        FeedbackItem(it.s("id"), it.s("userId"), it.s("content"), it.i("status"), it.d("createdAt"), it.d("handledAt"), it.s("userNick"), it.s("username"), it.s("reply"), it.d("repliedAt"))
     }
 suspend fun Api.handleFeedback(id: String, status: Int) {
     post("/api/admin/feedback/$id", JSONObject().put("status", status))
+}
+suspend fun Api.replyFeedback(id: String, reply: String) {
+    post("/api/admin/feedback/$id", JSONObject().put("reply", reply))
 }
 suspend fun Api.deleteFeedback(id: String) {
     delete("/api/admin/feedback/$id")
 }
 suspend fun Api.adminReports(): JSONObject = get("/api/admin/reports")
-suspend fun Api.handleReport(id: String, action: String, hideRecipe: Boolean) {
-    post("/api/admin/reports/$id", JSONObject().put("action", action).put("hideRecipe", hideRecipe))
+suspend fun Api.handleReport(id: String, action: String, hideRecipe: Boolean, reply: String = "") {
+    post("/api/admin/reports/$id", JSONObject().put("action", action).put("hideRecipe", hideRecipe).put("reply", reply))
+}
+suspend fun Api.reportUser(id: String, reason: String, detail: String) {
+    post("/api/users/$id/report", JSONObject().put("reason", reason).put("detail", detail))
 }
 
 fun compressBitmap(bitmap: Bitmap, maxSide: Int, quality: Int): ByteArray? {

@@ -198,6 +198,7 @@ struct UserProfileView: View {
     @State private var followersCount = 0
     @State private var busy = false
     @State private var alertText = ""
+    @State private var showReport = false
 
     var body: some View {
         ZStack {
@@ -212,7 +213,6 @@ struct UserProfileView: View {
                     if let user {
                         hero(user)
                         statsCard(user)
-                        menuCard(user)
                         if !recipes.isEmpty {
                             Text("TA 的菜谱")
                                 .font(.system(size: 16, weight: .semibold))
@@ -240,6 +240,41 @@ struct UserProfileView: View {
         }
         .navigationTitle("个人主页")
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                if let user, user.isMe != true, user.id != auth.user?.id {
+                    Menu {
+                        Button {
+                            showReport = true
+                        } label: {
+                            Label("举报该用户", systemImage: "exclamationmark.triangle")
+                        }
+                        Button(role: .destructive) {
+                            Task { await block(user) }
+                        } label: {
+                            Label("拉黑作者", systemImage: "hand.raised")
+                        }
+                        if let url = URL(string: "https://app.aiyz.cloud") {
+                            ShareLink(item: url) {
+                                Label("分享主页", systemImage: "square.and.arrow.up")
+                            }
+                        }
+                    } label: {
+                        Image(systemName: "ellipsis")
+                            .font(.system(size: 16, weight: .semibold))
+                            .foregroundStyle(Theme.ink)
+                            .frame(width: 36, height: 36)
+                    }
+                }
+            }
+        }
+        .sheet(isPresented: $showReport) {
+            if let user {
+                ReportUserSheet(user: user) {
+                    alertText = "举报已提交，管理员会尽快核实处理"
+                }
+            }
+        }
         .task { await load() }
         .alert(alertText, isPresented: Binding(
             get: { !alertText.isEmpty },
@@ -645,5 +680,111 @@ struct UpdateGateView: View {
             }
         }
         .ignoresSafeArea()
+    }
+}
+
+struct ReportUserSheet: View {
+    let user: SocialUser
+    let onDone: () -> Void
+    @Environment(\.dismiss) private var dismiss
+
+    @State private var reason = ""
+    @State private var detail = ""
+    @State private var busy = false
+    @State private var errorText = ""
+    private let quickReasons = ["骚扰辱骂", "垃圾广告", "冒充他人", "违法违规", "其他"]
+
+    var body: some View {
+        NavigationStack {
+            ZStack {
+                SkinBackground()
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 14) {
+                        Text("举报 \(user.displayName)（@\(user.username)）")
+                            .font(.system(size: 14, weight: .semibold))
+                            .foregroundStyle(Theme.ink)
+                        HStack(spacing: 8) {
+                            ForEach(quickReasons, id: \.self) { r in
+                                Button {
+                                    reason = r
+                                } label: {
+                                    Text(r)
+                                        .font(.system(size: 12, weight: reason == r ? .semibold : .regular))
+                                        .foregroundStyle(reason == r ? Theme.onAccent : Theme.ink)
+                                        .padding(.horizontal, 10)
+                                        .frame(height: 30)
+                                        .background(reason == r ? Theme.accent : Theme.card)
+                                        .clipShape(Capsule())
+                                        .overlay(Capsule().stroke(reason == r ? Color.clear : Theme.line, lineWidth: 1))
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                        TextField("举报原因（必填）", text: $reason)
+                            .font(.system(size: 15))
+                            .padding(.horizontal, 12)
+                            .frame(height: 46)
+                            .background(Theme.card)
+                            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                            .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(Theme.line, lineWidth: 1))
+                        TextEditor(text: $detail)
+                            .font(.system(size: 14))
+                            .scrollContentBackground(.hidden)
+                            .frame(minHeight: 120)
+                            .padding(10)
+                            .background(Theme.card)
+                            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                            .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(Theme.line, lineWidth: 1))
+                        if !errorText.isEmpty {
+                            Text(errorText)
+                                .font(.system(size: 13))
+                                .foregroundStyle(Theme.danger)
+                        }
+                        Button {
+                            submit()
+                        } label: {
+                            Text(busy ? "提交中…" : "提交举报")
+                                .font(.system(size: 15, weight: .semibold))
+                                .foregroundStyle(Theme.onAccent)
+                                .frame(maxWidth: .infinity)
+                                .frame(height: 46)
+                                .background(reason.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? Theme.muted.opacity(0.45) : Theme.accent)
+                                .clipShape(RoundedRectangle(cornerRadius: 13, style: .continuous))
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(busy || reason.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    }
+                    .padding(16)
+                }
+            }
+            .navigationTitle("举报该用户")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("取消") { dismiss() }
+                }
+            }
+        }
+        .presentationDetents([.large])
+    }
+
+    private func submit() {
+        if busy { return }
+        let r = reason.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !r.isEmpty else { return }
+        busy = true
+        errorText = ""
+        Task { @MainActor in
+            do {
+                try await APIClient.shared.reportUser(userId: user.id, reason: r, detail: detail.trimmingCharacters(in: .whitespacesAndNewlines))
+                dismiss()
+                onDone()
+            } catch let error as APIClient.APIError {
+                errorText = error.message
+            } catch {
+                errorText = "提交失败，稍后再试"
+            }
+            busy = false
+        }
     }
 }

@@ -1,0 +1,72 @@
+name: Build native iOS Admin IPA
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-admin:
+    runs-on: macos-15-intel
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install XcodeGen
+        run: |
+          set -e
+          curl -sSL -o /tmp/xcodegen.zip https://github.com/yonaskolb/XcodeGen/releases/download/2.49.1/xcodegen.zip
+          rm -rf /tmp/xcodegen_dl && mkdir -p /tmp/xcodegen_dl
+          unzip -q /tmp/xcodegen.zip -d /tmp/xcodegen_dl
+          BIN=$(find /tmp/xcodegen_dl -type f -name xcodegen | head -1)
+          chmod +x "$BIN"
+          echo "$(dirname "$BIN")" >> "$GITHUB_PATH"
+          "$BIN" --version
+
+      - name: Prepare project and version
+        working-directory: ios-native
+        run: |
+          set -e
+          VERSION=$(grep -E '^[[:space:]]+MARKETING_VERSION:' project.yml | head -1 | sed -E 's/.*"([^"]+)".*/\1/')
+          echo "Admin version: $VERSION"
+          echo "ZHUOJI_VERSION=$VERSION" >> "$GITHUB_ENV"
+          xcodegen generate
+          ls -la
+
+      - name: Build unsigned admin IPA
+        working-directory: ios-native
+        run: |
+          set -e
+          BUILD_NO=$(( ($(date -u +%s) - 1735689600) / 60 ))
+          xcodebuild -project Zhuoji.xcodeproj -scheme ZhuojiAdmin -configuration Release -sdk iphoneos \
+            -derivedDataPath build-admin \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            MARKETING_VERSION="$ZHUOJI_VERSION" CURRENT_PROJECT_VERSION="$BUILD_NO" build
+          APP=$(find build-admin/Build/Products/Release-iphoneos -maxdepth 2 -name 'ZhuojiAdmin.app' -type d | head -1)
+          echo "App bundle: $APP"
+          rm -rf Payload ZhuojiAdmin-unsigned.ipa
+          mkdir -p Payload
+          cp -R "$APP" Payload/ZhuojiAdmin.app
+          zip -qry ZhuojiAdmin-unsigned.ipa Payload
+          ls -lh ZhuojiAdmin-unsigned.ipa
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ZhuojiAdmin-unsigned-ipa
+          path: ios-native/ZhuojiAdmin-unsigned.ipa
+
+      - name: Publish to GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -e
+          IPA="ios-native/ZhuojiAdmin-unsigned.ipa"
+          VERSIONED="ios-native/ZhuojiAdmin-${ZHUOJI_VERSION}-unsigned.ipa"
+          cp "$IPA" "$VERSIONED"
+          if ! gh release view ios-admin-test >/dev/null 2>&1; then
+            gh release create ios-admin-test --title "灼记管理 iOS" --notes "灼记管理端（未签名 IPA，需自行签名安装）。管理员账号登录后使用。"
+          fi
+          gh release edit ios-admin-test --title "灼记管理 iOS" --notes "灼记管理端（未签名 IPA，需自行签名安装）。管理员账号登录后使用。" >/dev/null 2>&1 || true
+          gh release upload ios-admin-test "$IPA#ZhuojiAdmin-unsigned.ipa" "$VERSIONED#ZhuojiAdmin-${ZHUOJI_VERSION}-unsigned.ipa" --clobber

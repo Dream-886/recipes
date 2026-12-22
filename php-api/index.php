@@ -140,6 +140,11 @@ try {
         respond_json(['ok' => true]);
     }
 
+    if (preg_match('#^/api/users/([^/]+)/report$#', $path, $m) && $method === 'POST') {
+        if (!$user) unauthorized();
+        pending_gate($user);
+        report_user($user, urldecode($m[1]));
+    }
     if (preg_match('#^/api/users/([^/]+)/follow$#', $path, $m) && $method === 'POST') {
         if (!$user) unauthorized();
         user_follow_toggle($user, urldecode($m[1]));
@@ -188,6 +193,8 @@ try {
         if ($path === '/api/admin/ai/covers' && $method === 'POST') admin_generate_cover($user);
         if ($path === '/api/admin/settings' && $method === 'GET') admin_get_settings();
         if ($path === '/api/admin/settings' && $method === 'POST') admin_set_settings($user);
+        if ($path === '/api/admin/carousel' && $method === 'GET') admin_get_carousel();
+        if ($path === '/api/admin/carousel' && $method === 'POST') admin_set_carousel($user);
         if ($path === '/api/admin/site/config' && $method === 'POST') admin_set_site_config($user);
         if ($path === '/api/admin/titles' && $method === 'POST') admin_add_title($user);
         if ($path === '/api/admin/notice' && $method === 'GET') respond_json(['notice' => current_notice()]);

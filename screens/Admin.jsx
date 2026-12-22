@@ -20,7 +20,11 @@ import {
   adminAiCovers,
   adminGenerateCover,
   fetchSiteConfig,
+  adminGetCarousel,
+  adminSaveCarousel,
 } from '../lib/cloud.js';
+import { preparePhoto } from '../lib/image.js';
+import { uploadPhoto } from '../lib/cloud.js';
 import { haptic } from '../lib/haptic.js';
 import { SKINS, setShareStyle, setSkin, useShareStyle, useSkin } from '../lib/skin.js';
 import { SHARE_STYLES } from '../lib/shareStyles.js';
@@ -56,7 +60,9 @@ const SITE_PAGES = [
   { id: 'appearance', label: '界面风格', note: '全站统一：界面风格、分享页风格', icon: 'palette' },
   { id: 'account', label: '账号', note: '注册方式、邀请码、称号', icon: 'user' },
   { id: 'ai', label: 'AI 与额度', note: '豆包额度、频率限制', icon: 'sparkle' },
-  { id: 'content', label: '内容', note: '公告通知、首页运营、轮播与版本更新', icon: 'info' },
+  { id: 'content', label: '内容', note: '公告通知、首页运营', icon: 'info' },
+  { id: 'carousel', label: '广场轮播', note: '活动轮播图、活动介绍', icon: 'image' },
+  { id: 'update', label: '版本更新', note: '最新版本、强制更新（仅 Android）', icon: 'clock' },
 ];
 
 const DEFAULT_CAROUSEL = [
@@ -500,7 +506,6 @@ export default function Admin({ user, onBack }) {
         once: true,
         ...(siteConfig?.activity || {}),
       },
-      carousel: ((Array.isArray(siteConfig?.carousel) && siteConfig.carousel.length ? siteConfig.carousel : DEFAULT_CAROUSEL).map((item) => ({ ...item }))),
     });
     setEditingSiteConfig(true);
     setError('');
@@ -1918,34 +1923,6 @@ export default function Admin({ user, onBack }) {
                     </div>
                   </div>
 
-                  <hr className="site-config-hr" />
-                  <div className="set-row col">
-                    <span className="set-label">广场活动轮播（最多 5 张，点击不自动跳菜谱）</span>
-                    {(siteConfigDraft.carousel || []).map((slide, idx) => (
-                      <div key={slide.id || idx} style={{ border: '1px solid var(--line, #ececec)', borderRadius: 12, padding: 12, marginBottom: 10, display: 'flex', flexDirection: 'column', gap: 8 }}>
-                        <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-                          <span className="set-label" style={{ flex: 1 }}>第 {idx + 1} 张轮播图</span>
-                          <button type="button" className={`set-seg-btn${slide.enabled ? ' on' : ''}`} onClick={() => updateCarousel(idx, { enabled: !slide.enabled })}>
-                            {slide.enabled ? '已启用' : '已停用'}
-                          </button>
-                          <button type="button" className="btn ghost" onClick={() => removeCarousel(idx)}>删除</button>
-                        </div>
-                        <input className="admin-input" value={slide.tag || ''} maxLength={12} placeholder="顶部小标签（如 本周活动）" onChange={(e) => updateCarousel(idx, { tag: e.target.value.slice(0, 12) })} />
-                        <input className="admin-input" value={slide.title || ''} maxLength={30} placeholder="主标题（如 暖冬下饭季）" onChange={(e) => updateCarousel(idx, { title: e.target.value.slice(0, 30) })} />
-                        <input className="admin-input" value={slide.subtitle || ''} maxLength={60} placeholder="副标题（如 精选 12 道热菜）" onChange={(e) => updateCarousel(idx, { subtitle: e.target.value.slice(0, 60) })} />
-                        <input className="admin-input" value={slide.image || ''} maxLength={600} placeholder="轮播图地址（http 图片链接或照片 ID，留空用渐变底）" onChange={(e) => updateCarousel(idx, { image: e.target.value })} />
-                        <div className="set-seg wide">
-                          <button type="button" className={`set-seg-btn${(slide.linkType || 'none') === 'none' ? ' on' : ''}`} onClick={() => updateCarousel(idx, { linkType: 'none' })}>不跳转</button>
-                          <button type="button" className={`set-seg-btn${(slide.linkType || 'none') === 'url' ? ' on' : ''}`} onClick={() => updateCarousel(idx, { linkType: 'url' })}>跳链接</button>
-                        </div>
-                        {(slide.linkType === 'url') ? (
-                          <input className="admin-input" value={slide.linkValue || ''} maxLength={500} placeholder="https://..." onChange={(e) => updateCarousel(idx, { linkValue: e.target.value })} />
-                        ) : null}
-                      </div>
-                    ))}
-                    <button type="button" className="btn ghost" onClick={addCarousel} disabled={(siteConfigDraft.carousel || []).length >= 5}>添加轮播图</button>
-                  </div>
-
                   <div className="set-row col">
                     <div className="set-actions">
                       <button className="btn primary" onClick={saveSiteConfig} disabled={siteConfigSaveBusy}>
@@ -1971,14 +1948,6 @@ export default function Admin({ user, onBack }) {
                       {siteConfig.activity?.enabled
                         ? `开启：${siteConfig.activity.title || '(无标题)'}（${siteConfig.activity.once === false ? '每次打开都显示' : '只显示一次'}）`
                         : '关闭'}
-                    </span>
-                  </div>
-                  <div className="set-row col">
-                    <span className="set-label">广场轮播</span>
-                    <span className="set-value">
-                      {(siteConfig.carousel || []).filter((x) => x.enabled !== false).length
-                        ? `${(siteConfig.carousel || []).filter((x) => x.enabled !== false).length} 张：${(siteConfig.carousel || []).filter((x) => x.enabled !== false).map((x) => x.title || '未命名').join('、')}`
-                        : '未启用'}
                     </span>
                   </div>
                   <div className="set-row col">
@@ -2009,74 +1978,11 @@ export default function Admin({ user, onBack }) {
             </div>
           </section>
 
-          <section className="set-sec">
-            <h2>
-              <Icon name="clock" size={15} />
-              版本更新与强制更新
-            </h2>
-            <div className="set-panel">
-              {editingAppUpdate && appUpdateDraft ? (
-                <div className="set-row col site-config-edit">
-                  <div className="set-row col">
-                    <span className="set-label">最新版本号（如 2.0.4）</span>
-                    <input className="admin-input" value={appUpdateDraft.latest} onChange={(e) => setAppUpdateDraft((d) => ({ ...d, latest: e.target.value.trim() }))} placeholder="2.0.4" />
-                  </div>
-                  <div className="set-row col">
-                    <span className="set-label">最低支持版本（低于此版本必须更新）</span>
-                    <input className="admin-input" value={appUpdateDraft.min} onChange={(e) => setAppUpdateDraft((d) => ({ ...d, min: e.target.value.trim() }))} placeholder="2.0.0" />
-                  </div>
-                  <div className="set-row col">
-                    <span className="set-label">强制更新</span>
-                    <div className="set-seg wide">
-                      <button type="button" className={`set-seg-btn${!appUpdateDraft.force ? ' on' : ''}`} onClick={() => setAppUpdateDraft((d) => ({ ...d, force: false }))}>普通更新（可稍后）</button>
-                      <button type="button" className={`set-seg-btn${appUpdateDraft.force ? ' on' : ''}`} onClick={() => setAppUpdateDraft((d) => ({ ...d, force: true }))}>强制更新（不可跳过）</button>
-                    </div>
-                  </div>
-                  <div className="set-row col">
-                    <span className="set-label">更新内容（每行一条）</span>
-                    <textarea className="admin-input admin-textarea" rows={5} value={appUpdateDraft.notes} onChange={(e) => setAppUpdateDraft((d) => ({ ...d, notes: e.target.value }))} placeholder="每行一条更新说明" />
-                  </div>
-                  <div className="set-row col">
-                    <span className="set-label">安卓下载地址</span>
-                    <input className="admin-input" value={appUpdateDraft.androidUrl} onChange={(e) => setAppUpdateDraft((d) => ({ ...d, androidUrl: e.target.value }))} placeholder="https://app.aiyz.cloud/download/android-latest.apk" />
-                  </div>
-                  <div className="set-row col">
-                    <span className="set-label">iOS 下载地址</span>
-                    <input className="admin-input" value={appUpdateDraft.iosUrl} onChange={(e) => setAppUpdateDraft((d) => ({ ...d, iosUrl: e.target.value }))} placeholder="https://app.aiyz.cloud/download/ios-latest.ipa" />
-                  </div>
-                  <div className="set-row col">
-                    <div className="set-actions">
-                      <button className="btn primary" onClick={saveAppUpdate} disabled={appUpdateSaveBusy}>{appUpdateSaveBusy ? '保存中…' : '保存更新配置'}</button>
-                      <button className="btn ghost" onClick={() => { setEditingAppUpdate(false); setAppUpdateDraft(null); setError(''); }}>取消</button>
-                    </div>
-                  </div>
-                </div>
-              ) : appUpdate ? (
-                <>
-                  <div className="set-row col">
-                    <span className="set-label">当前配置</span>
-                    <span className="set-value">最新 v{appUpdate.latest} · 最低支持 v{appUpdate.min} · {appUpdate.force ? '强制更新' : '普通更新'}</span>
-                  </div>
-                  <div className="set-row col">
-                    <span className="set-label">更新内容</span>
-                    <span className="set-value">{(appUpdate.notes || []).join('；') || '—'}</span>
-                  </div>
-                  <div className="set-row col">
-                    <div className="set-actions">
-                      <button className="btn primary" onClick={editAppUpdate}>编辑版本配置</button>
-                    </div>
-                  </div>
-                </>
-              ) : (
-                <div className="set-row col">
-                  <span className="set-value">加载中…</span>
-                </div>
-              )}
-            </div>
-          </section>
-
         </>
       ) : null}
+
+      {tab === 'site' && sitePage === 'carousel' ? <CarouselAdminPage /> : null}
+      {tab === 'site' && sitePage === 'update' ? <UpdateAdminPage /> : null}
 
       {confirm ? (
         <Portal>
@@ -2212,5 +2118,238 @@ function UserEditor({ user, titles, onClose, onSaved }) {
         </button>
       </div>
     </Portal>
+  );
+}
+
+function slideImageSrc(image) {
+  const value = String(image || '').trim();
+  if (!value) return '';
+  if (/^https?:\/\//.test(value)) return value;
+  return `/api/photos/${value}`;
+}
+
+function CarouselAdminPage() {
+  const [slides, setSlides] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+  const [status, setStatus] = useState('');
+  const [uploading, setUploading] = useState(-1);
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    try {
+      const data = await adminGetCarousel();
+      setSlides((data && data.carousel) || []);
+      setError('');
+    } catch (err) {
+      setError((err && err.message) || '轮播配置加载失败');
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => { load(); }, [load]);
+
+  const updateSlide = (idx, patch) => {
+    setSlides((list) => list.map((item, i) => (i === idx ? { ...item, ...patch } : item)));
+  };
+
+  const uploadImage = async (file, idx) => {
+    if (!file || uploading >= 0) return;
+    setUploading(idx);
+    setError('');
+    try {
+      const photo = await preparePhoto(file);
+      const url = await uploadPhoto({ blob: photo.blob, thumb: photo.thumb });
+      updateSlide(idx, { image: url });
+    } catch (err) {
+      setError((err && err.message) || '图片上传失败');
+    } finally {
+      setUploading(-1);
+    }
+  };
+
+  const save = async () => {
+    if (saving) return;
+    setSaving(true);
+    setError('');
+    setStatus('');
+    try {
+      const data = await adminSaveCarousel({ carousel: slides });
+      setSlides((data && data.carousel) || []);
+      setStatus('轮播配置已保存');
+    } catch (err) {
+      setError((err && err.message) || '保存失败');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <div>
+      <section className="set-sec">
+        <h2>
+          <Icon name="image" size={15} />
+          广场活动轮播
+        </h2>
+        <div className="set-panel">
+          {error ? <p className="set-note auth-error">{error}</p> : null}
+          {status ? <p className="set-note">{status}</p> : null}
+          {loading ? (
+            <div className="set-row col"><span className="set-value">加载中…</span></div>
+          ) : (
+            <div className="set-row col site-config-edit">
+              {slides.length === 0 ? <span className="set-value">暂无轮播图，点下方按钮添加</span> : null}
+              {slides.map((slide, idx) => (
+                <div key={slide.id || idx} style={{ border: '1px solid var(--line, #ececec)', borderRadius: 12, padding: 12, marginBottom: 10, display: 'flex', flexDirection: 'column', gap: 8 }}>
+                  <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                    <span className="set-label" style={{ flex: 1 }}>第 {idx + 1} 张轮播图</span>
+                    <button type="button" className={`set-seg-btn${slide.enabled !== false ? ' on' : ''}`} onClick={() => updateSlide(idx, { enabled: slide.enabled === false })}>
+                      {slide.enabled !== false ? '已启用' : '已停用'}
+                    </button>
+                    <button type="button" className="btn ghost" onClick={() => setSlides((list) => list.filter((_, i) => i !== idx))}>删除</button>
+                  </div>
+                  <div style={{ height: 130, borderRadius: 12, overflow: 'hidden', background: 'var(--paper-deep, #f0ebe2)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                    {slideImageSrc(slide.image) ? <img src={slideImageSrc(slide.image)} alt="轮播图" style={{ width: '100%', height: '100%', objectFit: 'cover' }} /> : <span className="set-value">暂无封面图</span>}
+                  </div>
+                  <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                    <label className="btn ghost" style={{ cursor: 'pointer', margin: 0 }}>
+                      拍照
+                      <input type="file" accept="image/*" capture="environment" style={{ display: 'none' }} onChange={(e) => { const file = e.target.files && e.target.files[0]; e.target.value = ''; if (file) uploadImage(file, idx); }} />
+                    </label>
+                    <label className="btn ghost" style={{ cursor: 'pointer', margin: 0 }}>
+                      相册选择
+                      <input type="file" accept="image/*" style={{ display: 'none' }} onChange={(e) => { const file = e.target.files && e.target.files[0]; e.target.value = ''; if (file) uploadImage(file, idx); }} />
+                    </label>
+                    {slide.image ? <button type="button" className="btn ghost" onClick={() => updateSlide(idx, { image: '' })}>移除图片</button> : null}
+                    {uploading === idx ? <span className="set-value">上传中…</span> : null}
+                  </div>
+                  <input className="admin-input" value={slide.tag || ''} maxLength={12} placeholder="顶部小标签（如 本周活动）" onChange={(e) => updateSlide(idx, { tag: e.target.value.slice(0, 12) })} />
+                  <input className="admin-input" value={slide.title || ''} maxLength={30} placeholder="主标题（如 暖冬下饭季）" onChange={(e) => updateSlide(idx, { title: e.target.value.slice(0, 30) })} />
+                  <input className="admin-input" value={slide.subtitle || ''} maxLength={60} placeholder="副标题（如 精选 12 道热菜）" onChange={(e) => updateSlide(idx, { subtitle: e.target.value.slice(0, 60) })} />
+                  <textarea className="admin-input admin-textarea" rows={4} value={slide.content || ''} maxLength={1000} placeholder="活动介绍正文（点开轮播后显示的内容）" onChange={(e) => updateSlide(idx, { content: e.target.value.slice(0, 1000) })} />
+                </div>
+              ))}
+              <button type="button" className="btn ghost" disabled={slides.length >= 5} onClick={() => setSlides((list) => list.length >= 5 ? list : [...list, { id: `slide-${Date.now()}`, enabled: true, tag: '', title: '', subtitle: '', content: '', image: '' }])}>
+                添加轮播图（{slides.length}/5）
+              </button>
+              <p className="set-note">点击轮播图会打开活动介绍页，不会跳到菜谱或外部链接；封面图可直接拍照或从相册选择。</p>
+              <div className="set-actions">
+                <button className="btn primary" onClick={save} disabled={saving}>{saving ? '保存中…' : '保存轮播配置'}</button>
+              </div>
+            </div>
+          )}
+        </div>
+      </section>
+    </div>
+  );
+}
+
+function UpdateAdminPage() {
+  const [draft, setDraft] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+  const [status, setStatus] = useState('');
+
+  useEffect(() => {
+    let alive = true;
+    adminSetSettings({}).then((data) => {
+      if (!alive) return;
+      const u = (data && data.appUpdate) || {};
+      setDraft({
+        latest: u.latest || '2.0.6',
+        min: u.min || '2.0.0',
+        force: !!u.force,
+        notes: (u.notes || []).join('\n'),
+        androidUrl: u.androidUrl || '',
+        iosUrl: u.iosUrl || '',
+      });
+    }).catch((err) => {
+      if (alive) setError((err && err.message) || '加载失败');
+    }).finally(() => { if (alive) setLoading(false); });
+    return () => { alive = false; };
+  }, []);
+
+  const save = async () => {
+    if (!draft || saving) return;
+    setSaving(true); setError(''); setStatus('');
+    try {
+      const data = await adminSetSettings({
+        appUpdate: {
+          latest: draft.latest.trim(),
+          min: draft.min.trim(),
+          force: !!draft.force,
+          notes: draft.notes.split('\n').map((n) => n.trim()).filter(Boolean),
+          androidUrl: draft.androidUrl.trim(),
+          iosUrl: draft.iosUrl.trim(),
+        },
+      });
+      if (data && data.appUpdate) {
+        const u = data.appUpdate;
+        setDraft({
+          latest: u.latest || '', min: u.min || '2.0.0', force: !!u.force,
+          notes: (u.notes || []).join('\n'), androidUrl: u.androidUrl || '', iosUrl: u.iosUrl || '',
+        });
+      }
+      setStatus('版本更新配置已保存');
+    } catch (err) {
+      setError((err && err.message) || '保存失败');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <div>
+      <section className="set-sec">
+        <h2>
+          <Icon name="clock" size={15} />
+          版本更新与强制更新
+        </h2>
+        <div className="set-panel">
+          {error ? <p className="set-note auth-error">{error}</p> : null}
+          {status ? <p className="set-note">{status}</p> : null}
+          {loading || !draft ? (
+            <div className="set-row col"><span className="set-value">加载中…</span></div>
+          ) : (
+            <div className="set-row col site-config-edit">
+              <div className="set-row col">
+                <span className="set-label">最新版本号（如 2.0.6）</span>
+                <input className="admin-input" value={draft.latest} onChange={(e) => setDraft((d) => ({ ...d, latest: e.target.value.trim() }))} />
+              </div>
+              <div className="set-row col">
+                <span className="set-label">最低支持版本（低于此版本必须更新）</span>
+                <input className="admin-input" value={draft.min} onChange={(e) => setDraft((d) => ({ ...d, min: e.target.value.trim() }))} />
+              </div>
+              <div className="set-row col">
+                <span className="set-label">强制更新（仅 Android 生效）</span>
+                <div className="set-seg wide">
+                  <button type="button" className={`set-seg-btn${!draft.force ? ' on' : ''}`} onClick={() => setDraft((d) => ({ ...d, force: false }))}>普通更新</button>
+                  <button type="button" className={`set-seg-btn${draft.force ? ' on' : ''}`} onClick={() => setDraft((d) => ({ ...d, force: true }))}>强制更新（仅 Android）</button>
+                </div>
+              </div>
+              <div className="set-row col">
+                <span className="set-label">更新内容（每行一条）</span>
+                <textarea className="admin-input admin-textarea" rows={5} value={draft.notes} onChange={(e) => setDraft((d) => ({ ...d, notes: e.target.value }))} />
+              </div>
+              <div className="set-row col">
+                <span className="set-label">安卓下载地址</span>
+                <input className="admin-input" value={draft.androidUrl} onChange={(e) => setDraft((d) => ({ ...d, androidUrl: e.target.value }))} />
+              </div>
+              <div className="set-row col">
+                <span className="set-label">iOS 下载地址</span>
+                <input className="admin-input" value={draft.iosUrl} onChange={(e) => setDraft((d) => ({ ...d, iosUrl: e.target.value }))} />
+              </div>
+              <p className="set-note">iOS 只会弹出普通更新提示，强制更新只对 Android 生效。</p>
+              <div className="set-actions">
+                <button className="btn primary" onClick={save} disabled={saving}>{saving ? '保存中…' : '保存更新配置'}</button>
+              </div>
+            </div>
+          )}
+        </div>
+      </section>
+    </div>
   );
 }

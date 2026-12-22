@@ -1,4 +1,6 @@
 import SwiftUI
+import PhotosUI
+import UIKit
 
 struct AdminSettingsHubView: View {
     var body: some View {
@@ -19,6 +21,14 @@ struct AdminSettingsHubView: View {
                 divider
                 hubLink(icon: "info.circle", title: "内容") {
                     ContentSettingsView()
+                }
+                divider
+                hubLink(icon: "photo.on.rectangle.angled", title: "广场轮播") {
+                    CarouselSettingsView()
+                }
+                divider
+                hubLink(icon: "arrow.down.circle", title: "版本更新") {
+                    UpdateSettingsView()
                 }
                 divider
                 hubLink(icon: "doc.text", title: "意见反馈") {
@@ -1155,20 +1165,107 @@ private struct EditableCarouselSlide: Identifiable {
     var tag: String
     var title: String
     var subtitle: String
+    var content: String
     var image: String
-    var linkType: String
-    var linkValue: String
 
-    init(id: String, enabled: Bool = true, tag: String = "", title: String = "", subtitle: String = "", image: String = "", linkType: String = "none", linkValue: String = "") {
-        self.id = id; self.enabled = enabled; self.tag = tag; self.title = title; self.subtitle = subtitle; self.image = image; self.linkType = linkType; self.linkValue = linkValue
+    init(id: String, enabled: Bool = true, tag: String = "", title: String = "", subtitle: String = "", content: String = "", image: String = "") {
+        self.id = id; self.enabled = enabled; self.tag = tag; self.title = title; self.subtitle = subtitle; self.content = content; self.image = image
     }
 
     init(_ s: CarouselSlide) {
-        self.init(id: s.id, enabled: s.isOn, tag: s.tag ?? "", title: s.title ?? "", subtitle: s.subtitle ?? "", image: s.image ?? "", linkType: (s.linkType == "url") ? "url" : "none", linkValue: s.linkValue ?? "")
+        self.init(id: s.id, enabled: s.isOn, tag: s.tag ?? "", title: s.title ?? "", subtitle: s.subtitle ?? "", content: s.content ?? "", image: s.image ?? "")
     }
 
     var payload: CarouselSlidePayload {
-        CarouselSlidePayload(id: id, enabled: enabled, tag: tag.trimmingCharacters(in: .whitespacesAndNewlines), title: title.trimmingCharacters(in: .whitespacesAndNewlines), subtitle: subtitle.trimmingCharacters(in: .whitespacesAndNewlines), image: image.trimmingCharacters(in: .whitespacesAndNewlines), linkType: linkType, linkValue: linkValue.trimmingCharacters(in: .whitespacesAndNewlines))
+        CarouselSlidePayload(id: id, enabled: enabled, tag: tag.trimmingCharacters(in: .whitespacesAndNewlines), title: title.trimmingCharacters(in: .whitespacesAndNewlines), subtitle: subtitle.trimmingCharacters(in: .whitespacesAndNewlines), content: content.trimmingCharacters(in: .whitespacesAndNewlines), image: image.trimmingCharacters(in: .whitespacesAndNewlines))
+    }
+}
+
+private struct SlideImagePicker: View {
+    @Binding var image: String
+
+    @State private var pickerItem: PhotosPickerItem?
+    @State private var showCamera = false
+    @State private var uploading = false
+    @State private var errorText = ""
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            CarouselCoverImage(image: image)
+                .frame(maxWidth: .infinity)
+                .frame(height: 120)
+                .clipped()
+                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(Theme.line, lineWidth: 1))
+            HStack(spacing: 8) {
+                PhotosPicker(selection: $pickerItem, matching: .images) {
+                    Label("相册选择", systemImage: "photo.on.rectangle")
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(Theme.accent)
+                        .padding(.horizontal, 10)
+                        .frame(height: 34)
+                        .background(Theme.card)
+                        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(Theme.line, lineWidth: 1))
+                }
+                Button {
+                    showCamera = true
+                } label: {
+                    Label("拍照", systemImage: "camera")
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(Theme.accent)
+                        .padding(.horizontal, 10)
+                        .frame(height: 34)
+                        .background(Theme.card)
+                        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(Theme.line, lineWidth: 1))
+                }
+                .buttonStyle(.plain)
+                if !image.isEmpty {
+                    Button("移除") { image = "" }
+                        .font(.system(size: 12))
+                        .foregroundStyle(Theme.danger)
+                        .buttonStyle(.plain)
+                }
+                Spacer()
+                if uploading {
+                    ProgressView().tint(Theme.accent)
+                }
+            }
+            if !errorText.isEmpty {
+                Text(errorText).font(.system(size: 12)).foregroundStyle(Theme.danger)
+            }
+        }
+        .onChange(of: pickerItem) { item in
+            guard let item else { return }
+            Task { @MainActor in
+                let images = await loadPickerImages([item], limit: 1)
+                if let picked = images.first { await upload(picked) }
+                pickerItem = nil
+            }
+        }
+        .sheet(isPresented: $showCamera) {
+            CameraPicker(isPresented: $showCamera) { picked in
+                Task { @MainActor in await upload(picked) }
+            }
+            .ignoresSafeArea()
+        }
+    }
+
+    @MainActor
+    private func upload(_ picked: UIImage) async {
+        if uploading { return }
+        uploading = true
+        errorText = ""
+        do {
+            let url = try await APIClient.shared.uploadPhotoPair(image: picked, fullMax: 1400, thumbMax: 420, quality: 0.78)
+            image = url
+        } catch let error as APIClient.APIError {
+            errorText = error.message
+        } catch {
+            errorText = "图片上传失败，再试一次"
+        }
+        uploading = false
     }
 }
 
@@ -1203,15 +1300,6 @@ struct ContentSettingsView: View {
     @State private var actHasEnd = false
     @State private var actEnd = Date()
     @State private var savingConfig = false
-    @State private var slides: [EditableCarouselSlide] = []
-
-    @State private var updLatest = "2.0.4"
-    @State private var updMin = "2.0.0"
-    @State private var updForce = false
-    @State private var updNotes = ""
-    @State private var updAndroidUrl = ""
-    @State private var updIosUrl = ""
-    @State private var savingUpdate = false
 
     var body: some View {
         ZStack {
@@ -1283,7 +1371,6 @@ struct ContentSettingsView: View {
                     }
 
                     siteConfigSection
-                    updateConfigSection
                 }
                 .padding(16)
                 .padding(.bottom, 24)
@@ -1294,14 +1381,6 @@ struct ContentSettingsView: View {
         .task {
             if let res: NoticeResponse = try? await APIClient.shared.get("/api/admin/notice") {
                 notice = res.notice
-            }
-            if let res: AdminSettings = try? await APIClient.shared.get("/api/admin/settings"), let u = res.appUpdate {
-                updLatest = u.latest
-                updMin = u.min ?? "2.0.0"
-                updForce = u.force ?? false
-                updNotes = (u.notes ?? []).joined(separator: "\n")
-                updAndroidUrl = u.androidUrl ?? ""
-                updIosUrl = u.iosUrl ?? ""
             }
             await loadSiteConfig()
         }
@@ -1360,69 +1439,6 @@ struct ContentSettingsView: View {
                 dateWindow(startOn: $actHasStart, start: $actStart, endOn: $actHasEnd, end: $actEnd)
             }
             .warmCard(radius: 18, padding: 14)
-
-            VStack(alignment: .leading, spacing: 10) {
-                SectionTitle("广场轮播图")
-                if slides.isEmpty {
-                    Text("暂未配置轮播图")
-                        .font(.system(size: 13))
-                        .foregroundStyle(Theme.muted)
-                }
-                ForEach($slides) { $slide in
-                    VStack(alignment: .leading, spacing: 8) {
-                        HStack(spacing: 8) {
-                            Text("轮播图")
-                                .font(.system(size: 13, weight: .semibold))
-                                .foregroundStyle(Theme.ink)
-                            Spacer()
-                            Toggle("启用", isOn: $slide.enabled)
-                                .labelsHidden()
-                                .tint(Theme.accent)
-                            Button("删除") {
-                                slides.removeAll { $0.id == slide.id }
-                            }
-                            .font(.system(size: 12))
-                            .foregroundStyle(Theme.danger)
-                        }
-                        configField { TextField("顶部小标签（如 本周活动）", text: $slide.tag) }
-                        configField { TextField("主标题（如 暖冬下饭季）", text: $slide.title) }
-                        configField { TextField("副标题（如 精选 12 道热菜）", text: $slide.subtitle) }
-                        configField {
-                            TextField("轮播图地址（http 图片链接或照片 ID）", text: $slide.image)
-                                .textInputAutocapitalization(.never)
-                                .autocorrectionDisabled()
-                        }
-                        Picker("点击行为", selection: $slide.linkType) {
-                            Text("不跳转").tag("none")
-                            Text("打开链接").tag("url")
-                        }
-                        if slide.linkType == "url" {
-                            configField {
-                                TextField("https://…", text: $slide.linkValue)
-                                    .textInputAutocapitalization(.never)
-                                    .autocorrectionDisabled()
-                            }
-                        }
-                    }
-                    .warmCard(radius: 16, padding: 12)
-                }
-                Button {
-                    if slides.count < 5 {
-                        slides.append(EditableCarouselSlide(id: "slide-\(Int(Date().timeIntervalSince1970))"))
-                    }
-                } label: {
-                    Text("添加轮播图")
-                        .font(.system(size: 13, weight: .medium))
-                        .foregroundStyle(Theme.accent)
-                        .frame(maxWidth: .infinity)
-                        .frame(height: 40)
-                        .background(Theme.card)
-                        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(Theme.line, lineWidth: 1))
-                }
-                .buttonStyle(.plain)
-                .disabled(slides.count >= 5)
-            }
 
             Button(savingConfig ? "保存中…" : "保存运营配置") {
                 saveSiteConfig()
@@ -1503,86 +1519,6 @@ struct ContentSettingsView: View {
                 actHasEnd = end > 0
                 if end > 0 { actEnd = Date(timeIntervalSince1970: end / 1000) }
             }
-            slides = (cfg?.carousel ?? []).map { EditableCarouselSlide($0) }
-        }
-    }
-
-    private var updateConfigSection: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            SectionTitle("版本更新与强制更新")
-            VStack(alignment: .leading, spacing: 10) {
-                configField { TextField("最新版本号（如 2.0.4）", text: $updLatest) }
-                configField { TextField("最低支持版本（低于必须更新）", text: $updMin) }
-                Toggle("强制更新（不可跳过）", isOn: $updForce)
-                    .font(.system(size: 14, weight: .semibold))
-                    .tint(Theme.accent)
-                TextEditor(text: $updNotes)
-                    .font(.system(size: 14))
-                    .scrollContentBackground(.hidden)
-                    .frame(minHeight: 110)
-                    .padding(10)
-                    .background(Theme.card)
-                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(Theme.line, lineWidth: 1))
-                configField {
-                    TextField("安卓下载地址", text: $updAndroidUrl)
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
-                }
-                configField {
-                    TextField("iOS 下载地址", text: $updIosUrl)
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
-                }
-            }
-            .warmCard(radius: 18, padding: 14)
-            Button(savingUpdate ? "保存中…" : "保存更新配置") {
-                saveAppUpdate()
-            }
-            .font(.system(size: 14, weight: .semibold))
-            .foregroundStyle(Theme.onAccent)
-            .frame(maxWidth: .infinity)
-            .frame(height: 46)
-            .background(Theme.accent)
-            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-            .disabled(savingUpdate)
-        }
-    }
-
-    private func saveAppUpdate() {
-        if savingUpdate { return }
-        savingUpdate = true
-        errorText = ""
-        let notes = updNotes.components(separatedBy: .newlines).map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
-        let payload = AppUpdatePayload(
-            latest: updLatest.trimmingCharacters(in: .whitespacesAndNewlines),
-            min: updMin.trimmingCharacters(in: .whitespacesAndNewlines),
-            force: updForce,
-            notes: notes,
-            androidUrl: updAndroidUrl.trimmingCharacters(in: .whitespacesAndNewlines),
-            iosUrl: updIosUrl.trimmingCharacters(in: .whitespacesAndNewlines)
-        )
-        Task { @MainActor in
-            do {
-                let res: AdminSettings = try await APIClient.shared.post("/api/admin/settings", body: AdminSettingsPatch(appUpdate: payload))
-                if let u = res.appUpdate {
-                    updLatest = u.latest
-                    updMin = u.min ?? "2.0.0"
-                    updForce = u.force ?? false
-                    updNotes = (u.notes ?? []).joined(separator: "\n")
-                    updAndroidUrl = u.androidUrl ?? ""
-                    updIosUrl = u.iosUrl ?? ""
-                }
-                statusText = "版本更新配置已保存"
-                DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
-                    if statusText == "版本更新配置已保存" { statusText = "" }
-                }
-            } catch let error as APIClient.APIError {
-                errorText = error.message
-            } catch {
-                errorText = "保存失败，稍后再试"
-            }
-            savingUpdate = false
         }
     }
 
@@ -1616,7 +1552,7 @@ struct ContentSettingsView: View {
                     endAt: actEndMs,
                     once: actOnce
                 ),
-                carousel: slides.map { $0.payload }
+                carousel: nil
             )
         )
         Task { @MainActor in
@@ -1681,6 +1617,294 @@ struct ContentSettingsView: View {
                 errorText = "清除失败，稍后再试"
             }
             busy = false
+        }
+    }
+}
+
+// MARK: - 广场轮播管理（独立页面）
+
+struct CarouselSettingsView: View {
+    @State private var slides: [EditableCarouselSlide] = []
+    @State private var loading = true
+    @State private var saving = false
+    @State private var errorText = ""
+    @State private var statusText = ""
+
+    var body: some View {
+        ZStack {
+            SkinBackground()
+            ScrollView {
+                VStack(alignment: .leading, spacing: 14) {
+                    if !errorText.isEmpty {
+                        Text(errorText).font(.system(size: 13)).foregroundStyle(Theme.danger)
+                    }
+                    if !statusText.isEmpty {
+                        Text(statusText).font(.system(size: 13)).foregroundStyle(Theme.muted)
+                    }
+                    SectionTitle("广场活动轮播")
+                    if loading && slides.isEmpty {
+                        ProgressView().tint(Theme.accent).frame(maxWidth: .infinity).padding(.top, 50)
+                    } else {
+                        if slides.isEmpty {
+                            Text("暂无轮播图，点下方按钮添加")
+                                .font(.system(size: 13))
+                                .foregroundStyle(Theme.muted)
+                        }
+                        ForEach($slides) { $slide in
+                            VStack(alignment: .leading, spacing: 10) {
+                                HStack(spacing: 8) {
+                                    Text("轮播图")
+                                        .font(.system(size: 13, weight: .semibold))
+                                        .foregroundStyle(Theme.ink)
+                                    Spacer()
+                                    Text(slide.enabled ? "启用" : "停用")
+                                        .font(.system(size: 12))
+                                        .foregroundStyle(Theme.muted)
+                                    Toggle("", isOn: $slide.enabled)
+                                        .labelsHidden()
+                                        .tint(Theme.accent)
+                                    Button("删除") {
+                                        slides.removeAll { $0.id == slide.id }
+                                    }
+                                    .font(.system(size: 12))
+                                    .foregroundStyle(Theme.danger)
+                                    .buttonStyle(.plain)
+                                }
+                                SlideImagePicker(image: $slide.image)
+                                configField { TextField("顶部小标签（如 本周活动）", text: $slide.tag) }
+                                configField { TextField("主标题（如 暖冬下饭季）", text: $slide.title) }
+                                configField { TextField("副标题（如 精选 12 道热菜）", text: $slide.subtitle) }
+                                TextEditor(text: $slide.content)
+                                    .font(.system(size: 14))
+                                    .scrollContentBackground(.hidden)
+                                    .frame(minHeight: 120)
+                                    .padding(10)
+                                    .background(Theme.card)
+                                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                                    .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(Theme.line, lineWidth: 1))
+                            }
+                            .warmCard(radius: 18, padding: 14)
+                        }
+                        Button {
+                            if slides.count < 5 {
+                                slides.append(EditableCarouselSlide(id: "slide-\(Int(Date().timeIntervalSince1970))"))
+                            }
+                        } label: {
+                            Text("添加轮播图（\(slides.count)/5）")
+                                .font(.system(size: 13, weight: .medium))
+                                .foregroundStyle(Theme.accent)
+                                .frame(maxWidth: .infinity)
+                                .frame(height: 42)
+                                .background(Theme.card)
+                                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                                .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(Theme.line, lineWidth: 1))
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(slides.count >= 5)
+                        Text("点击轮播图会打开活动介绍页，不会跳到菜谱或外部链接。")
+                            .font(.system(size: 12))
+                            .foregroundStyle(Theme.muted)
+                        Button(saving ? "保存中…" : "保存轮播配置") {
+                            save()
+                        }
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundStyle(Theme.onAccent)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 46)
+                        .background(Theme.accent)
+                        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                        .disabled(saving)
+                    }
+                }
+                .padding(16)
+                .padding(.bottom, 24)
+            }
+        }
+        .navigationTitle("广场轮播")
+        .navigationBarTitleDisplayMode(.inline)
+        .task { await load() }
+    }
+
+    @ViewBuilder
+    private func configField<Content: View>(@ViewBuilder content: () -> Content) -> some View {
+        content()
+            .font(.system(size: 14))
+            .padding(.horizontal, 12)
+            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+            .background(Theme.card)
+            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(Theme.line, lineWidth: 1))
+    }
+
+    private func load() async {
+        do {
+            slides = try await APIClient.shared.loadAdminCarousel().map { EditableCarouselSlide($0) }
+            errorText = ""
+        } catch let error as APIClient.APIError {
+            errorText = error.message
+        } catch {
+            errorText = "轮播配置加载失败"
+        }
+        loading = false
+    }
+
+    private func save() {
+        if saving { return }
+        saving = true
+        errorText = ""
+        statusText = ""
+        Task { @MainActor in
+            do {
+                let saved = try await APIClient.shared.saveAdminCarousel(slides.map { $0.payload })
+                slides = saved.map { EditableCarouselSlide($0) }
+                statusText = "轮播配置已保存"
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
+                    if statusText == "轮播配置已保存" { statusText = "" }
+                }
+            } catch let error as APIClient.APIError {
+                errorText = error.message
+            } catch {
+                errorText = "保存失败，稍后再试"
+            }
+            saving = false
+        }
+    }
+}
+
+// MARK: - 版本更新管理（独立页面）
+
+struct UpdateSettingsView: View {
+    @State private var latest = "2.0.5"
+    @State private var minVersion = "2.0.0"
+    @State private var force = false
+    @State private var notes = ""
+    @State private var androidUrl = ""
+    @State private var iosUrl = ""
+    @State private var saving = false
+    @State private var errorText = ""
+    @State private var statusText = ""
+
+    var body: some View {
+        ZStack {
+            SkinBackground()
+            ScrollView {
+                VStack(alignment: .leading, spacing: 14) {
+                    if !errorText.isEmpty {
+                        Text(errorText).font(.system(size: 13)).foregroundStyle(Theme.danger)
+                    }
+                    if !statusText.isEmpty {
+                        Text(statusText).font(.system(size: 13)).foregroundStyle(Theme.muted)
+                    }
+                    SectionTitle("版本更新配置")
+                    VStack(alignment: .leading, spacing: 10) {
+                        field { TextField("最新版本号（如 2.0.6）", text: $latest) }
+                        field { TextField("最低支持版本（低于必须更新）", text: $minVersion) }
+                        Toggle("强制更新（不可跳过，仅 Android 生效）", isOn: $force)
+                            .font(.system(size: 14, weight: .semibold))
+                            .tint(Theme.accent)
+                        Text("更新内容（每行一条）")
+                            .font(.system(size: 12))
+                            .foregroundStyle(Theme.muted)
+                        TextEditor(text: $notes)
+                            .font(.system(size: 14))
+                            .scrollContentBackground(.hidden)
+                            .frame(minHeight: 110)
+                            .padding(10)
+                            .background(Theme.card)
+                            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                            .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(Theme.line, lineWidth: 1))
+                        field {
+                            TextField("安卓下载地址", text: $androidUrl)
+                                .textInputAutocapitalization(.never)
+                                .autocorrectionDisabled()
+                        }
+                        field {
+                            TextField("iOS 下载地址", text: $iosUrl)
+                                .textInputAutocapitalization(.never)
+                                .autocorrectionDisabled()
+                        }
+                    }
+                    .warmCard(radius: 18, padding: 14)
+                    Text("iOS 只会显示普通更新提示，强制更新只对 Android 生效。")
+                        .font(.system(size: 12))
+                        .foregroundStyle(Theme.muted)
+                    Button(saving ? "保存中…" : "保存更新配置") {
+                        save()
+                    }
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(Theme.onAccent)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 46)
+                    .background(Theme.accent)
+                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    .disabled(saving)
+                }
+                .padding(16)
+                .padding(.bottom, 24)
+            }
+        }
+        .navigationTitle("版本更新")
+        .navigationBarTitleDisplayMode(.inline)
+        .task { await load() }
+    }
+
+    @ViewBuilder
+    private func field<Content: View>(@ViewBuilder content: () -> Content) -> some View {
+        content()
+            .font(.system(size: 14))
+            .padding(.horizontal, 12)
+            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+            .background(Theme.card)
+            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(Theme.line, lineWidth: 1))
+    }
+
+    private func load() async {
+        if let res: AdminSettings = try? await APIClient.shared.get("/api/admin/settings"), let u = res.appUpdate {
+            latest = u.latest
+            minVersion = u.min ?? "2.0.0"
+            force = u.force ?? false
+            notes = (u.notes ?? []).joined(separator: "\n")
+            androidUrl = u.androidUrl ?? ""
+            iosUrl = u.iosUrl ?? ""
+        }
+    }
+
+    private func save() {
+        if saving { return }
+        saving = true
+        errorText = ""
+        statusText = ""
+        let list = notes.components(separatedBy: .newlines).map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
+        let payload = AppUpdatePayload(
+            latest: latest.trimmingCharacters(in: .whitespacesAndNewlines),
+            min: minVersion.trimmingCharacters(in: .whitespacesAndNewlines),
+            force: force,
+            notes: list,
+            androidUrl: androidUrl.trimmingCharacters(in: .whitespacesAndNewlines),
+            iosUrl: iosUrl.trimmingCharacters(in: .whitespacesAndNewlines)
+        )
+        Task { @MainActor in
+            do {
+                let res: AdminSettings = try await APIClient.shared.post("/api/admin/settings", body: AdminSettingsPatch(appUpdate: payload))
+                if let u = res.appUpdate {
+                    latest = u.latest
+                    minVersion = u.min ?? "2.0.0"
+                    force = u.force ?? false
+                    notes = (u.notes ?? []).joined(separator: "\n")
+                    androidUrl = u.androidUrl ?? ""
+                    iosUrl = u.iosUrl ?? ""
+                }
+                statusText = "版本更新配置已保存"
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
+                    if statusText == "版本更新配置已保存" { statusText = "" }
+                }
+            } catch let error as APIClient.APIError {
+                errorText = error.message
+            } catch {
+                errorText = "保存失败，稍后再试"
+            }
+            saving = false
         }
     }
 }

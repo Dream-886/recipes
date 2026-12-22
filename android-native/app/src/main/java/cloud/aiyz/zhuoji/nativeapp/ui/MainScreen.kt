@@ -275,6 +275,7 @@ private fun RecipeListPage(
     val skin = LocalSkin.current
     val pageScope = rememberCoroutineScope()
     var refreshing by remember { mutableStateOf(false) }
+    var activitySlide by remember { mutableStateOf<CarouselSlide?>(null) }
     val anim by animateFloatAsState(
         targetValue = if (active) 1f else 0f,
         animationSpec = tween(260, easing = CubicBezierEasing(0.25f, 0.8f, 0.25f, 1f)),
@@ -387,7 +388,7 @@ private fun RecipeListPage(
                 val slides = siteConfig?.carousel.orEmpty().filter { it.enabled }
                 if (slides.isNotEmpty()) {
                     item(key = "square-carousel") {
-                        SquareCarousel(slides = slides, onOpenUrl = { url -> if (url.startsWith("http://") || url.startsWith("https://")) onOpenUrl(url) })
+                        SquareCarousel(slides = slides, onOpenSlide = { activitySlide = it })
                     }
                 }
                 item(key = "square-ranking") {
@@ -496,6 +497,9 @@ private fun RecipeListPage(
                     indication = null
                 ) {}
             )
+        }
+        activitySlide?.let { slide ->
+            ActivityDetailDialog(slide = slide, onDismiss = { activitySlide = null })
         }
     }
 }

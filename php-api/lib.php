@@ -392,15 +392,15 @@ function pending_gate(array $user): void {
 // 原生端更新配置：后台 settings.app_update 可覆盖默认值。
 function app_update_default(): array {
     return [
-        'latest' => '2.0.5',
+        'latest' => '2.0.6',
         'min' => '2.0.0',
         'force' => false,
         'notes' => [
-            '管理员后台可配置广场轮播图与版本更新策略',
-            '广场轮播改为后台配置，点击不再自动跳菜谱',
-            '个人主页积分移入积分进度条',
-            '点赞和关注会通知对方，热榜与状态自动刷新',
-            '菜谱详情显示作者头像、昵称与关注入口',
+            '他人主页操作收进右上角菜单，举报可填写原因直交管理员后台',
+            '广场轮播点击查看活动介绍页，后台封面支持拍照/相册上传',
+            '管理员后台拆分广场轮播与版本更新页面，举报与反馈支持回复',
+            '强制更新仅 Android 生效',
+            '新增独立「灼记管理」iOS 管理端',
         ],
         'androidUrl' => 'https://app.aiyz.cloud/download/android-latest.apk',
         'iosUrl' => 'https://app.aiyz.cloud/download/ios-latest.ipa',
@@ -429,12 +429,12 @@ function app_update_info(): void {
     respond_json(app_update_config());
 }
 
-// 广场顶部轮播：settings.site_config.carousel 可由管理员配置，缺省使用内置三张活动图。
+// 广场顶部轮播：settings.plaza_carousel 可由管理员在独立后台页配置，缺省使用内置活动。
 function plaza_carousel_default(): array {
     return [
-        ['id' => 'slide-1', 'enabled' => true, 'tag' => '本周活动', 'title' => '暖冬下饭季', 'subtitle' => '精选 12 道热菜，收藏照着做', 'image' => '', 'linkType' => 'none', 'linkValue' => ''],
-        ['id' => 'slide-2', 'enabled' => true, 'tag' => '专题合集', 'title' => '一人食的仪式感', 'subtitle' => '简单一锅，也要好好吃饭', 'image' => '', 'linkType' => 'none', 'linkValue' => ''],
-        ['id' => 'slide-3', 'enabled' => true, 'tag' => '创作者活动', 'title' => '万能料汁征集', 'subtitle' => '分享你的私房调味配方', 'image' => '', 'linkType' => 'none', 'linkValue' => ''],
+        ['id' => 'slide-1', 'enabled' => true, 'tag' => '本周活动', 'title' => '暖冬下饭季', 'subtitle' => '精选 12 道热菜，收藏照着做', 'content' => "暖冬下饭季来啦！精选 12 道适合冬天吃的热菜，从炖菜到汤锅，收藏照着做，让厨房多一点热气。", 'image' => ''],
+        ['id' => 'slide-2', 'enabled' => true, 'tag' => '专题合集', 'title' => '一人食的仪式感', 'subtitle' => '简单一锅，也要好好吃饭', 'content' => "一个人也要好好吃饭。这里收集了一人份的简单锅物、盖饭和快手小炒，步骤不多，味道不打折。", 'image' => ''],
+        ['id' => 'slide-3', 'enabled' => true, 'tag' => '创作者活动', 'title' => '万能料汁征集', 'subtitle' => '分享你的私房调味配方', 'content' => "每个人都有自己的万能料汁。把你的私房调味配方分享出来，也许下一道爆款菜谱就来自你的厨房。", 'image' => ''],
     ];
 }
 
@@ -447,29 +447,30 @@ function plaza_carousel_sanitize($raw): array {
         $tag = trim(str_val($item['tag'] ?? '', 12));
         $title = trim(str_val($item['title'] ?? '', 30));
         $subtitle = trim(str_val($item['subtitle'] ?? '', 60));
+        $content = trim(str_val($item['content'] ?? '', 1000));
         $image = trim(str_val($item['image'] ?? '', 600));
-        $linkType = ($item['linkType'] ?? 'none') === 'url' ? 'url' : 'none';
-        $linkValue = trim(str_val($item['linkValue'] ?? '', 500));
-        if ($linkType === 'url' && $linkValue !== '' && !preg_match('#^https?://#', $linkValue)) $linkValue = '';
-        if ($linkType === 'url' && $linkValue === '') $linkType = 'none';
         $id = trim(str_val($item['id'] ?? '', 40));
         if ($id === '' || !preg_match('/^[A-Za-z0-9_-]+$/', $id)) $id = 'slide-' . ($i + 1);
-        if ($title === '' && $tag === '' && $subtitle === '' && $image === '') continue;
+        if ($title === '' && $tag === '' && $subtitle === '' && $content === '' && $image === '') continue;
         $out[] = [
             'id' => $id,
             'enabled' => !array_key_exists('enabled', $item) || !empty($item['enabled']),
             'tag' => $tag,
             'title' => $title,
             'subtitle' => $subtitle,
+            'content' => $content,
             'image' => $image,
-            'linkType' => $linkType,
-            'linkValue' => $linkValue,
         ];
     }
     return $out;
 }
 
 function plaza_carousel_slides(?array $siteConfig = null): array {
+    $row = db_one("SELECT value FROM settings WHERE `key` = 'plaza_carousel'");
+    if ($row) {
+        $saved = parse_json_val($row['value'], []);
+        if (is_array($saved)) return plaza_carousel_sanitize($saved);
+    }
     if ($siteConfig === null) {
         $row = db_one("SELECT value FROM settings WHERE `key` = 'site_config'");
         $siteConfig = $row ? parse_json_val($row['value'], []) : [];
@@ -478,4 +479,17 @@ function plaza_carousel_slides(?array $siteConfig = null): array {
         return plaza_carousel_sanitize($siteConfig['carousel']);
     }
     return plaza_carousel_default();
+}
+
+function admin_get_carousel(): void {
+    respond_json(['carousel' => plaza_carousel_slides()]);
+}
+
+function admin_set_carousel(array $me): void {
+    $body = input_json() ?? [];
+    $raw = is_array($body['carousel'] ?? null) ? $body['carousel'] : [];
+    $carousel = plaza_carousel_sanitize($raw);
+    write_setting('plaza_carousel', json_encode($carousel, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
+    audit($me, 'settings.update', 'plaza_carousel', '更新广场轮播图（' . count($carousel) . ' 张）');
+    respond_json(['ok' => true, 'carousel' => $carousel]);
 }

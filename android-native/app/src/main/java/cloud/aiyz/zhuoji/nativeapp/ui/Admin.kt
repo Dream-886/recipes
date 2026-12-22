@@ -55,7 +55,7 @@ fun parseAdminUser(o: JSONObject): AdminUserRow = AdminUserRow(
 data class AdminRecipeRow(val id: String, val title: String, val authorName: String, val deleted: Int, val updatedAt: Double)
 data class AuditLog(val id: String, val actorName: String, val action: String, val target: String, val detail: String, val createdAt: Double)
 
-enum class AdminSubKind(val title: String) { APPEARANCE("界面风格"), ACCOUNT("账号"), AI("AI 与额度"), CONTENT("内容"), FEEDBACK("意见反馈") }
+enum class AdminSubKind(val title: String) { APPEARANCE("界面风格"), ACCOUNT("账号"), AI("AI 与额度"), CONTENT("内容"), CAROUSEL("广场轮播"), UPDATE("版本更新"), FEEDBACK("意见反馈") }
 
 private data class CarouselDraft(
     val id: String = "",
@@ -63,9 +63,8 @@ private data class CarouselDraft(
     val tag: String = "",
     val title: String = "",
     val subtitle: String = "",
-    val image: String = "",
-    val linkType: String = "none",
-    val linkValue: String = ""
+    val content: String = "",
+    val image: String = ""
 )
 
 private val ADMIN_TABS = listOf("概览", "用户", "菜谱", "日志", "举报", "设置")
@@ -195,6 +194,10 @@ fun AdminScreen(onBack: () -> Unit, onEditUser: (AdminUserRow) -> Unit, onOpenSu
                             }
                             reports.forEach { r ->
                                 val status = r.i("status")
+                                val rid = r.s("id")
+                                val isUserReport = r.s("targetType") == "user"
+                                val expanded = expandedReportId == rid
+                                val reply = r.s("reply")
                                 Column(
                                     Modifier.fillMaxWidth().lineCard(skin, 18.dp).padding(14.dp),
                                     verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -207,37 +210,72 @@ fun AdminScreen(onBack: () -> Unit, onEditUser: (AdminUserRow) -> Unit, onOpenSu
                                         val t = r.d("createdAt")
                                         if (t > 0) Text(t.dateText(), color = skin.muted, fontSize = 11.sp)
                                     }
-                                    Text(r.s("recipeTitle").ifEmpty { "（菜谱已删除）" }, color = skin.ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                                    Text("作者：${r.s("authorName").ifEmpty { "—" }} · 举报人：${r.s("reporterNick").ifEmpty { r.s("reporterUsername").ifEmpty { "—" } }}", color = skin.muted, fontSize = 12.sp)
+                                    Text(
+                                        if (isUserReport) "举报用户：" + r.s("targetName").ifEmpty { "用户" } else r.s("recipeTitle").ifEmpty { "（菜谱已删除）" },
+                                        color = skin.ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold
+                                    )
+                                    if (isUserReport) {
+                                        Text("举报人：${r.s("reporterNick").ifEmpty { r.s("reporterUsername").ifEmpty { "—" } }}", color = skin.muted, fontSize = 12.sp)
+                                    } else {
+                                        Text("作者：${r.s("authorName").ifEmpty { "—" }} · 举报人：${r.s("reporterNick").ifEmpty { r.s("reporterUsername").ifEmpty { "—" } }}", color = skin.muted, fontSize = 12.sp)
+                                    }
                                     val detail = r.s("detail")
                                     if (detail.isNotEmpty()) Text(detail, color = skin.muted, fontSize = 12.sp)
-                                    if (status == 0) {
-                                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    if (reply.isNotEmpty()) {
+                                        Text("已回复举报人：$reply", color = skin.accent, fontSize = 12.5.sp, modifier = Modifier.fillMaxWidth().background(skin.deep, RoundedCornerShape(10.dp)).padding(9.dp))
+                                    }
+                                    PressBox(onClick = {
+                                        if (expanded) {
+                                            expandedReportId = ""
+                                        } else {
+                                            expandedReportId = rid
+                                            reportReply = reply
+                                        }
+                                    }, pressedScale = 0.97f) {
+                                        Text(if (expanded) "收起处理" else "点击处理 / 回复举报人", color = skin.accent, fontSize = 12.5.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(vertical = 4.dp))
+                                    }
+                                    if (expanded) {
+                                        AdminField(value = reportReply, onValueChange = { reportReply = it }, placeholder = "回复举报人（可不填）", singleLine = false, minHeight = 76.dp, fontSize = 14, padding = 10.dp)
+                                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                             PressBox(onClick = {
                                                 if (busy) return@PressBox
                                                 busy = true; error = ""
                                                 scope.launch {
-                                                    try { Api.handleReport(r.s("id"), "dismiss", false); loadAll() }
-                                                    catch (e: ApiException) { error = e.message ?: "操作失败" } catch (e: Exception) { error = "操作失败，稍后再试" }
+                                                    try { Api.handleReport(rid, "dismiss", false, reportReply.trim()); expandedReportId = ""; loadAll() }
+                                                    catch (e: ApiException) { error = e.message ?: "操作失败" } catch (_: Exception) { error = "操作失败，稍后再试" }
                                                     busy = false
                                                 }
                                             }, modifier = Modifier.weight(1f), pressedScale = 0.985f) {
-                                                Box(
-                                                    Modifier.fillMaxWidth().height(40.dp).background(skin.card, RoundedCornerShape(12.dp)).border(1.dp, skin.line, RoundedCornerShape(12.dp)),
-                                                    contentAlignment = Alignment.Center
-                                                ) { Text("忽略", color = skin.muted, fontSize = 13.sp, fontWeight = FontWeight.SemiBold) }
+                                                Box(Modifier.fillMaxWidth().height(40.dp).background(skin.card, RoundedCornerShape(12.dp)).border(1.dp, skin.line, RoundedCornerShape(12.dp)), contentAlignment = Alignment.Center) {
+                                                    Text("忽略", color = skin.muted, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                                                }
                                             }
                                             PressBox(onClick = {
                                                 if (busy) return@PressBox
                                                 busy = true; error = ""
                                                 scope.launch {
-                                                    try { Api.handleReport(r.s("id"), "resolve", true); loadAll() }
-                                                    catch (e: ApiException) { error = e.message ?: "操作失败" } catch (e: Exception) { error = "操作失败，稍后再试" }
+                                                    try { Api.handleReport(rid, "resolve", false, reportReply.trim()); expandedReportId = ""; loadAll() }
+                                                    catch (e: ApiException) { error = e.message ?: "操作失败" } catch (_: Exception) { error = "操作失败，稍后再试" }
                                                     busy = false
                                                 }
                                             }, modifier = Modifier.weight(1f), pressedScale = 0.985f) {
-                                                Box(Modifier.fillMaxWidth().height(40.dp).background(skin.danger, RoundedCornerShape(12.dp)), contentAlignment = Alignment.Center) {
-                                                    Text("隐藏菜谱并处理", color = skin.onAccent, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                                                Box(Modifier.fillMaxWidth().height(40.dp).background(skin.accent, RoundedCornerShape(12.dp)), contentAlignment = Alignment.Center) {
+                                                    Text("确认处理", color = skin.onAccent, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                                                }
+                                            }
+                                            if (!isUserReport) {
+                                                PressBox(onClick = {
+                                                    if (busy) return@PressBox
+                                                    busy = true; error = ""
+                                                    scope.launch {
+                                                        try { Api.handleReport(rid, "resolve", true, reportReply.trim()); expandedReportId = ""; loadAll() }
+                                                        catch (e: ApiException) { error = e.message ?: "操作失败" } catch (_: Exception) { error = "操作失败，稍后再试" }
+                                                        busy = false
+                                                    }
+                                                }, modifier = Modifier.weight(1f), pressedScale = 0.985f) {
+                                                    Box(Modifier.fillMaxWidth().height(40.dp).background(skin.danger, RoundedCornerShape(12.dp)), contentAlignment = Alignment.Center) {
+                                                        Text("隐藏菜谱并处理", color = skin.onAccent, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                                                    }
                                                 }
                                             }
                                         }
@@ -253,6 +291,8 @@ fun AdminScreen(onBack: () -> Unit, onEditUser: (AdminUserRow) -> Unit, onOpenSu
                                     Triple("账号", "person.crop.circle", AdminSubKind.ACCOUNT),
                                     Triple("AI 与额度", "sparkles", AdminSubKind.AI),
                                     Triple("内容", "info.circle", AdminSubKind.CONTENT),
+                                    Triple("广场轮播", "photo.on.rectangle", AdminSubKind.CAROUSEL),
+                                    Triple("版本更新", "arrow.clockwise", AdminSubKind.UPDATE),
                                     Triple("意见反馈", "message", AdminSubKind.FEEDBACK)
                                 )
                                 items.forEachIndexed { idx, (title, icon, kind) ->
@@ -794,6 +834,8 @@ fun AdminSubScreen(kind: AdminSubKind, onBack: () -> Unit, onSettingsChanged: ()
                 AdminSubKind.ACCOUNT -> AccountSub()
                 AdminSubKind.AI -> AiSub()
                 AdminSubKind.CONTENT -> ContentSub()
+                AdminSubKind.CAROUSEL -> CarouselSub()
+                AdminSubKind.UPDATE -> UpdateSub()
                 AdminSubKind.FEEDBACK -> FeedbackSub()
             }
         }
@@ -1443,19 +1485,6 @@ private fun ContentSub() {
     var actStartAt by remember { mutableStateOf(0.0) }
     var actEndAt by remember { mutableStateOf(0.0) }
     var savingConfig by remember { mutableStateOf(false) }
-    var slides by remember { mutableStateOf<List<CarouselDraft>>(emptyList()) }
-
-    var updLatest by remember { mutableStateOf("2.0.4") }
-    var updMin by remember { mutableStateOf("2.0.0") }
-    var updForce by remember { mutableStateOf(false) }
-    var updNotes by remember { mutableStateOf("") }
-    var updAndroidUrl by remember { mutableStateOf("") }
-    var updIosUrl by remember { mutableStateOf("") }
-    var savingUpdate by remember { mutableStateOf(false) }
-
-    fun updateSlide(idx: Int, transform: (CarouselDraft) -> CarouselDraft) {
-        slides = slides.mapIndexed { i, item -> if (i == idx) transform(item) else item }
-    }
 
     suspend fun load() {
         try { notice = parseNotice(Api.get("/api/admin/notice").optJSONObject("notice")) } catch (_: Exception) {}
@@ -1472,20 +1501,6 @@ private fun ContentSub() {
                 actOnce = a.once; actStartAt = a.startAt; actEndAt = a.endAt
                 actHasStart = a.startAt > 0; actHasEnd = a.endAt > 0
                 actStartText = formatDateTime(a.startAt); actEndText = formatDateTime(a.endAt)
-            }
-            slides = cfg?.carousel.orEmpty().map {
-                CarouselDraft(it.id, it.enabled, it.tag, it.title, it.subtitle, it.image, it.linkType.ifEmpty { "none" }, it.linkValue)
-            }
-        } catch (_: Exception) {}
-        try {
-            val u = Api.get("/api/admin/settings").optJSONObject("appUpdate")
-            if (u != null) {
-                updLatest = u.s("latest").ifEmpty { updLatest }
-                updMin = u.s("min").ifEmpty { updMin }
-                updForce = u.b("force")
-                updNotes = u.arr("notes").let { a -> (0 until a.length()).map { a.optString(it, "") } }.joinToString("\n")
-                updAndroidUrl = u.s("androidUrl")
-                updIosUrl = u.s("iosUrl")
             }
         } catch (_: Exception) {}
     }
@@ -1604,44 +1619,6 @@ private fun ContentSub() {
             )
         }
 
-        SectionTitle("广场轮播图")
-        slides.forEachIndexed { idx, slide ->
-            Column(
-                Modifier.fillMaxWidth().softCard(skin, 18.dp, shadow = true).padding(14.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("轮播图", color = skin.ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-                    Text("启用", color = skin.muted, fontSize = 12.sp)
-                    AdminSwitch(slide.enabled, { v -> updateSlide(idx) { it.copy(enabled = v) } }, skin)
-                    PressBox(onClick = { slides = slides.filterIndexed { i, _ -> i != idx } }, pressedScale = 0.95f) {
-                        Text("删除", color = skin.danger, fontSize = 12.sp, modifier = Modifier.padding(4.dp))
-                    }
-                }
-                AdminField(value = slide.tag, onValueChange = { v -> updateSlide(idx) { it.copy(tag = v) } }, placeholder = "顶部小标签（如 本周活动）", fontSize = 14, minHeight = 44.dp)
-                AdminField(value = slide.title, onValueChange = { v -> updateSlide(idx) { it.copy(title = v) } }, placeholder = "主标题（如 暖冬下饭季）", fontSize = 14, minHeight = 44.dp)
-                AdminField(value = slide.subtitle, onValueChange = { v -> updateSlide(idx) { it.copy(subtitle = v) } }, placeholder = "副标题（如 精选 12 道热菜）", fontSize = 14, minHeight = 44.dp)
-                AdminField(value = slide.image, onValueChange = { v -> updateSlide(idx) { it.copy(image = v) } }, placeholder = "轮播图地址（http 图片链接或照片 ID）", fontSize = 14, minHeight = 44.dp)
-                AdminSelect(
-                    label = "点击行为",
-                    options = listOf("none" to "不跳转", "url" to "打开链接"),
-                    selected = slide.linkType,
-                    skin = skin
-                ) { v -> updateSlide(idx) { it.copy(linkType = v) } }
-                if (slide.linkType == "url") {
-                    AdminField(value = slide.linkValue, onValueChange = { v -> updateSlide(idx) { it.copy(linkValue = v) } }, placeholder = "https://…", fontSize = 14, minHeight = 44.dp)
-                }
-            }
-        }
-        PressBox(onClick = {
-            if (slides.size < 5) slides = slides + CarouselDraft(id = "slide-" + System.currentTimeMillis())
-        }, enabled = slides.size < 5, modifier = Modifier.fillMaxWidth(), pressedScale = 0.985f) {
-            Box(
-                Modifier.fillMaxWidth().height(40.dp).background(skin.card, RoundedCornerShape(12.dp)).border(1.dp, skin.line, RoundedCornerShape(12.dp)),
-                contentAlignment = Alignment.Center
-            ) { Text("添加轮播图", color = if (slides.size < 5) skin.accent else skin.muted, fontSize = 13.sp, fontWeight = FontWeight.Medium) }
-        }
-
         AdminFullButton(if (savingConfig) "保存中…" else "保存运营配置", skin, enabled = !savingConfig) {
             if (savingConfig) return@AdminFullButton
             val recStart = if (recHasStart) parseDateTime(recStartText) else 0.0
@@ -1661,74 +1638,252 @@ private fun ContentSub() {
                     val act = JSONObject().put("enabled", actEnabled).put("title", actTitle.trim()).put("text", actText.trim())
                         .put("buttonText", actButton.trim()).put("actionType", actActionType).put("actionValue", actActionValue.trim())
                         .put("once", actOnce).put("startAt", actStart ?: 0.0).put("endAt", actEnd ?: 0.0)
-                    val carArr = JSONArray()
-                    slides.forEach { sl ->
-                        carArr.put(
-                            JSONObject()
-                                .put("id", sl.id.ifBlank { "slide-" + System.currentTimeMillis() })
-                                .put("enabled", sl.enabled)
-                                .put("tag", sl.tag.trim())
-                                .put("title", sl.title.trim())
-                                .put("subtitle", sl.subtitle.trim())
-                                .put("image", sl.image.trim())
-                                .put("linkType", sl.linkType)
-                                .put("linkValue", sl.linkValue.trim())
-                        )
-                    }
-                    Api.post("/api/admin/site/config", JSONObject().put("siteConfig", JSONObject().put("recommend", rec).put("activity", act).put("carousel", carArr)))
+                    Api.post("/api/admin/site/config", JSONObject().put("siteConfig", JSONObject().put("recommend", rec).put("activity", act)))
                     status = "运营配置已保存"
                 } catch (e: ApiException) { error = e.message ?: "保存失败" } catch (e: Exception) { error = "保存失败，稍后再试" }
                 savingConfig = false
             }
         }
 
-        SectionTitle("版本更新与强制更新")
+
+}
+
+@Composable
+private fun CarouselSub() {
+    val skin = LocalSkin.current
+    val scope = rememberCoroutineScope()
+    var slides by remember { mutableStateOf<List<CarouselDraft>>(emptyList()) }
+    var loading by remember { mutableStateOf(true) }
+    var saving by remember { mutableStateOf(false) }
+    var uploadingIndex by remember { mutableStateOf<Int?>(null) }
+    var uploadTarget by remember { mutableStateOf<Int?>(null) }
+    var error by remember { mutableStateOf("") }
+    var status by remember { mutableStateOf("") }
+
+    fun updateSlide(idx: Int, transform: (CarouselDraft) -> CarouselDraft) {
+        slides = slides.mapIndexed { i, item -> if (i == idx) transform(item) else item }
+    }
+
+    val gallery = rememberGalleryPicker(multi = false, maxCount = 1) { bmps ->
+        val bmp = bmps.firstOrNull()
+        val idx = uploadTarget
+        if (bmp != null && idx != null) {
+            scope.launch {
+                uploadingIndex = idx
+                error = ""
+                try {
+                    val url = Api.uploadPhoto(bmp, 1400, 80)
+                    updateSlide(idx) { it.copy(image = url) }
+                } catch (e: ApiException) { error = e.message ?: "图片上传失败" }
+                catch (_: Exception) { error = "图片上传失败，稍后再试" }
+                uploadingIndex = null
+            }
+        }
+    }
+    val camera = rememberCameraPicker { bmp ->
+        val idx = uploadTarget
+        if (idx != null) {
+            scope.launch {
+                uploadingIndex = idx
+                error = ""
+                try {
+                    val url = Api.uploadPhoto(bmp, 1400, 80)
+                    updateSlide(idx) { it.copy(image = url) }
+                } catch (e: ApiException) { error = e.message ?: "图片上传失败" }
+                catch (_: Exception) { error = "图片上传失败，稍后再试" }
+                uploadingIndex = null
+            }
+        }
+    }
+
+    suspend fun load() {
+        try {
+            slides = Api.get("/api/admin/carousel").arr("carousel").objs().map {
+                CarouselDraft(it.s("id"), it.b("enabled"), it.s("tag"), it.s("title"), it.s("subtitle"), it.s("content"), it.s("image"))
+            }
+            error = ""
+        } catch (e: ApiException) { error = e.message ?: "轮播配置加载失败" }
+        catch (_: Exception) { error = "轮播配置加载失败" }
+        loading = false
+    }
+    LaunchedEffect(Unit) { load() }
+
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp).padding(bottom = 24.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        if (error.isNotEmpty()) Text(error, color = skin.danger, fontSize = 13.sp)
+        if (status.isNotEmpty()) Text(status, color = skin.muted, fontSize = 13.sp)
+        SectionTitle("广场活动轮播")
+        if (loading && slides.isEmpty()) {
+            Box(Modifier.fillMaxWidth().padding(top = 50.dp), contentAlignment = Alignment.Center) {
+                CircularProgressIndicator(color = skin.accent, strokeWidth = 2.dp, modifier = Modifier.size(26.dp))
+            }
+        } else {
+            slides.forEachIndexed { idx, slide ->
+                Column(
+                    Modifier.fillMaxWidth().softCard(skin, 18.dp, shadow = true).padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("轮播图", color = skin.ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                        Text(if (slide.enabled) "启用" else "停用", color = skin.muted, fontSize = 12.sp)
+                        AdminSwitch(slide.enabled, { v -> updateSlide(idx) { it.copy(enabled = v) } }, skin)
+                        PressBox(onClick = { slides = slides.filterIndexed { i, _ -> i != idx } }, pressedScale = 0.95f) {
+                            Text("删除", color = skin.danger, fontSize = 12.sp, modifier = Modifier.padding(4.dp))
+                        }
+                    }
+                    val coverId: String? = slide.image.trim().ifEmpty { null }
+                    Box(
+                        Modifier.fillMaxWidth().height(130.dp).clip(RoundedCornerShape(14.dp)).border(1.dp, skin.line, RoundedCornerShape(14.dp)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        CoverView(coverId = coverId, title = slide.title.ifBlank { "轮播图" }, size = 130.dp, radius = 14.dp, skin = skin)
+                        if (uploadingIndex == idx) CircularProgressIndicator(color = skin.accent, strokeWidth = 2.dp, modifier = Modifier.size(24.dp))
+                    }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        PressBox(onClick = { uploadTarget = idx; gallery() }, enabled = uploadingIndex == null, modifier = Modifier.weight(1f), pressedScale = 0.98f) {
+                            Box(Modifier.fillMaxWidth().height(38.dp).background(skin.card, RoundedCornerShape(10.dp)).border(1.dp, skin.line, RoundedCornerShape(10.dp)), contentAlignment = Alignment.Center) {
+                                Text("相册选择", color = skin.accent, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                            }
+                        }
+                        PressBox(onClick = { uploadTarget = idx; camera() }, enabled = uploadingIndex == null, modifier = Modifier.weight(1f), pressedScale = 0.98f) {
+                            Box(Modifier.fillMaxWidth().height(38.dp).background(skin.card, RoundedCornerShape(10.dp)).border(1.dp, skin.line, RoundedCornerShape(10.dp)), contentAlignment = Alignment.Center) {
+                                Text("拍照", color = skin.accent, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                            }
+                        }
+                        if (slide.image.isNotBlank()) {
+                            PressBox(onClick = { updateSlide(idx) { it.copy(image = "") } }, enabled = uploadingIndex == null, modifier = Modifier.weight(1f), pressedScale = 0.98f) {
+                                Box(Modifier.fillMaxWidth().height(38.dp).background(skin.card, RoundedCornerShape(10.dp)).border(1.dp, skin.line, RoundedCornerShape(10.dp)), contentAlignment = Alignment.Center) {
+                                    Text("移除图片", color = skin.danger, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                                }
+                            }
+                        }
+                    }
+                    AdminField(value = slide.tag, onValueChange = { v -> updateSlide(idx) { it.copy(tag = v) } }, placeholder = "顶部小标签（如 本周活动）", fontSize = 14, minHeight = 44.dp)
+                    AdminField(value = slide.title, onValueChange = { v -> updateSlide(idx) { it.copy(title = v) } }, placeholder = "主标题（如 暖冬下饭季）", fontSize = 14, minHeight = 44.dp)
+                    AdminField(value = slide.subtitle, onValueChange = { v -> updateSlide(idx) { it.copy(subtitle = v) } }, placeholder = "副标题（如 精选 12 道热菜）", fontSize = 14, minHeight = 44.dp)
+                    Text("活动介绍正文", color = skin.muted, fontSize = 12.sp)
+                    AdminField(value = slide.content, onValueChange = { v -> updateSlide(idx) { it.copy(content = v) } }, placeholder = "点击轮播后显示的活动介绍", singleLine = false, minHeight = 110.dp, fontSize = 14, padding = 10.dp)
+                }
+            }
+            PressBox(onClick = {
+                if (slides.size < 5) slides = slides + CarouselDraft(id = "slide-" + System.currentTimeMillis())
+            }, enabled = slides.size < 5, modifier = Modifier.fillMaxWidth(), pressedScale = 0.985f) {
+                Box(Modifier.fillMaxWidth().height(42.dp).background(skin.card, RoundedCornerShape(12.dp)).border(1.dp, skin.line, RoundedCornerShape(12.dp)), contentAlignment = Alignment.Center) {
+                    Text("添加轮播图（${slides.size}/5）", color = if (slides.size < 5) skin.accent else skin.muted, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                }
+            }
+            Text("点击轮播图会打开活动介绍页，不会跳转到菜谱或外部链接。", color = skin.muted, fontSize = 12.sp)
+            AdminFullButton(if (saving) "保存中…" else "保存轮播配置", skin, enabled = !saving) {
+                if (saving) return@AdminFullButton
+                saving = true; error = ""; status = ""
+                val arr = JSONArray()
+                slides.forEach { sl ->
+                    arr.put(JSONObject()
+                        .put("id", sl.id.ifBlank { "slide-" + System.currentTimeMillis() })
+                        .put("enabled", sl.enabled)
+                        .put("tag", sl.tag.trim())
+                        .put("title", sl.title.trim())
+                        .put("subtitle", sl.subtitle.trim())
+                        .put("content", sl.content.trim())
+                        .put("image", sl.image.trim()))
+                }
+                scope.launch {
+                    try {
+                        val res = Api.post("/api/admin/carousel", JSONObject().put("carousel", arr))
+                        slides = res.arr("carousel").objs().map {
+                            CarouselDraft(it.s("id"), it.b("enabled"), it.s("tag"), it.s("title"), it.s("subtitle"), it.s("content"), it.s("image"))
+                        }
+                        status = "轮播配置已保存"
+                    } catch (e: ApiException) { error = e.message ?: "保存失败" }
+                    catch (_: Exception) { error = "保存失败，稍后再试" }
+                    saving = false
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun UpdateSub() {
+    val skin = LocalSkin.current
+    val scope = rememberCoroutineScope()
+    var latest by remember { mutableStateOf("2.0.6") }
+    var minVersion by remember { mutableStateOf("2.0.0") }
+    var force by remember { mutableStateOf(false) }
+    var notes by remember { mutableStateOf("") }
+    var androidUrl by remember { mutableStateOf("") }
+    var iosUrl by remember { mutableStateOf("") }
+    var saving by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf("") }
+    var status by remember { mutableStateOf("") }
+
+    LaunchedEffect(Unit) {
+        try {
+            val u = Api.get("/api/admin/settings").optJSONObject("appUpdate")
+            if (u != null) {
+                latest = u.s("latest").ifEmpty { latest }
+                minVersion = u.s("min").ifEmpty { minVersion }
+                force = u.b("force")
+                notes = u.arr("notes").let { a -> (0 until a.length()).map { a.optString(it, "") } }.joinToString("\n")
+                androidUrl = u.s("androidUrl")
+                iosUrl = u.s("iosUrl")
+            }
+        } catch (_: Exception) {}
+    }
+
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp).padding(bottom = 24.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        if (error.isNotEmpty()) Text(error, color = skin.danger, fontSize = 13.sp)
+        if (status.isNotEmpty()) Text(status, color = skin.muted, fontSize = 13.sp)
+        SectionTitle("版本更新配置")
         Column(
             Modifier.fillMaxWidth().softCard(skin, 18.dp, shadow = true).padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("最新版本号", color = skin.ink, fontSize = 13.sp, modifier = Modifier.weight(1f))
-                Box(Modifier.width(150.dp)) { AdminField(value = updLatest, onValueChange = { updLatest = it }, placeholder = "2.0.4", fontSize = 14, minHeight = 40.dp) }
+                Box(Modifier.width(150.dp)) { AdminField(value = latest, onValueChange = { latest = it }, placeholder = "2.0.6", fontSize = 14, minHeight = 40.dp) }
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("最低支持版本", color = skin.ink, fontSize = 13.sp, modifier = Modifier.weight(1f))
-                Box(Modifier.width(150.dp)) { AdminField(value = updMin, onValueChange = { updMin = it }, placeholder = "2.0.0", fontSize = 14, minHeight = 40.dp) }
+                Box(Modifier.width(150.dp)) { AdminField(value = minVersion, onValueChange = { minVersion = it }, placeholder = "2.0.0", fontSize = 14, minHeight = 40.dp) }
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("强制更新（不可跳过）", color = skin.ink, fontSize = 13.sp, modifier = Modifier.weight(1f))
-                AdminSwitch(updForce, { updForce = it }, skin)
+                Text("强制更新（仅 Android 生效）", color = skin.ink, fontSize = 13.sp, modifier = Modifier.weight(1f))
+                AdminSwitch(force, { force = it }, skin)
             }
-            AdminField(value = updNotes, onValueChange = { updNotes = it }, placeholder = "更新内容（每行一条）", singleLine = false, minHeight = 110.dp, fontSize = 14, padding = 10.dp)
-            AdminField(value = updAndroidUrl, onValueChange = { updAndroidUrl = it }, placeholder = "安卓下载地址", fontSize = 14, minHeight = 44.dp)
-            AdminField(value = updIosUrl, onValueChange = { updIosUrl = it }, placeholder = "iOS 下载地址", fontSize = 14, minHeight = 44.dp)
+            Text("更新内容（每行一条）", color = skin.muted, fontSize = 12.sp)
+            AdminField(value = notes, onValueChange = { notes = it }, placeholder = "每行一条更新说明", singleLine = false, minHeight = 110.dp, fontSize = 14, padding = 10.dp)
+            AdminField(value = androidUrl, onValueChange = { androidUrl = it }, placeholder = "安卓下载地址", fontSize = 14, minHeight = 44.dp)
+            AdminField(value = iosUrl, onValueChange = { iosUrl = it }, placeholder = "iOS 下载地址", fontSize = 14, minHeight = 44.dp)
         }
-        AdminFullButton(if (savingUpdate) "保存中…" else "保存更新配置", skin, enabled = !savingUpdate) {
-            if (savingUpdate) return@AdminFullButton
-            savingUpdate = true; error = ""; status = ""
-            val notesArr = JSONArray()
-            updNotes.split("\n").map { it.trim() }.filter { it.isNotEmpty() }.forEach { notesArr.put(it) }
+        Text("iOS 只会显示普通更新提示，强制更新只对 Android 生效。", color = skin.muted, fontSize = 12.sp)
+        AdminFullButton(if (saving) "保存中…" else "保存更新配置", skin, enabled = !saving) {
+            if (saving) return@AdminFullButton
+            saving = true; error = ""; status = ""
+            val arr = JSONArray()
+            notes.split("\n").map { it.trim() }.filter { it.isNotEmpty() }.forEach { arr.put(it) }
             scope.launch {
                 try {
-                    val body = JSONObject().put("appUpdate", JSONObject()
-                        .put("latest", updLatest.trim())
-                        .put("min", updMin.trim())
-                        .put("force", updForce)
-                        .put("notes", notesArr)
-                        .put("androidUrl", updAndroidUrl.trim())
-                        .put("iosUrl", updIosUrl.trim()))
-                    val res = Api.post("/api/admin/settings", body)
+                    val res = Api.post("/api/admin/settings", JSONObject().put("appUpdate", JSONObject()
+                        .put("latest", latest.trim()).put("min", minVersion.trim()).put("force", force)
+                        .put("notes", arr).put("androidUrl", androidUrl.trim()).put("iosUrl", iosUrl.trim())))
                     res.optJSONObject("appUpdate")?.let { u ->
-                        updLatest = u.s("latest").ifEmpty { updLatest }
-                        updMin = u.s("min").ifEmpty { updMin }
-                        updForce = u.b("force")
-                        updNotes = u.arr("notes").let { a -> (0 until a.length()).map { a.optString(it, "") } }.joinToString("\n")
-                        updAndroidUrl = u.s("androidUrl")
-                        updIosUrl = u.s("iosUrl")
+                        latest = u.s("latest").ifEmpty { latest }
+                        minVersion = u.s("min").ifEmpty { minVersion }
+                        force = u.b("force")
+                        notes = u.arr("notes").let { a -> (0 until a.length()).map { a.optString(it, "") } }.joinToString("\n")
+                        androidUrl = u.s("androidUrl")
+                        iosUrl = u.s("iosUrl")
                     }
                     status = "版本更新配置已保存"
-                } catch (e: ApiException) { error = e.message ?: "保存失败" } catch (e: Exception) { error = "保存失败，稍后再试" }
-                savingUpdate = false
+                } catch (e: ApiException) { error = e.message ?: "保存失败" }
+                catch (_: Exception) { error = "保存失败，稍后再试" }
+                saving = false
             }
         }
     }
@@ -1742,6 +1897,8 @@ private fun FeedbackSub() {
     var loading by remember { mutableStateOf(true) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf("") }
+    var expandedId by remember { mutableStateOf("") }
+    var replyText by remember { mutableStateOf("") }
     suspend fun load() {
         try { list = Api.loadAdminFeedback(); error = "" }
         catch (e: ApiException) { error = e.message ?: "反馈加载失败" }
@@ -1763,6 +1920,7 @@ private fun FeedbackSub() {
             Text("还没有收到反馈", color = skin.muted, fontSize = 14.sp, modifier = Modifier.fillMaxWidth().padding(top = 40.dp), textAlign = TextAlign.Center)
         } else {
             list.forEach { f ->
+                val expanded = expandedId == f.id
                 Column(
                     Modifier.fillMaxWidth().lineCard(skin, 16.dp).padding(14.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -1782,23 +1940,50 @@ private fun FeedbackSub() {
                         Text(f.createdAt.dateText(), color = skin.muted, fontSize = 11.sp)
                     }
                     Text(f.content, color = skin.ink, fontSize = 14.sp, lineHeight = 22.sp)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        AdminActionButton(if (f.status == 1) "恢复未处理" else "标为已处理", skin, enabled = !busy) {
-                            if (busy) return@AdminActionButton
-                            busy = true; error = ""
-                            scope.launch {
-                                try { Api.handleFeedback(f.id, if (f.status == 1) 0 else 1); load() }
-                                catch (e: ApiException) { error = e.message ?: "操作失败" } catch (e: Exception) { error = "操作失败，稍后再试" }
-                                busy = false
-                            }
+                    if (f.reply.isNotBlank()) {
+                        Text("已回复：${f.reply}", color = skin.accent, fontSize = 12.5.sp, modifier = Modifier.fillMaxWidth().background(skin.deep, RoundedCornerShape(10.dp)).padding(9.dp))
+                    }
+                    PressBox(onClick = {
+                        if (expanded) {
+                            expandedId = ""
+                        } else {
+                            expandedId = f.id
+                            replyText = f.reply
                         }
-                        AdminActionButton("删除", skin, danger = true, enabled = !busy) {
-                            if (busy) return@AdminActionButton
-                            busy = true; error = ""
-                            scope.launch {
-                                try { Api.deleteFeedback(f.id); load() }
-                                catch (e: ApiException) { error = e.message ?: "删除失败" } catch (e: Exception) { error = "删除失败，稍后再试" }
-                                busy = false
+                    }, pressedScale = 0.97f) {
+                        Text(if (expanded) "收起操作" else "点击回复 / 处理", color = skin.accent, fontSize = 12.5.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(vertical = 4.dp))
+                    }
+                    if (expanded) {
+                        AdminField(value = replyText, onValueChange = { replyText = it }, placeholder = "回复给反馈人…", singleLine = false, minHeight = 76.dp, fontSize = 14, padding = 10.dp)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            AdminActionButton("发送回复", skin, enabled = !busy && replyText.trim().isNotEmpty()) {
+                                if (busy) return@AdminActionButton
+                                val text = replyText.trim()
+                                if (text.isEmpty()) return@AdminActionButton
+                                busy = true; error = ""
+                                scope.launch {
+                                    try { Api.replyFeedback(f.id, text); expandedId = ""; load() }
+                                    catch (e: ApiException) { error = e.message ?: "回复失败" } catch (e: Exception) { error = "回复失败，稍后再试" }
+                                    busy = false
+                                }
+                            }
+                            AdminActionButton(if (f.status == 1) "恢复未处理" else "标为已处理", skin, enabled = !busy) {
+                                if (busy) return@AdminActionButton
+                                busy = true; error = ""
+                                scope.launch {
+                                    try { Api.handleFeedback(f.id, if (f.status == 1) 0 else 1); load() }
+                                    catch (e: ApiException) { error = e.message ?: "操作失败" } catch (e: Exception) { error = "操作失败，稍后再试" }
+                                    busy = false
+                                }
+                            }
+                            AdminActionButton("删除", skin, danger = true, enabled = !busy) {
+                                if (busy) return@AdminActionButton
+                                busy = true; error = ""
+                                scope.launch {
+                                    try { Api.deleteFeedback(f.id); load() }
+                                    catch (e: ApiException) { error = e.message ?: "删除失败" } catch (e: Exception) { error = "删除失败，稍后再试" }
+                                    busy = false
+                                }
                             }
                         }
                     }

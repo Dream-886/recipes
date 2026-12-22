@@ -4,6 +4,8 @@ struct FeedbackItem: Codable, Identifiable {
     let id: String
     let userId: String?
     let content: String
+    let reply: String?
+    let repliedAt: Double?
     let status: Int?
     let createdAt: Double?
     let handledAt: Double?
@@ -134,6 +136,8 @@ struct FeedbackSettingsView: View {
     @State private var loading = true
     @State private var busy = false
     @State private var errorText = ""
+    @State private var expandedId = ""
+    @State private var replyText = ""
 
     var body: some View {
         ZStack {
@@ -173,7 +177,8 @@ struct FeedbackSettingsView: View {
     }
 
     private func feedbackCard(_ item: FeedbackItem) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
+        let expanded = expandedId == item.id
+        return VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 8) {
                 Text(item.displayName)
                     .font(.system(size: 14, weight: .semibold))
@@ -189,35 +194,67 @@ struct FeedbackSettingsView: View {
                 Text(timeText(item.createdAt))
                     .font(.system(size: 11))
                     .foregroundStyle(Theme.muted)
+                Image(systemName: expanded ? "chevron.up" : "chevron.down")
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundStyle(Theme.muted.opacity(0.6))
             }
             Text(item.content)
                 .font(.system(size: 14))
                 .lineSpacing(3)
                 .foregroundStyle(Theme.ink)
-            HStack(spacing: 8) {
-                Button(item.isHandled ? "恢复未处理" : "标为已处理") {
-                    setStatus(item, status: item.isHandled ? 0 : 1)
+            if let reply = item.reply, !reply.isEmpty {
+                Text("已回复：\(reply)")
+                    .font(.system(size: 12.5))
+                    .foregroundStyle(Theme.accent)
+                    .padding(10)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(Theme.paperDeep)
+                    .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+            }
+            if expanded {
+                TextField("回复给反馈人…", text: $replyText, axis: .vertical)
+                    .font(.system(size: 14))
+                    .lineLimit(2...5)
+                    .padding(10)
+                    .background(Theme.paperDeep)
+                    .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(Theme.line, lineWidth: 1))
+                HStack(spacing: 8) {
+                    Button("发送回复") {
+                        reply(item)
+                    }
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(Theme.onAccent)
+                    .padding(.horizontal, 12)
+                    .frame(height: 32)
+                    .background(replyText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? Theme.muted.opacity(0.45) : Theme.accent)
+                    .clipShape(Capsule())
+                    .buttonStyle(.plain)
+                    .disabled(busy || replyText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    Button(item.isHandled ? "恢复未处理" : "标为已处理") {
+                        setStatus(item, status: item.isHandled ? 0 : 1)
+                    }
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(Theme.accent)
+                    .padding(.horizontal, 10)
+                    .frame(height: 30)
+                    .background(Theme.paperDeep)
+                    .clipShape(Capsule())
+                    .buttonStyle(.plain)
+                    .disabled(busy)
+                    Button("删除") {
+                        delete(item)
+                    }
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(Theme.danger)
+                    .padding(.horizontal, 10)
+                    .frame(height: 30)
+                    .background(Theme.paperDeep)
+                    .clipShape(Capsule())
+                    .buttonStyle(.plain)
+                    .disabled(busy)
+                    Spacer()
                 }
-                .font(.system(size: 12, weight: .semibold))
-                .foregroundStyle(Theme.accent)
-                .padding(.horizontal, 10)
-                .frame(height: 30)
-                .background(Theme.paperDeep)
-                .clipShape(Capsule())
-                .buttonStyle(.plain)
-                .disabled(busy)
-                Button("删除") {
-                    delete(item)
-                }
-                .font(.system(size: 12, weight: .semibold))
-                .foregroundStyle(Theme.danger)
-                .padding(.horizontal, 10)
-                .frame(height: 30)
-                .background(Theme.paperDeep)
-                .clipShape(Capsule())
-                .buttonStyle(.plain)
-                .disabled(busy)
-                Spacer()
             }
         }
         .padding(14)
@@ -228,6 +265,17 @@ struct FeedbackSettingsView: View {
             RoundedRectangle(cornerRadius: 16, style: .continuous)
                 .stroke(Theme.line, lineWidth: 1)
         )
+        .contentShape(Rectangle())
+        .onTapGesture {
+            withAnimation(.easeOut(duration: 0.2)) {
+                if expanded {
+                    expandedId = ""
+                } else {
+                    expandedId = item.id
+                    replyText = item.reply ?? ""
+                }
+            }
+        }
     }
 
     private func timeText(_ at: Double?) -> String {
@@ -250,6 +298,27 @@ struct FeedbackSettingsView: View {
             errorText = "反馈加载失败，稍后再试"
         }
         loading = false
+    }
+
+    private func reply(_ item: FeedbackItem) {
+        if busy { return }
+        let text = replyText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty else { return }
+        busy = true
+        errorText = ""
+        Task { @MainActor in
+            do {
+                let _: OkResponse = try await APIClient.shared.post("/api/admin/feedback/\(item.id.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? item.id)", body: ["reply": text])
+                await load()
+                expandedId = ""
+                replyText = ""
+            } catch let error as APIClient.APIError {
+                errorText = error.message
+            } catch {
+                errorText = "回复失败，稍后再试"
+            }
+            busy = false
+        }
     }
 
     private func setStatus(_ item: FeedbackItem, status: Int) {

@@ -85,13 +85,35 @@ function report_recipe(array $user, string $recipeId): void {
     respond_json(['ok' => true]);
 }
 
+function report_user(array $user, string $targetId): void {
+    if ($targetId === $user['id']) respond_json(['error' => '不能举报自己'], 400);
+    $body = input_json() ?? [];
+    $reason = trim(str_val($body['reason'] ?? '', 100));
+    if ($reason === '') respond_json(['error' => '请填写举报原因'], 400);
+    $detail = trim(str_val($body['detail'] ?? '', 300));
+    $target = db_one('SELECT id, username, nick FROM users WHERE id = ? AND status = 1', [$targetId]);
+    if (!$target) respond_json(['error' => '没有这个用户'], 404);
+    $dup = db_one("SELECT id FROM content_reports WHERE target_type = 'user' AND target_user_id = ? AND reporter_id = ? AND status = 0", [$targetId, $user['id']]);
+    if ($dup) respond_json(['ok' => true, 'duplicate' => true]);
+    $name = trim((string)($target['nick'] ?? '')) !== '' ? (string)$target['nick'] : (string)$target['username'];
+    db_run('INSERT INTO content_reports (id, recipe_id, reporter_id, target_user_id, target_type, target_name, reason, detail, status, created_at) VALUES (?,?,?,?,?,?,?,?,0,?)', [
+        'rp_' . new_uuid(), '', $user['id'], $targetId, 'user', $name, $reason, $detail, now_ms(),
+    ]);
+    audit($user, 'user.report', $name, $reason . ($detail !== '' ? '：' . $detail : ''));
+    respond_json(['ok' => true]);
+}
+
 function admin_list_reports(): void {
-    $list = db_all('SELECT r.id, r.recipe_id AS recipeId, r.reporter_id AS reporterId, r.target_user_id AS targetUserId, r.reason, r.detail, r.status, r.created_at AS createdAt, r.handled_at AS handledAt, rc.title AS recipeTitle, rc.author_name AS authorName, ru.nick AS reporterNick, ru.username AS reporterUsername FROM content_reports r LEFT JOIN recipes rc ON rc.id = r.recipe_id LEFT JOIN users ru ON ru.id = r.reporter_id ORDER BY r.status ASC, r.created_at DESC LIMIT 200');
+    $list = db_all('SELECT r.id, r.recipe_id AS recipeId, r.reporter_id AS reporterId, r.target_user_id AS targetUserId, r.target_type AS targetType, r.target_name AS targetName, r.reply, r.replied_at AS repliedAt, r.reason, r.detail, r.status, r.created_at AS createdAt, r.handled_at AS handledAt, rc.title AS recipeTitle, rc.author_name AS authorName, ru.nick AS reporterNick, ru.username AS reporterUsername FROM content_reports r LEFT JOIN recipes rc ON rc.id = r.recipe_id LEFT JOIN users ru ON ru.id = r.reporter_id ORDER BY r.status ASC, r.created_at DESC LIMIT 200');
     $pending = 0;
     foreach ($list as &$r) {
         $r['status'] = (int)$r['status'];
         $r['createdAt'] = (int)$r['createdAt'];
         $r['handledAt'] = $r['handledAt'] === null ? null : (int)$r['handledAt'];
+        $r['repliedAt'] = ($r['repliedAt'] ?? null) === null ? null : (int)$r['repliedAt'];
+        $r['targetType'] = ($r['targetType'] ?? '') === 'user' ? 'user' : 'recipe';
+        $r['reply'] = (string)($r['reply'] ?? '');
+        $r['targetName'] = (string)($r['targetName'] ?? '');
         if ($r['status'] === 0) $pending++;
     }
     respond_json(['reports' => $list, 'pending' => $pending]);
@@ -100,19 +122,29 @@ function admin_list_reports(): void {
 function admin_handle_report(array $me, string $id): void {
     $body = input_json() ?? [];
     $action = ($body['action'] ?? '') === 'dismiss' ? 'dismiss' : 'resolve';
+    $reply = trim(str_val($body['reply'] ?? '', 500));
     $report = db_one('SELECT * FROM content_reports WHERE id = ?', [$id]);
     if (!$report) respond_json(['error' => '没有这条举报'], 404);
     $now = now_ms();
-    $hide = $action === 'resolve' && (($body['hideRecipe'] ?? false) === true);
-    db_tx(function (PDO $pdo) use ($id, $action, $now, $me, $hide, $report) {
-        $pdo->prepare('UPDATE content_reports SET status = ?, handled_at = ?, handled_by = ? WHERE id = ?')->execute([$action === 'resolve' ? 1 : 2, $now, $me['id'], $id]);
+    $hide = $action === 'resolve' && (($body['hideRecipe'] ?? false) === true) && ($report['recipe_id'] ?? '') !== '';
+    db_tx(function (PDO $pdo) use ($id, $action, $now, $me, $hide, $report, $reply) {
+        if ($reply !== '') {
+            $pdo->prepare('UPDATE content_reports SET status = ?, handled_at = ?, handled_by = ?, reply = ?, replied_at = ? WHERE id = ?')->execute([$action === 'resolve' ? 1 : 2, $now, $me['id'], $reply, $now, $id]);
+        } else {
+            $pdo->prepare('UPDATE content_reports SET status = ?, handled_at = ?, handled_by = ? WHERE id = ?')->execute([$action === 'resolve' ? 1 : 2, $now, $me['id'], $id]);
+        }
         if ($hide) $pdo->prepare('UPDATE recipes SET deleted = 1, updated_at = ? WHERE id = ?')->execute([$now, $report['recipe_id']]);
     });
-    $recipe = db_one('SELECT title, author_id FROM recipes WHERE id = ?', [$report['recipe_id']]);
+    $recipe = ($report['recipe_id'] ?? '') !== '' ? db_one('SELECT title, author_id FROM recipes WHERE id = ?', [$report['recipe_id']]) : null;
     if ($hide && $recipe && ($recipe['author_id'] ?? '') !== '') {
         notify_user($recipe['author_id'], 'account', '菜谱已被隐藏', '你的菜谱「' . ($recipe['title'] ?? '') . '」因被举报经管理员核实后已隐藏，如有疑问请联系管理员。');
     }
-    audit($me, $hide ? 'recipe.hide' : ($action === 'resolve' ? 'report.resolve' : 'report.dismiss'), $recipe['title'] ?? $report['recipe_id'], '处理举报：' . $report['reason']);
+    if ($reply !== '' && ($report['reporter_id'] ?? '') !== '') {
+        remove_notification($report['reporter_id'], 'account', 'report|' . $id);
+        notify_user($report['reporter_id'], 'account', '举报处理回复', $reply, 'report|' . $id);
+    }
+    $target = ($report['target_type'] ?? '') === 'user' ? (($report['target_name'] ?? '') ?: '用户') : (($recipe['title'] ?? $report['recipe_id'] ?? '') ?: '菜谱');
+    audit($me, $hide ? 'recipe.hide' : ($action === 'resolve' ? 'report.resolve' : 'report.dismiss'), $target, '处理举报：' . $report['reason'] . ($reply !== '' ? '；回复：' . str_val($reply, 80) : ''));
     respond_json(['ok' => true]);
 }
 
@@ -129,11 +161,13 @@ function submit_feedback(array $user): void {
 }
 
 function admin_list_feedback(): void {
-    $rows = db_all('SELECT f.id, f.user_id AS userId, f.content, f.status, f.created_at AS createdAt, f.handled_at AS handledAt, u.nick AS userNick, u.username AS username, u.avatar AS avatar FROM feedbacks f LEFT JOIN users u ON u.id = f.user_id ORDER BY f.status ASC, f.created_at DESC LIMIT 200');
+    $rows = db_all('SELECT f.id, f.user_id AS userId, f.content, f.reply, f.replied_at AS repliedAt, f.status, f.created_at AS createdAt, f.handled_at AS handledAt, u.nick AS userNick, u.username AS username, u.avatar AS avatar FROM feedbacks f LEFT JOIN users u ON u.id = f.user_id ORDER BY f.status ASC, f.created_at DESC LIMIT 200');
     foreach ($rows as &$r) {
         $r['status'] = (int)$r['status'];
         $r['createdAt'] = (int)$r['createdAt'];
         $r['handledAt'] = $r['handledAt'] === null ? null : (int)$r['handledAt'];
+        $r['repliedAt'] = ($r['repliedAt'] ?? null) === null ? null : (int)$r['repliedAt'];
+        $r['reply'] = (string)($r['reply'] ?? '');
     }
     respond_json(['list' => $rows]);
 }
@@ -148,8 +182,17 @@ function admin_handle_feedback(array $me, string $id): void {
     }
     $body = input_json() ?? [];
     $status = ((int)($body['status'] ?? 0)) === 1 ? 1 : 0;
-    db_run('UPDATE feedbacks SET status = ?, handled_at = ?, handled_by = ? WHERE id = ?', [$status, now_ms(), $me['id'], $id]);
-    audit($me, 'feedback.handle', str_val($row['content'], 40), $status === 1 ? '标为已处理' : '恢复未处理');
+    $reply = trim(str_val($body['reply'] ?? '', 1000));
+    $now = now_ms();
+    if ($reply !== '') {
+        $status = 1;
+        db_run('UPDATE feedbacks SET status = ?, handled_at = ?, handled_by = ?, reply = ?, replied_at = ? WHERE id = ?', [$status, $now, $me['id'], $reply, $now, $id]);
+        remove_notification($row['user_id'], 'account', 'feedback|' . $id);
+        notify_user($row['user_id'], 'account', '意见反馈回复', $reply, 'feedback|' . $id);
+    } else {
+        db_run('UPDATE feedbacks SET status = ?, handled_at = ?, handled_by = ? WHERE id = ?', [$status, $now, $me['id'], $id]);
+    }
+    audit($me, 'feedback.handle', str_val($row['content'], 40), $reply !== '' ? '回复：' . str_val($reply, 80) : ($status === 1 ? '标为已处理' : '恢复未处理'));
     respond_json(['ok' => true]);
 }
 

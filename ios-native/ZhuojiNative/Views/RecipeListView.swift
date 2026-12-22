@@ -42,6 +42,7 @@ struct RecipeListView: View {
     @State private var showProfile = false
     @State private var showNotifications = false
     @State private var viewedUserId: String?
+    @State private var activitySlide: CarouselSlide?
     @State private var path: [Recipe] = []
     @State private var cardsShown = false
     @State private var hasAnimatedCards = false
@@ -60,7 +61,7 @@ struct RecipeListView: View {
                             if !carouselSlides.isEmpty {
                                 SquareCarouselView(
                                     slides: carouselSlides,
-                                    onOpenURL: { UIApplication.shared.open($0) }
+                                    onOpenSlide: { activitySlide = $0 }
                                 )
                             }
                             SquareRankingView(
@@ -142,6 +143,9 @@ struct RecipeListView: View {
             }
             .onChange(of: showNotifications) { open in
                 if !open { Task { await auth.refreshUnread() } }
+            }
+            .fullScreenCover(item: $activitySlide) { slide in
+                ActivityDetailView(slide: slide)
             }
             .onAppear { syncDockVisibility() }
             .onChange(of: path.count) { _ in syncDockVisibility() }

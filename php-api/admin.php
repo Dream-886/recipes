@@ -334,12 +334,13 @@ function admin_set_site_config(array $user): void {
         if (!is_array($old)) $old = [];
         $oldVersion = (int)($old['version'] ?? 0);
     }
-    if (array_key_exists('carousel', $cfg)) {
+    if (array_key_exists('carousel', $cfg) && is_array($cfg['carousel'])) {
         $cfg['carousel'] = plaza_carousel_sanitize($cfg['carousel']);
+        write_setting('plaza_carousel', json_encode($cfg['carousel'], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
     } elseif (is_array($old['carousel'] ?? null)) {
         $cfg['carousel'] = plaza_carousel_sanitize($old['carousel']);
     } else {
-        $cfg['carousel'] = plaza_carousel_default();
+        $cfg['carousel'] = plaza_carousel_slides();
     }
     $actStart = !empty($act['startAt']) ? (int)$act['startAt'] : 0;
     $actEnd = !empty($act['endAt']) ? (int)$act['endAt'] : 0;

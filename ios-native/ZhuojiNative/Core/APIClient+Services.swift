@@ -119,18 +119,28 @@ extension APIClient {
 
 struct ContentReport: Codable, Identifiable {
     let id: String
-    let recipeId: String
+    let recipeId: String?
     let recipeTitle: String?
     let authorName: String?
     let reporterNick: String?
     let reporterUsername: String?
+    let targetType: String?
+    let targetName: String?
+    let reply: String?
+    let repliedAt: Double?
     let reason: String
     let detail: String?
     let status: Int?
     let createdAt: Double?
 
     enum CodingKeys: String, CodingKey {
-        case id, recipeId, recipeTitle, authorName, reporterNick, reporterUsername, reason, detail, status, createdAt
+        case id, recipeId, recipeTitle, authorName, reporterNick, reporterUsername, targetType, targetName, reply, repliedAt, reason, detail, status, createdAt
+    }
+
+    var isUserReport: Bool { targetType == "user" }
+    var targetTitle: String {
+        if isUserReport { return "举报用户：" + ((targetName ?? "").isEmpty ? "用户" : (targetName ?? "")) }
+        return recipeTitle ?? "（菜谱已删除）"
     }
 }
 
@@ -143,13 +153,14 @@ extension APIClient {
     func loadAdminReports() async throws -> ReportsResponse {
         try await get("/api/admin/reports")
     }
-    func handleAdminReport(id: String, action: String, hideRecipe: Bool) async throws {
+    func handleAdminReport(id: String, action: String, hideRecipe: Bool, reply: String = "") async throws {
         let path = "/api/admin/reports/" + (id.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? id)
-        let _: ReportActionResponse = try await post(path, body: ReportHandleBody(action: action, hideRecipe: hideRecipe))
+        let _: ReportActionResponse = try await post(path, body: ReportHandleBody(action: action, hideRecipe: hideRecipe, reply: reply))
     }
 }
 
 struct ReportHandleBody: Encodable {
     let action: String
     let hideRecipe: Bool
+    let reply: String
 }

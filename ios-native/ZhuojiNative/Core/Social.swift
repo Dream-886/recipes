@@ -125,4 +125,18 @@ extension APIClient {
     func loadAppUpdate() async throws -> AppUpdateInfo {
         try await get("/api/app/update", timeout: 8)
     }
+
+    func reportUser(userId: String, reason: String, detail: String) async throws {
+        let _: OkResponse = try await post("/api/users/\(socialPath(userId))/report", body: ["reason": reason, "detail": detail])
+    }
+
+    func loadAdminCarousel() async throws -> [CarouselSlide] {
+        let res: CarouselResponse = try await get("/api/admin/carousel")
+        return res.carousel ?? []
+    }
+
+    func saveAdminCarousel(_ slides: [CarouselSlidePayload]) async throws -> [CarouselSlide] {
+        let res: CarouselResponse = try await post("/api/admin/carousel", body: CarouselSaveBody(carousel: slides))
+        return res.carousel ?? []
+    }
 }

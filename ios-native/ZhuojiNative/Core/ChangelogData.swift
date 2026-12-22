@@ -9,6 +9,17 @@ struct ChangelogEntry: Identifiable {
 
 let ZHUOJI_CHANGELOG: [ChangelogEntry] = [
     ChangelogEntry(
+        version: "2.0.6",
+        time: "2026-12-23 04:00",
+        items: [
+            "他人主页的操作收进右上角三个点菜单：举报该用户、拉黑作者、分享主页；举报可填写原因直接提交管理员后台，并在收到回复时收到通知。",
+            "广场轮播点击后改为打开活动介绍页，不再跳转到菜谱或外部链接；管理员后台轮播图支持拍照或从相册选择上传封面。",
+            "管理员后台把「广场轮播」和「版本更新」拆成独立子页；举报和意见反馈可点开处理并直接回复用户，回复会通知对方。",
+            "强制更新只对 Android 生效，iOS 只显示普通更新提示。",
+            "新增独立的「灼记管理」iOS 管理端 App。"
+        ]
+    ),
+    ChangelogEntry(
         version: "2.0.5",
         time: "2026-12-23 03:00",
         items: [

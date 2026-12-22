@@ -105,11 +105,10 @@ final class AuthStore: ObservableObject {
         }
         let current = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0"
         let newer = Self.compareVersion(info.latest, current) > 0
-        let belowMin = info.min.map { Self.compareVersion(current, $0) < 0 } ?? false
-        let forced = info.force == true || belowMin
-        if newer || forced {
+        // 强制更新只对 Android 生效；iOS 只会提示普通更新，用户可稍后再更新。
+        if newer {
             updateInfo = info
-            updateForced = forced
+            updateForced = false
             showUpdate = true
         } else if manual {
             updateAlertText = "已是最新版本（v\(current)）"

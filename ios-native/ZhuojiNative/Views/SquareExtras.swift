@@ -1,9 +1,44 @@
 import SwiftUI
 import Combine
 
+func slideImageURL(_ raw: String?) -> (url: URL?, photoId: String?) {
+    let value = (raw ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+    if value.isEmpty { return (nil, nil) }
+    if value.hasPrefix("http://") || value.hasPrefix("https://") { return (URL(string: value), nil) }
+    return (nil, value)
+}
+
+struct CarouselCoverImage: View {
+    let image: String?
+
+    var body: some View {
+        let parsed = slideImageURL(image)
+        if let url = parsed.url {
+            AsyncImage(url: url) { phase in
+                switch phase {
+                case .success(let img): img.resizable().scaledToFill()
+                default: fallback
+                }
+            }
+        } else if let pid = parsed.photoId {
+            RecipePhoto(id: pid, thumb: false, title: "")
+        } else {
+            fallback
+        }
+    }
+
+    private var fallback: some View {
+        LinearGradient(
+            colors: [Theme.accent.opacity(0.75), Theme.ink.opacity(0.9)],
+            startPoint: .topLeading,
+            endPoint: .bottomTrailing
+        )
+    }
+}
+
 struct SquareCarouselView: View {
     let slides: [CarouselSlide]
-    let onOpenURL: (URL) -> Void
+    let onOpenSlide: (CarouselSlide) -> Void
 
     @State private var index = 0
     private let timer = Timer.publish(every: 4.5, on: .main, in: .common).autoconnect()
@@ -15,7 +50,7 @@ struct SquareCarouselView: View {
             TabView(selection: $index) {
                 ForEach(Array(items.enumerated()), id: \.element.id) { i, item in
                     Button {
-                        if let url = item.openURL { onOpenURL(url) }
+                        onOpenSlide(item)
                     } label: {
                         banner(item)
                     }
@@ -54,34 +89,9 @@ struct SquareCarouselView: View {
         }
     }
 
-    @ViewBuilder
-    private func slideImage(_ raw: String?) -> some View {
-        let value = (raw ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-        if value.hasPrefix("http://") || value.hasPrefix("https://"), let url = URL(string: value) {
-            AsyncImage(url: url) { phase in
-                switch phase {
-                case .success(let image): image.resizable().scaledToFill()
-                default: fallbackGradient
-                }
-            }
-        } else if !value.isEmpty {
-            RecipePhoto(id: value, thumb: false, title: "")
-        } else {
-            fallbackGradient
-        }
-    }
-
-    private var fallbackGradient: some View {
-        LinearGradient(
-            colors: [Theme.accent.opacity(0.75), Theme.ink.opacity(0.9)],
-            startPoint: .topLeading,
-            endPoint: .bottomTrailing
-        )
-    }
-
     private func banner(_ item: CarouselSlide) -> some View {
         ZStack(alignment: .bottomLeading) {
-            slideImage(item.image)
+            CarouselCoverImage(image: item.image)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             LinearGradient(
                 colors: [Color.black.opacity(0.02), Color.black.opacity(0.72)],
@@ -318,5 +328,75 @@ private struct RankingSheetView: View {
                 }
             }
         }
+    }
+}
+
+struct ActivityDetailView: View {
+    let slide: CarouselSlide
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        ZStack {
+            SkinBackground()
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    CarouselCoverImage(image: slide.image)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 210)
+                        .clipped()
+                        .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+                        .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).stroke(Theme.cardStroke, lineWidth: 1))
+                    VStack(alignment: .leading, spacing: 8) {
+                        if let tag = slide.tag, !tag.isEmpty {
+                            Text(tag)
+                                .font(.system(size: 11, weight: .bold))
+                                .foregroundStyle(Theme.accent)
+                                .padding(.horizontal, 9)
+                                .frame(height: 22)
+                                .background(Theme.accentSoft)
+                                .clipShape(Capsule())
+                        }
+                        Text((slide.title ?? "").isEmpty ? "活动介绍" : (slide.title ?? ""))
+                            .font(.system(size: 26, weight: .heavy, design: .serif))
+                            .foregroundStyle(Theme.ink)
+                        if let sub = slide.subtitle, !sub.isEmpty {
+                            Text(sub)
+                                .font(.system(size: 14))
+                                .foregroundStyle(Theme.muted)
+                        }
+                    }
+                    Text((slide.content ?? "").isEmpty ? "暂无活动介绍" : (slide.content ?? ""))
+                        .font(.system(size: 15))
+                        .lineSpacing(7)
+                        .foregroundStyle(Theme.ink.opacity(0.9))
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(16)
+                        .background(Theme.card)
+                        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+                        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(Theme.line, lineWidth: 1))
+                }
+                .padding(16)
+                .padding(.bottom, 24)
+            }
+        }
+        .overlay(alignment: .topLeading) {
+            Button {
+                dismiss()
+            } label: {
+                Image(systemName: "xmark")
+                    .font(.system(size: 14, weight: .bold))
+                    .foregroundStyle(Theme.ink)
+                    .frame(width: 38, height: 38)
+                    .background(Theme.card)
+                    .clipShape(Circle())
+                    .overlay(Circle().stroke(Theme.line, lineWidth: 1))
+                    .shadow(color: Theme.cardShadow, radius: 6, x: 0, y: 2)
+            }
+            .buttonStyle(.plain)
+            .padding(.leading, 16)
+            .padding(.top, 12)
+        }
+        .navigationTitle("活动介绍")
+        .navigationBarTitleDisplayMode(.inline)
     }
 }

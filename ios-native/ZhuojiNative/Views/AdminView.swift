@@ -42,6 +42,8 @@ struct AdminView: View {
     @State private var titles: [TitleItem] = []
     @State private var reports: [ContentReport] = []
     @State private var logFilter = "all"
+    @State private var expandedReportId = ""
+    @State private var reportReplyText = ""
 
     var body: some View {
         ZStack {
@@ -729,6 +731,7 @@ struct AdminView: View {
                     .padding(.top, 40)
             } else {
                 ForEach(reports) { item in
+                    let expanded = expandedReportId == item.id
                     VStack(alignment: .leading, spacing: 8) {
                         HStack {
                             Text(item.reason)
@@ -743,44 +746,61 @@ struct AdminView: View {
                                     .font(.system(size: 11))
                                     .foregroundStyle(Theme.muted)
                             }
+                            Image(systemName: expanded ? "chevron.up" : "chevron.down")
+                                .font(.system(size: 10, weight: .semibold))
+                                .foregroundStyle(Theme.muted.opacity(0.6))
                         }
-                        Text(item.recipeTitle ?? "（菜谱已删除）")
+                        Text(item.targetTitle)
                             .font(.system(size: 15, weight: .semibold))
                             .foregroundStyle(Theme.ink)
-                        Text("作者：\(item.authorName ?? "—") · 举报人：\(item.reporterNick ?? item.reporterUsername ?? "—")")
-                            .font(.system(size: 12))
-                            .foregroundStyle(Theme.muted)
+                        if item.isUserReport {
+                            Text("举报人：\(item.reporterNick ?? item.reporterUsername ?? "—")")
+                                .font(.system(size: 12))
+                                .foregroundStyle(Theme.muted)
+                        } else {
+                            Text("作者：\(item.authorName ?? "—") · 举报人：\(item.reporterNick ?? item.reporterUsername ?? "—")")
+                                .font(.system(size: 12))
+                                .foregroundStyle(Theme.muted)
+                        }
                         if let detail = item.detail, !detail.isEmpty {
                             Text(detail)
                                 .font(.system(size: 12))
                                 .foregroundStyle(Theme.muted)
                         }
-                        if (item.status ?? 0) == 0 {
-                            HStack(spacing: 10) {
-                                Button("忽略") {
-                                    runAction { try await APIClient.shared.handleAdminReport(id: item.id, action: "dismiss", hideRecipe: false) }
+                        if let reply = item.reply, !reply.isEmpty {
+                            Text("已回复举报人：\(reply)")
+                                .font(.system(size: 12.5))
+                                .foregroundStyle(Theme.accent)
+                                .padding(9)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .background(Theme.paperDeep)
+                                .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                        }
+                        if expanded {
+                            TextField("回复举报人…", text: $reportReplyText, axis: .vertical)
+                                .font(.system(size: 14))
+                                .lineLimit(2...5)
+                                .padding(10)
+                                .background(Theme.paperDeep)
+                                .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                                .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(Theme.line, lineWidth: 1))
+                            HStack(spacing: 8) {
+                                actionButton("忽略", style: .normal) {
+                                    let reply = reportReplyText.trimmingCharacters(in: .whitespacesAndNewlines)
+                                    runAction { try await APIClient.shared.handleAdminReport(id: item.id, action: "dismiss", hideRecipe: false, reply: reply) }
                                 }
-                                .font(.system(size: 13, weight: .semibold))
-                                .foregroundStyle(Theme.muted)
-                                .frame(maxWidth: .infinity)
-                                .frame(height: 40)
-                                .background(Theme.card)
-                                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                                .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(Theme.line, lineWidth: 1))
-                                .buttonStyle(.plain)
-                                .disabled(actionBusy)
-                                Button("隐藏菜谱并处理") {
-                                    runAction { try await APIClient.shared.handleAdminReport(id: item.id, action: "resolve", hideRecipe: true) }
+                                actionButton("确认处理", style: .accent) {
+                                    let reply = reportReplyText.trimmingCharacters(in: .whitespacesAndNewlines)
+                                    runAction { try await APIClient.shared.handleAdminReport(id: item.id, action: "resolve", hideRecipe: false, reply: reply) }
                                 }
-                                .font(.system(size: 13, weight: .semibold))
-                                .foregroundStyle(Theme.onAccent)
-                                .frame(maxWidth: .infinity)
-                                .frame(height: 40)
-                                .background(Theme.danger)
-                                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                                .buttonStyle(.plain)
-                                .disabled(actionBusy)
+                                if !item.isUserReport {
+                                    actionButton("隐藏菜谱并处理", style: .danger) {
+                                        let reply = reportReplyText.trimmingCharacters(in: .whitespacesAndNewlines)
+                                        runAction { try await APIClient.shared.handleAdminReport(id: item.id, action: "resolve", hideRecipe: true, reply: reply) }
+                                    }
+                                }
                             }
+                            .disabled(actionBusy)
                         }
                     }
                     .padding(14)
@@ -788,9 +808,40 @@ struct AdminView: View {
                     .background(Theme.card)
                     .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
                     .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(Theme.line, lineWidth: 1))
+                    .contentShape(Rectangle())
+                    .onTapGesture {
+                        withAnimation(.easeOut(duration: 0.2)) {
+                            if expanded {
+                                expandedReportId = ""
+                            } else {
+                                expandedReportId = item.id
+                                reportReplyText = item.reply ?? ""
+                            }
+                        }
+                    }
                 }
             }
         }
+    }
+
+    private enum ReportActionStyle { case normal, accent, danger }
+
+    @ViewBuilder
+    private func actionButton(_ title: String, style: ReportActionStyle, action: @escaping () -> Void) -> some View {
+        let bg: Color = style == .danger ? Theme.danger : (style == .accent ? Theme.accent : Theme.card)
+        let fg: Color = style == .normal ? Theme.ink : Theme.onAccent
+        Button(title, action: action)
+            .font(.system(size: 12, weight: .semibold))
+            .foregroundStyle(fg)
+            .frame(maxWidth: .infinity)
+            .frame(height: 38)
+            .background(bg)
+            .clipShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 11, style: .continuous)
+                    .stroke(style == .normal ? Theme.line : Color.clear, lineWidth: 1)
+            )
+            .buttonStyle(.plain)
     }
 
     private func runAction(_ block: @escaping () async throws -> Void) {
