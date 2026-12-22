@@ -387,13 +387,14 @@ function pending_gate(array $user): void {
 // 原生端更新配置：后台 settings.app_update 可覆盖默认值。
 function app_update_info(): void {
     $default = [
-        'latest' => '2.0.3',
+        'latest' => '2.0.4',
         'min' => '2.0.0',
         'force' => false,
         'notes' => [
             '广场改版：活动轮播、本周热榜与作者主页入口',
             '个人主页新增积分、获赞、粉丝、关注与编辑资料入口',
             '支持普通更新提示与强制更新',
+            '菜谱详情页显示作者头像、昵称和关注入口',
         ],
         'androidUrl' => 'https://app.aiyz.cloud/download/android-latest.apk',
         'iosUrl' => 'https://app.aiyz.cloud/download/ios-latest.ipa',

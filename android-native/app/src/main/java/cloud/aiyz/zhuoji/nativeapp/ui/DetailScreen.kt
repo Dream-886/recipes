@@ -18,6 +18,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import cloud.aiyz.zhuoji.nativeapp.data.*
@@ -32,6 +33,7 @@ fun DetailScreen(
     onOpenEditor: (RecipeDraft) -> Unit,
     onOpenTimer: (String, Double) -> Unit,
     onOpenShare: (Recipe) -> Unit = {},
+    onOpenAuthor: (String) -> Unit = {},
     onChanged: () -> Unit
 ) {
     val skin = LocalSkin.current
@@ -54,6 +56,18 @@ fun DetailScreen(
     var liked by remember(recipe.id) { mutableStateOf(recipe.liked) }
     var likeCount by remember(recipe.id) { mutableStateOf(recipe.likes) }
     var likeBusy by remember { mutableStateOf(false) }
+    var author by remember(recipe.authorId) { mutableStateOf<SocialUser?>(null) }
+    var authorFollowing by remember(recipe.authorId) { mutableStateOf(false) }
+    var authorBusy by remember { mutableStateOf(false) }
+    LaunchedEffect(recipe.authorId) {
+        if (recipe.authorId.isNotBlank()) {
+            try {
+                val p = parseSocialProfile(Api.get("/api/users/${recipe.authorId}"))
+                author = p.user
+                authorFollowing = p.user.isFollowing
+            } catch (_: Exception) {}
+        }
+    }
 
     val parsedServings = remember(recipe.servings) { Scaling.parseServings(recipe.servings) }
     val scaled = remember(chosenServings, recipe.ingredients, recipe.servings) {
@@ -212,11 +226,52 @@ fun DetailScreen(
                         }
                     }
 
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        if (recipe.authorName.isNotBlank()) {
-                            Text("作者 · ${recipe.authorName}", color = skin.muted, fontSize = 12.sp, modifier = Modifier.weight(1f))
-                        } else {
-                            Spacer(Modifier.weight(1f))
+                    Row(
+                        Modifier.fillMaxWidth().background(skin.card, RoundedCornerShape(16.dp))
+                            .border(1.dp, skin.line, RoundedCornerShape(16.dp))
+                            .padding(horizontal = 10.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        PressBox(
+                            onClick = { if (recipe.authorId.isNotBlank()) onOpenAuthor(recipe.authorId) },
+                            modifier = Modifier.weight(1f),
+                            pressedScale = 0.98f
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                                val a = author
+                                if (a != null) {
+                                    SocialAvatar(a, 38.dp, skin)
+                                } else {
+                                    Box(
+                                        Modifier.size(38.dp).clip(CircleShape).background(skin.deep).border(1.dp, skin.line, CircleShape),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(recipe.authorName.ifBlank { "作" }.take(1), color = skin.accent, fontSize = 15.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Serif)
+                                    }
+                                }
+                                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    Text(author?.displayName ?: recipe.authorName.ifBlank { "作者" }, color = skin.ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text(
+                                        author?.let { "@${it.username} · ${it.levelName}" } ?: if (recipe.authorId.isBlank()) "原创菜谱" else "查看主页",
+                                        color = skin.muted, fontSize = 11.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                        }
+                        if (recipe.authorId.isNotBlank() && recipe.authorId != myId) {
+                            FollowPill(following = authorFollowing, skin = skin) {
+                                if (!authorBusy) {
+                                    authorBusy = true
+                                    scope.launch {
+                                        try {
+                                            val res = Api.postEmpty("/api/users/${recipe.authorId}/follow")
+                                            authorFollowing = res.b("following")
+                                        } catch (_: Exception) { toast("操作失败，稍后再试") }
+                                        authorBusy = false
+                                    }
+                                }
+                            }
                         }
                         PressBox(onClick = {
                             if (likeBusy) return@PressBox

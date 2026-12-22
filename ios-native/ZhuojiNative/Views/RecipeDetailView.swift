@@ -27,6 +27,10 @@ struct RecipeDetailView: View {
     @State private var liked = false
     @State private var likeCount = 0
     @State private var likeBusy = false
+    @State private var author: SocialUser?
+    @State private var authorFollowing = false
+    @State private var authorBusy = false
+    @State private var showAuthorProfile = false
 
     init(recipe: Recipe, onChange: @escaping () -> Void = {}) {
         self.recipe = recipe
@@ -124,6 +128,10 @@ struct RecipeDetailView: View {
             RecipeShareView(recipe: recipe)
                 .toolbar(.visible, for: .navigationBar)
         }
+        .navigationDestination(isPresented: $showAuthorProfile) {
+            UserProfileView(userId: recipe.authorId)
+                .toolbar(.visible, for: .navigationBar)
+        }
         .confirmationDialog("举报原因", isPresented: $showReportDialog, titleVisibility: .visible) {
             ForEach(["垃圾广告", "色情低俗", "违法违规", "侵权抄袭", "其他"], id: \.self) { reason in
                 Button(reason) { submitReport(reason) }
@@ -172,6 +180,9 @@ struct RecipeDetailView: View {
         .onAppear {
             liked = recipe.liked
             likeCount = recipe.likes
+        }
+        .task(id: recipe.authorId) {
+            await loadAuthor()
         }
     }
 
@@ -277,11 +288,57 @@ struct RecipeDetailView: View {
             }
 
             HStack(spacing: 8) {
-                if !recipe.authorName.isEmpty {
-                    Text("作者 · \(recipe.authorName)")
-                        .font(.system(size: 12))
-                        .foregroundStyle(Theme.muted)
+                Button {
+                    if !recipe.authorId.isEmpty { showAuthorProfile = true }
+                } label: {
+                    HStack(spacing: 9) {
+                        if let author {
+                            SocialAvatar(user: author, size: 38)
+                        } else {
+                            ZStack {
+                                Circle().fill(Theme.paperDeep)
+                                Text(String((recipe.authorName.isEmpty ? "作" : recipe.authorName).prefix(1)))
+                                    .font(.system(size: 15, weight: .bold, design: .serif))
+                                    .foregroundStyle(Theme.accent)
+                            }
+                            .frame(width: 38, height: 38)
+                            .overlay(Circle().stroke(Theme.line, lineWidth: 1))
+                        }
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(author?.displayName ?? (recipe.authorName.isEmpty ? "作者" : recipe.authorName))
+                                .font(.system(size: 14, weight: .semibold))
+                                .foregroundStyle(Theme.ink)
+                                .lineLimit(1)
+                            Text(author.map { "@\($0.username) · \($0.levelName ?? "新手")" } ?? (recipe.authorId.isEmpty ? "原创菜谱" : "查看主页"))
+                                .font(.system(size: 11.5))
+                                .foregroundStyle(Theme.muted)
+                                .lineLimit(1)
+                        }
+                    }
+                    .contentShape(Rectangle())
                 }
+                .buttonStyle(.plain)
+                .disabled(recipe.authorId.isEmpty)
+
+                Spacer(minLength: 0)
+
+                if !recipe.authorId.isEmpty && recipe.authorId != (auth.user?.id ?? "") {
+                    Button {
+                        Task { await toggleAuthorFollow() }
+                    } label: {
+                        Text(authorFollowing ? "已关注" : "关注")
+                            .font(.system(size: 12, weight: authorFollowing ? .medium : .semibold))
+                            .foregroundStyle(authorFollowing ? Theme.ink : Theme.onAccent)
+                            .padding(.horizontal, 12)
+                            .frame(height: 28)
+                            .background(authorFollowing ? Theme.card : Theme.accent)
+                            .clipShape(Capsule())
+                            .overlay(Capsule().stroke(authorFollowing ? Theme.line : Color.clear, lineWidth: 1))
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(authorBusy)
+                }
+
                 Button {
                     Task { await toggleLike() }
                 } label: {
@@ -301,6 +358,31 @@ struct RecipeDetailView: View {
                 .buttonStyle(.plain)
                 .disabled(likeBusy)
             }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 8)
+            .background(Theme.card)
+            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                    .stroke(Theme.line, lineWidth: 1)
+            )
+        }
+    }
+
+    private func loadAuthor() async {
+        guard !recipe.authorId.isEmpty else { return }
+        if let res = try? await APIClient.shared.socialProfile(userId: recipe.authorId) {
+            author = res.user
+            authorFollowing = res.user.isFollowing ?? false
+        }
+    }
+
+    private func toggleAuthorFollow() async {
+        guard !authorBusy else { return }
+        authorBusy = true
+        defer { authorBusy = false }
+        if let res = try? await APIClient.shared.toggleFollow(userId: recipe.authorId) {
+            authorFollowing = res.following ?? !authorFollowing
         }
     }
 

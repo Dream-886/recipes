@@ -219,6 +219,7 @@ private fun AppNav() {
                             onOpenEditor = { push(Screen.Editor(it)) },
                             onOpenTimer = { label, seconds -> push(Screen.Timer(label, seconds)) },
                             onOpenShare = { push(Screen.RecipeShare(it)) },
+                            onOpenAuthor = { push(Screen.UserProfile(it)) },
                             onChanged = { adminReload++; mainReload++ }
                         )
                         is Screen.RecipeShare -> RecipeShareScreen(recipe = s.recipe, onBack = { pop() })

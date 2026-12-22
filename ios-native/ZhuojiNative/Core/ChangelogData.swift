@@ -9,6 +9,14 @@ struct ChangelogEntry: Identifiable {
 
 let ZHUOJI_CHANGELOG: [ChangelogEntry] = [
     ChangelogEntry(
+        version: "2.0.4",
+        time: "2026-12-23 02:00",
+        items: [
+            "菜谱详情页新增作者卡片：显示作者头像、昵称、用户名与等级，右侧可直接关注/取消关注。",
+            "点击作者卡片可进入对方主页，查看 TA 的菜谱与粉丝/关注列表。"
+        ]
+    ),
+    ChangelogEntry(
         version: "2.0.3",
         time: "2026-12-23 01:00",
         items: [

@@ -43,7 +43,7 @@ import kotlinx.coroutines.launch
 import org.json.JSONObject
 
 @Composable
-private fun SocialAvatar(user: SocialUser, size: Dp = 42.dp, skin: Skin = LocalSkin.current) {
+fun SocialAvatar(user: SocialUser, size: Dp = 42.dp, skin: Skin = LocalSkin.current) {
     val url = Api.avatarUrl(user.avatar)
     Box(
         Modifier.size(size).clip(CircleShape).background(skin.deep).border(1.dp, skin.line, CircleShape),
@@ -79,7 +79,7 @@ private fun PersonStatCell(
 }
 
 @Composable
-private fun FollowPill(following: Boolean, skin: Skin, onClick: () -> Unit) {
+fun FollowPill(following: Boolean, skin: Skin, onClick: () -> Unit) {
     PressBox(onClick = onClick, pressedScale = 0.96f) {
         Box(
             Modifier.height(30.dp)

@@ -286,6 +286,10 @@ object PasteParser {
 
 data class ChangelogEntry(val version: String, val time: String, val items: List<String>)
 val CHANGELOG = listOf(
+    ChangelogEntry("2.0.4", "2026-12-23", listOf(
+        "菜谱详情页新增作者卡片：显示作者头像、昵称、用户名与等级，右侧可直接关注/取消关注。",
+        "点击作者卡片可进入对方主页，查看 TA 的菜谱与粉丝/关注列表。"
+    )),
     ChangelogEntry("2.0.3", "2026-12-23", listOf(
         "我的菜谱和广场顶部新增通知铃铛与未读徽标（红点数字，>99 显示 99+，0 隐藏），两页共用未读数，点铃铛进入通知页。",
         "广场新增活动轮播与本周热榜；热榜按菜谱获赞排序，显示完整榜单，可点作者进入他人主页。",
