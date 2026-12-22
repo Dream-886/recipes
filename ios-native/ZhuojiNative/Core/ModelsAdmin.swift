@@ -39,6 +39,7 @@ struct AdminSettings: Codable {
     let aiCoverEnabled: Bool?
     let titles: [TitleItem]?
     let limits: AdminLimits?
+    let appUpdate: AppUpdateInfo?
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -51,10 +52,11 @@ struct AdminSettings: Codable {
         aiCoverEnabled = try? c.decodeIfPresent(Bool.self, forKey: .aiCoverEnabled)
         titles = try? c.decodeIfPresent([TitleItem].self, forKey: .titles)
         limits = try? c.decodeIfPresent(AdminLimits.self, forKey: .limits)
+        appUpdate = try? c.decodeIfPresent(AppUpdateInfo.self, forKey: .appUpdate)
     }
 
     enum CodingKeys: String, CodingKey {
-        case regMode, regCode, skin, nativeSkin, shareStyle, imageModel, aiCoverEnabled, titles, limits
+        case regMode, regCode, skin, nativeSkin, shareStyle, imageModel, aiCoverEnabled, titles, limits, appUpdate
     }
 }
 
@@ -67,6 +69,16 @@ struct AdminSettingsPatch: Encodable {
     var imageModel: String? = nil
     var aiCoverEnabled: Bool? = nil
     var limits: [String: Int]? = nil
+    var appUpdate: AppUpdatePayload? = nil
+}
+
+struct AppUpdatePayload: Encodable {
+    let latest: String
+    let min: String
+    let force: Bool
+    let notes: [String]
+    let androidUrl: String
+    let iosUrl: String
 }
 
 struct TitleAddBody: Encodable {
@@ -233,9 +245,45 @@ struct SiteActivity: Codable {
     let once: Bool?
 }
 
+struct CarouselSlide: Codable, Identifiable, Hashable {
+    let id: String
+    let enabled: Bool?
+    let tag: String?
+    let title: String?
+    let subtitle: String?
+    let image: String?
+    let linkType: String?
+    let linkValue: String?
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = (try? c.decode(String.self, forKey: .id)) ?? UUID().uuidString
+        enabled = try? c.decodeIfPresent(Bool.self, forKey: .enabled)
+        tag = try? c.decodeIfPresent(String.self, forKey: .tag)
+        title = try? c.decodeIfPresent(String.self, forKey: .title)
+        subtitle = try? c.decodeIfPresent(String.self, forKey: .subtitle)
+        image = try? c.decodeIfPresent(String.self, forKey: .image)
+        linkType = try? c.decodeIfPresent(String.self, forKey: .linkType)
+        linkValue = try? c.decodeIfPresent(String.self, forKey: .linkValue)
+    }
+
+    init(id: String, enabled: Bool = true, tag: String = "", title: String = "", subtitle: String = "", image: String = "", linkType: String = "none", linkValue: String = "") {
+        self.id = id; self.enabled = enabled; self.tag = tag; self.title = title; self.subtitle = subtitle; self.image = image; self.linkType = linkType; self.linkValue = linkValue
+    }
+
+    enum CodingKeys: String, CodingKey { case id, enabled, tag, title, subtitle, image, linkType, linkValue }
+
+    var isOn: Bool { enabled != false }
+    var openURL: URL? {
+        guard linkType == "url", !(linkValue ?? "").isEmpty else { return nil }
+        return URL(string: linkValue ?? "")
+    }
+}
+
 struct SiteConfig: Codable {
     let recommend: SiteRecommend?
     let activity: SiteActivity?
+    let carousel: [CarouselSlide]?
 }
 
 struct SiteConfigResponse: Codable {
@@ -265,9 +313,21 @@ struct SiteActivityPayload: Encodable {
     let once: Bool
 }
 
+struct CarouselSlidePayload: Encodable {
+    let id: String
+    let enabled: Bool
+    let tag: String
+    let title: String
+    let subtitle: String
+    let image: String
+    let linkType: String
+    let linkValue: String
+}
+
 struct SiteConfigPayload: Encodable {
     let recommend: SiteRecommendPayload
     let activity: SiteActivityPayload
+    let carousel: [CarouselSlidePayload]
 }
 
 struct SiteConfigSaveBody: Encodable {

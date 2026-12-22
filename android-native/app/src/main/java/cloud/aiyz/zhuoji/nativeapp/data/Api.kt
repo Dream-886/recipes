@@ -123,7 +123,22 @@ data class SiteActivity(
     val startAt: Double = 0.0, val endAt: Double = 0.0, val once: Boolean = false
 )
 
-data class SiteConfig(val recommend: SiteRecommend? = null, val activity: SiteActivity? = null)
+data class CarouselSlide(
+    val id: String = "",
+    val enabled: Boolean = true,
+    val tag: String = "",
+    val title: String = "",
+    val subtitle: String = "",
+    val image: String = "",
+    val linkType: String = "none",
+    val linkValue: String = ""
+)
+
+data class SiteConfig(
+    val recommend: SiteRecommend? = null,
+    val activity: SiteActivity? = null,
+    val carousel: List<CarouselSlide>? = null
+)
 
 data class TitleItem(val id: String, val name: String, val adminOnly: Int = 0)
 
@@ -196,7 +211,16 @@ fun parseSiteConfig(o: JSONObject?): SiteConfig? {
     val a = o.optJSONObject("activity")?.let {
         SiteActivity(it.b("enabled"), it.s("id"), it.s("title"), it.s("text"), it.s("buttonText"), it.s("actionType").ifEmpty { "none" }, it.s("actionValue"), it.d("startAt"), it.d("endAt"), it.b("once"))
     }
-    return SiteConfig(r, a)
+    val carousel = o.optJSONArray("carousel")?.let { arr ->
+        arr.objs().map { item ->
+            CarouselSlide(
+                id = item.s("id"), enabled = item.b("enabled"), tag = item.s("tag"),
+                title = item.s("title"), subtitle = item.s("subtitle"), image = item.s("image"),
+                linkType = item.s("linkType").ifEmpty { "none" }, linkValue = item.s("linkValue")
+            )
+        }
+    }
+    return SiteConfig(r, a, carousel)
 }
 
 data class AiRecipe(

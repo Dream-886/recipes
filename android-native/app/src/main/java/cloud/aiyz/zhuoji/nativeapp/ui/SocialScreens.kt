@@ -331,20 +331,10 @@ fun UserProfileScreen(
 
 // ── 广场：轮播 / 热榜 ──────────────────────────────────────
 
-private data class BannerSlide(val pill: String, val title: String, val sub: String, val recipe: Recipe?)
-
 @Composable
-fun SquareCarousel(recipes: List<Recipe>, onOpenRecipe: (Recipe) -> Unit) {
+fun SquareCarousel(slides: List<CarouselSlide>, onOpenUrl: (String) -> Unit) {
     val skin = LocalSkin.current
-    val sorted = remember(recipes) { recipes.sortedByDescending { it.createdAt ?: 0.0 } }
-    val items = remember(sorted) {
-        val defs = listOf(
-            Triple("本周活动", "暖冬下饭季", "精选 12 道热菜，收藏照着做"),
-            Triple("专题合集", "一人食的仪式感", "简单一锅，也要好好吃饭"),
-            Triple("创作者活动", "万能料汁征集", "分享你的私房调味配方")
-        )
-        defs.mapIndexed { i, d -> BannerSlide(d.first, d.second, d.third, if (sorted.isEmpty()) null else sorted[i % sorted.size]) }
-    }
+    val items = remember(slides) { slides.filter { it.enabled } }
     if (items.isEmpty()) return
     val pager = rememberPagerState(pageCount = { items.size })
     LaunchedEffect(items.size) {
@@ -363,22 +353,27 @@ fun SquareCarousel(recipes: List<Recipe>, onOpenRecipe: (Recipe) -> Unit) {
         ) { page ->
             val item = items[page]
             Box(
-                Modifier.fillMaxSize().clickable { item.recipe?.let(onOpenRecipe) }
+                Modifier.fillMaxSize().clickable {
+                    if (item.linkType == "url" && (item.linkValue.startsWith("http://") || item.linkValue.startsWith("https://"))) onOpenUrl(item.linkValue)
+                }
             ) {
-                val photo = item.recipe?.coverId
-                val url = Api.photoUrl(photo, thumb = false)
-                if (url != null) {
-                    AsyncImage(model = url, contentDescription = item.title, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                val rawImg = item.image.trim()
+                val photoId: String? = if (rawImg.isBlank()) null else rawImg
+                val imgUrl = if (rawImg.startsWith("http://") || rawImg.startsWith("https://")) rawImg else Api.photoUrl(photoId, thumb = false)
+                if (imgUrl != null) {
+                    AsyncImage(model = imgUrl, contentDescription = item.title, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
                 } else {
                     Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(skin.accent.copy(alpha = 0.75f), skin.ink.copy(alpha = 0.9f)))))
                 }
                 Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.02f), Color.Black.copy(alpha = 0.72f)))))
                 Column(Modifier.align(Alignment.BottomStart).padding(horizontal = 13.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                    Box(Modifier.height(20.dp).background(Color(0xFFFFFDF9).copy(alpha = 0.94f), CircleShape).padding(horizontal = 8.dp), contentAlignment = Alignment.Center) {
-                        Text(item.pill, color = Color(0xFF2B211B), fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                    if (item.tag.isNotBlank()) {
+                        Box(Modifier.height(20.dp).background(Color(0xFFFFFDF9).copy(alpha = 0.94f), CircleShape).padding(horizontal = 8.dp), contentAlignment = Alignment.Center) {
+                            Text(item.tag, color = Color(0xFF2B211B), fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                        }
                     }
-                    Text(item.title, color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold, fontFamily = FontFamily.Serif, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(item.sub, color = Color.White.copy(alpha = 0.86f), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    if (item.title.isNotBlank()) Text(item.title, color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold, fontFamily = FontFamily.Serif, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    if (item.subtitle.isNotBlank()) Text(item.subtitle, color = Color.White.copy(alpha = 0.86f), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
         }
@@ -388,7 +383,6 @@ fun SquareCarousel(recipes: List<Recipe>, onOpenRecipe: (Recipe) -> Unit) {
                 Box(
                     Modifier.padding(horizontal = 2.5.dp).height(5.dp).width(if (on) 16.dp else 5.dp)
                         .background(if (on) skin.accent else skin.muted.copy(alpha = 0.28f), CircleShape)
-                        .clickable { }
                 )
             }
         }

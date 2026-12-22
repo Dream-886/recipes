@@ -165,7 +165,10 @@ try {
     if ($path === '/api/site/config' && $method === 'GET') {
         if (!$user) unauthorized();
         $row = db_one("SELECT value FROM settings WHERE `key` = 'site_config'");
-        respond_json(['siteConfig' => $row ? parse_json_val($row['value'], []) : new stdClass()]);
+        $cfg = $row ? parse_json_val($row['value'], []) : [];
+        if (!is_array($cfg)) $cfg = [];
+        $cfg['carousel'] = plaza_carousel_slides($cfg);
+        respond_json(['siteConfig' => $cfg]);
     }
 
     if (str_starts_with($path, '/api/admin/')) {

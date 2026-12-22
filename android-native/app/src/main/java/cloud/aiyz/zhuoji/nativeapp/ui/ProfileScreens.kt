@@ -27,6 +27,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import cloud.aiyz.zhuoji.nativeapp.data.*
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.json.JSONObject
 import java.util.Locale
@@ -119,16 +120,26 @@ fun ProfileScreen(
                                 ) { Text("编辑资料", color = skin.ink, fontSize = 12.sp, fontWeight = FontWeight.SemiBold) }
                             }
                         }
-                        if (user.nextName != null && user.nextAt != null) {
+                        run {
                             val floor = user.levelFloor
                             val next = user.nextAt
-                            val progress = if (next > floor) ((user.points - floor).toFloat() / (next - floor)).coerceIn(0f, 1f) else 0f
-                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Text("距离「${user.nextName}」还差 ${maxOf(0, next - user.points)} 积分", color = skin.muted, fontSize = 12.sp)
-                                LinearProgressIndicator(
-                                    progress = { progress }, color = skin.accent, trackColor = skin.line,
-                                    modifier = Modifier.fillMaxWidth().height(4.dp).clip(CircleShape)
-                                )
+                            val nextName = user.nextName
+                            val progress = if (next != null && next > floor) ((user.points - floor).toFloat() / (next - floor)).coerceIn(0f, 1f) else 1f
+                            PressBox(onClick = onPoints, modifier = Modifier.fillMaxWidth(), pressedScale = 0.99f) {
+                                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        Text("积分 ${user.points}", color = skin.accent, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                                        Spacer(Modifier.weight(1f))
+                                        if (nextName != null && next != null) {
+                                            Text("距「$nextName」还差 ${maxOf(0, next - user.points)} 积分", color = skin.muted, fontSize = 11.5.sp)
+                                        }
+                                        SfIcon("chevron.right", tint = skin.muted.copy(alpha = 0.5f), size = 10.dp, strokeWidth = 2f)
+                                    }
+                                    LinearProgressIndicator(
+                                        progress = { progress }, color = skin.accent, trackColor = skin.line,
+                                        modifier = Modifier.fillMaxWidth().height(4.dp).clip(CircleShape)
+                                    )
+                                }
                             }
                         }
                     }
@@ -145,25 +156,6 @@ fun ProfileScreen(
                         Box(Modifier.width(1.dp).height(34.dp).background(skin.line))
                         PressBox(onClick = onOpenFollowing, modifier = Modifier.weight(1f), pressedScale = 0.97f) {
                             StatCell("${social?.following ?: 0}", "关注", skin, Modifier.fillMaxWidth())
-                        }
-                    }
-
-                    // 积分卡片
-                    PressBox(onClick = onPoints, modifier = Modifier.fillMaxWidth(), pressedScale = 0.985f) {
-                        Row(
-                            Modifier.fillMaxWidth().height(60.dp).softCard(skin, 18.dp, shadow = true).padding(horizontal = 14.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(11.dp)
-                        ) {
-                            Box(Modifier.size(34.dp).background(skin.accentSoft, CircleShape), contentAlignment = Alignment.Center) {
-                                SfIcon("sparkles", tint = skin.accent, size = 17.dp, strokeWidth = 1.9f)
-                            }
-                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                Text("积分", color = skin.ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                                Text("每日打开、记菜谱、分享都能攒积分", color = skin.muted, fontSize = 11.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            }
-                            Text("${user.points}", color = skin.accent, fontSize = 23.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Serif)
-                            SfIcon("chevron.right", tint = skin.muted.copy(alpha = 0.5f), size = 12.dp, strokeWidth = 2.2f)
                         }
                     }
 
@@ -505,8 +497,8 @@ data class AppNotification(
     val id: String, val kind: String, val title: String, val body: String,
     val createdAt: Double, val seen: Boolean
 ) {
-    val kindLabel: String get() = when (kind) { "notice", "notice_repeat" -> "公告"; "account" -> "账号"; else -> "系统" }
-    val iconName: String get() = when (kind) { "notice", "notice_repeat" -> "megaphone"; "account" -> "person"; else -> "gearshape" }
+    val kindLabel: String get() = when (kind) { "notice", "notice_repeat" -> "公告"; "account" -> "账号"; "like" -> "点赞"; "follow" -> "关注"; else -> "系统" }
+    val iconName: String get() = when (kind) { "notice", "notice_repeat" -> "megaphone"; "account" -> "person"; "like" -> "heart"; "follow" -> "person.2"; else -> "gearshape" }
 }
 
 private fun notifTimeAgo(at: Double): String {
@@ -547,7 +539,13 @@ fun NotificationsScreen(onBack: () -> Unit) {
         catch (e: Exception) { error = "拿不到通知，检查一下网络" }
         loading = false
     }
-    LaunchedEffect(Unit) { load() }
+    LaunchedEffect(Unit) {
+        load()
+        while (true) {
+            delay(7000)
+            load()
+        }
+    }
 
     SkinBackground {
         Column(Modifier.fillMaxSize()) {

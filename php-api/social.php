@@ -197,9 +197,13 @@ function user_follow_toggle(array $viewer, string $targetId): void {
     if ($exists) {
         db_run('DELETE FROM user_follows WHERE follower_id = ? AND following_id = ?', [$viewer['id'], $targetId]);
         $following = false;
+        remove_notification($targetId, 'follow', 'follow|' . $viewer['id']);
     } else {
         db_run('INSERT IGNORE INTO user_follows (follower_id, following_id, created_at) VALUES (?,?,?)', [$viewer['id'], $targetId, now_ms()]);
         $following = true;
+        remove_notification($targetId, 'follow', 'follow|' . $viewer['id']);
+        $actor = public_user($viewer);
+        notify_user($targetId, 'follow', '新的关注', $actor['nick'] . ' 关注了你', 'follow|' . $viewer['id']);
     }
     audit($viewer, $following ? 'user.follow' : 'user.unfollow', $targetId);
     $followers = (int)(db_one('SELECT COUNT(*) AS n FROM user_follows WHERE following_id = ?', [$targetId])['n'] ?? 0);
@@ -233,12 +237,19 @@ function recipe_like_toggle(array $viewer, string $recipeId): void {
     $recipe = db_one('SELECT id, author_id, title FROM recipes WHERE id = ? AND deleted = 0', [$recipeId]);
     if (!$recipe) respond_json(['error' => '没有这道菜'], 404);
     $exists = db_one('SELECT 1 AS ok FROM recipe_likes WHERE user_id = ? AND recipe_id = ?', [$viewer['id'], $recipeId]);
+    $ref = 'like|' . $recipeId . '|' . $viewer['id'];
     if ($exists) {
         db_run('DELETE FROM recipe_likes WHERE user_id = ? AND recipe_id = ?', [$viewer['id'], $recipeId]);
         $liked = false;
+        remove_notification($recipe['author_id'], 'like', $ref);
     } else {
         db_run('INSERT IGNORE INTO recipe_likes (user_id, recipe_id, created_at) VALUES (?,?,?)', [$viewer['id'], $recipeId, now_ms()]);
         $liked = true;
+        if ($recipe['author_id'] !== $viewer['id']) {
+            remove_notification($recipe['author_id'], 'like', $ref);
+            $actor = public_user($viewer);
+            notify_user($recipe['author_id'], 'like', '收到新的点赞', $actor['nick'] . ' 赞了你的菜谱《' . $recipe['title'] . '》', $ref);
+        }
     }
     $likes = (int)(db_one('SELECT COUNT(*) AS n FROM recipe_likes WHERE recipe_id = ?', [$recipeId])['n'] ?? 0);
     respond_json(['liked' => $liked, 'likes' => $likes]);

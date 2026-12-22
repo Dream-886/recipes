@@ -57,7 +57,12 @@ struct RecipeListView: View {
                             recommendCard
                         }
                         if scope == .square && !all.isEmpty {
-                            SquareCarouselView(recipes: squareRecipes, onOpen: { path.append($0) })
+                            if !carouselSlides.isEmpty {
+                                SquareCarouselView(
+                                    slides: carouselSlides,
+                                    onOpenURL: { UIApplication.shared.open($0) }
+                                )
+                            }
                             SquareRankingView(
                                 recipes: squareRecipes,
                                 onOpenRecipe: { path.append($0) },
@@ -126,6 +131,14 @@ struct RecipeListView: View {
                     await load()
                 }
                 await auth.refreshUnread()
+            }
+            .task {
+                while !Task.isCancelled {
+                    try? await Task.sleep(nanoseconds: 7_000_000_000)
+                    if Task.isCancelled { break }
+                    await load(silent: true)
+                    await auth.refreshUnread()
+                }
             }
             .onChange(of: showNotifications) { open in
                 if !open { Task { await auth.refreshUnread() } }
@@ -332,6 +345,11 @@ struct RecipeListView: View {
         scope == .mine ? mineRecipes : squareRecipes
     }
 
+    private var carouselSlides: [CarouselSlide] {
+        if let list = siteConfig?.carousel { return list.filter { $0.isOn } }
+        return []
+    }
+
     private var tagList: [String] {
         var counts: [String: Int] = [:]
         for recipe in scopeRecipes {
@@ -485,7 +503,7 @@ struct RecipeListView: View {
         }
     }
 
-    private func load() async {
+    private func load(silent: Bool = false) async {
         if all.isEmpty {
             loading = true
         }
@@ -494,9 +512,9 @@ struct RecipeListView: View {
             all = res.recipes
             errorText = ""
         } catch let error as APIClient.APIError {
-            errorText = error.message
+            if !silent { errorText = error.message }
         } catch {
-            errorText = "菜谱加载失败，检查一下网络"
+            if !silent { errorText = "菜谱加载失败，检查一下网络" }
         }
         loading = false
         if !hasAnimatedCards {

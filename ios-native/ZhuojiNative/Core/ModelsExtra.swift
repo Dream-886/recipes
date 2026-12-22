@@ -148,6 +148,8 @@ struct NotificationItem: Codable, Identifiable {
         switch kind {
         case "notice", "notice_repeat": return "公告"
         case "account": return "账号"
+        case "like": return "点赞"
+        case "follow": return "关注"
         default: return "系统"
         }
     }
@@ -156,6 +158,8 @@ struct NotificationItem: Codable, Identifiable {
         switch kind {
         case "notice", "notice_repeat": return "megaphone"
         case "account": return "person"
+        case "like": return "heart.fill"
+        case "follow": return "person.badge.plus"
         default: return "gearshape"
         }
     }

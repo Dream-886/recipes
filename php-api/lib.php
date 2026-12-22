@@ -363,11 +363,16 @@ function current_notice(): ?array {
     return $row;
 }
 
-function notify_user(string $userId, string $kind, string $title, string $body): void {
+function notify_user(string $userId, string $kind, string $title, string $body, string $refId = ''): void {
     if ($userId === '') return;
-    db_run('INSERT INTO notifications (id, kind, title, body, user_id, created_by, created_at, active) VALUES (?,?,?,?,?,?,?,1)', [
-        new_notif_id(), $kind, $title, $body, $userId, 'system', now_ms(),
+    db_run('INSERT INTO notifications (id, kind, title, body, user_id, created_by, created_at, active, ref_id) VALUES (?,?,?,?,?,?,?,1,?)', [
+        new_notif_id(), $kind, $title, $body, $userId, 'system', now_ms(), $refId,
     ]);
+}
+
+function remove_notification(string $userId, string $kind, string $refId): void {
+    if ($userId === '' || $refId === '') return;
+    db_run('DELETE FROM notifications WHERE user_id = ? AND kind = ? AND ref_id = ?', [$userId, $kind, $refId]);
 }
 
 function unread_count(array $user): int {
@@ -385,9 +390,9 @@ function pending_gate(array $user): void {
 }
 
 // 原生端更新配置：后台 settings.app_update 可覆盖默认值。
-function app_update_info(): void {
-    $default = [
-        'latest' => '2.0.4',
+function app_update_default(): array {
+    return [
+        'latest' => '2.0.5',
         'min' => '2.0.0',
         'force' => false,
         'notes' => [
@@ -399,12 +404,77 @@ function app_update_info(): void {
         'androidUrl' => 'https://app.aiyz.cloud/download/android-latest.apk',
         'iosUrl' => 'https://app.aiyz.cloud/download/ios-latest.ipa',
     ];
+}
+
+function app_update_config(): array {
+    $default = app_update_default();
     $row = db_one("SELECT value FROM settings WHERE `key` = 'app_update'");
     $over = $row ? parse_json_val($row['value'], []) : [];
     if (!is_array($over)) $over = [];
     $out = array_merge($default, array_intersect_key($over, $default));
     if (!is_array($out['notes'])) $out['notes'] = $default['notes'];
     $out['notes'] = array_values(array_map(fn($n) => str_val($n, 200), $out['notes']));
+    $out['latest'] = preg_match('/^\d+(\.\d+){0,3}$/', (string)$out['latest']) ? (string)$out['latest'] : $default['latest'];
+    $out['min'] = preg_match('/^\d+(\.\d+){0,3}$/', (string)$out['min']) ? (string)$out['min'] : $default['min'];
     $out['force'] = !empty($out['force']);
-    respond_json($out);
+    foreach (['androidUrl', 'iosUrl'] as $k) {
+        $v = trim((string)$out[$k]);
+        $out[$k] = ($v === '' || preg_match('#^https?://#', $v)) ? $v : $default[$k];
+    }
+    return $out;
+}
+
+function app_update_info(): void {
+    respond_json(app_update_config());
+}
+
+// 广场顶部轮播：settings.site_config.carousel 可由管理员配置，缺省使用内置三张活动图。
+function plaza_carousel_default(): array {
+    return [
+        ['id' => 'slide-1', 'enabled' => true, 'tag' => '本周活动', 'title' => '暖冬下饭季', 'subtitle' => '精选 12 道热菜，收藏照着做', 'image' => '', 'linkType' => 'none', 'linkValue' => ''],
+        ['id' => 'slide-2', 'enabled' => true, 'tag' => '专题合集', 'title' => '一人食的仪式感', 'subtitle' => '简单一锅，也要好好吃饭', 'image' => '', 'linkType' => 'none', 'linkValue' => ''],
+        ['id' => 'slide-3', 'enabled' => true, 'tag' => '创作者活动', 'title' => '万能料汁征集', 'subtitle' => '分享你的私房调味配方', 'image' => '', 'linkType' => 'none', 'linkValue' => ''],
+    ];
+}
+
+function plaza_carousel_sanitize($raw): array {
+    if (!is_array($raw)) return plaza_carousel_default();
+    $out = [];
+    foreach ($raw as $i => $item) {
+        if (!is_array($item)) continue;
+        if (count($out) >= 5) break;
+        $tag = trim(str_val($item['tag'] ?? '', 12));
+        $title = trim(str_val($item['title'] ?? '', 30));
+        $subtitle = trim(str_val($item['subtitle'] ?? '', 60));
+        $image = trim(str_val($item['image'] ?? '', 600));
+        $linkType = ($item['linkType'] ?? 'none') === 'url' ? 'url' : 'none';
+        $linkValue = trim(str_val($item['linkValue'] ?? '', 500));
+        if ($linkType === 'url' && $linkValue !== '' && !preg_match('#^https?://#', $linkValue)) $linkValue = '';
+        if ($linkType === 'url' && $linkValue === '') $linkType = 'none';
+        $id = trim(str_val($item['id'] ?? '', 40));
+        if ($id === '' || !preg_match('/^[A-Za-z0-9_-]+$/', $id)) $id = 'slide-' . ($i + 1);
+        if ($title === '' && $tag === '' && $subtitle === '' && $image === '') continue;
+        $out[] = [
+            'id' => $id,
+            'enabled' => !array_key_exists('enabled', $item) || !empty($item['enabled']),
+            'tag' => $tag,
+            'title' => $title,
+            'subtitle' => $subtitle,
+            'image' => $image,
+            'linkType' => $linkType,
+            'linkValue' => $linkValue,
+        ];
+    }
+    return $out;
+}
+
+function plaza_carousel_slides(?array $siteConfig = null): array {
+    if ($siteConfig === null) {
+        $row = db_one("SELECT value FROM settings WHERE `key` = 'site_config'");
+        $siteConfig = $row ? parse_json_val($row['value'], []) : [];
+    }
+    if (is_array($siteConfig) && array_key_exists('carousel', $siteConfig) && is_array($siteConfig['carousel'])) {
+        return plaza_carousel_sanitize($siteConfig['carousel']);
+    }
+    return plaza_carousel_default();
 }

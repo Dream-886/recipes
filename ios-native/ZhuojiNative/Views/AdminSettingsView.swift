@@ -1149,6 +1149,29 @@ struct AISettingsView: View {
 
 // MARK: - 内容
 
+private struct EditableCarouselSlide: Identifiable {
+    var id: String
+    var enabled: Bool
+    var tag: String
+    var title: String
+    var subtitle: String
+    var image: String
+    var linkType: String
+    var linkValue: String
+
+    init(id: String, enabled: Bool = true, tag: String = "", title: String = "", subtitle: String = "", image: String = "", linkType: String = "none", linkValue: String = "") {
+        self.id = id; self.enabled = enabled; self.tag = tag; self.title = title; self.subtitle = subtitle; self.image = image; self.linkType = linkType; self.linkValue = linkValue
+    }
+
+    init(_ s: CarouselSlide) {
+        self.init(id: s.id, enabled: s.isOn, tag: s.tag ?? "", title: s.title ?? "", subtitle: s.subtitle ?? "", image: s.image ?? "", linkType: (s.linkType == "url") ? "url" : "none", linkValue: s.linkValue ?? "")
+    }
+
+    var payload: CarouselSlidePayload {
+        CarouselSlidePayload(id: id, enabled: enabled, tag: tag.trimmingCharacters(in: .whitespacesAndNewlines), title: title.trimmingCharacters(in: .whitespacesAndNewlines), subtitle: subtitle.trimmingCharacters(in: .whitespacesAndNewlines), image: image.trimmingCharacters(in: .whitespacesAndNewlines), linkType: linkType, linkValue: linkValue.trimmingCharacters(in: .whitespacesAndNewlines))
+    }
+}
+
 struct ContentSettingsView: View {
     @State private var notice: NoticeItem?
     @State private var title = ""
@@ -1180,6 +1203,15 @@ struct ContentSettingsView: View {
     @State private var actHasEnd = false
     @State private var actEnd = Date()
     @State private var savingConfig = false
+    @State private var slides: [EditableCarouselSlide] = []
+
+    @State private var updLatest = "2.0.4"
+    @State private var updMin = "2.0.0"
+    @State private var updForce = false
+    @State private var updNotes = ""
+    @State private var updAndroidUrl = ""
+    @State private var updIosUrl = ""
+    @State private var savingUpdate = false
 
     var body: some View {
         ZStack {
@@ -1251,6 +1283,7 @@ struct ContentSettingsView: View {
                     }
 
                     siteConfigSection
+                    updateConfigSection
                 }
                 .padding(16)
                 .padding(.bottom, 24)
@@ -1261,6 +1294,14 @@ struct ContentSettingsView: View {
         .task {
             if let res: NoticeResponse = try? await APIClient.shared.get("/api/admin/notice") {
                 notice = res.notice
+            }
+            if let res: AdminSettings = try? await APIClient.shared.get("/api/admin/settings"), let u = res.appUpdate {
+                updLatest = u.latest
+                updMin = u.min ?? "2.0.0"
+                updForce = u.force ?? false
+                updNotes = (u.notes ?? []).joined(separator: "\n")
+                updAndroidUrl = u.androidUrl ?? ""
+                updIosUrl = u.iosUrl ?? ""
             }
             await loadSiteConfig()
         }
@@ -1319,6 +1360,69 @@ struct ContentSettingsView: View {
                 dateWindow(startOn: $actHasStart, start: $actStart, endOn: $actHasEnd, end: $actEnd)
             }
             .warmCard(radius: 18, padding: 14)
+
+            VStack(alignment: .leading, spacing: 10) {
+                SectionTitle("广场轮播图")
+                if slides.isEmpty {
+                    Text("暂未配置轮播图")
+                        .font(.system(size: 13))
+                        .foregroundStyle(Theme.muted)
+                }
+                ForEach($slides) { $slide in
+                    VStack(alignment: .leading, spacing: 8) {
+                        HStack(spacing: 8) {
+                            Text("轮播图")
+                                .font(.system(size: 13, weight: .semibold))
+                                .foregroundStyle(Theme.ink)
+                            Spacer()
+                            Toggle("启用", isOn: $slide.enabled)
+                                .labelsHidden()
+                                .tint(Theme.accent)
+                            Button("删除") {
+                                slides.removeAll { $0.id == slide.id }
+                            }
+                            .font(.system(size: 12))
+                            .foregroundStyle(Theme.danger)
+                        }
+                        configField { TextField("顶部小标签（如 本周活动）", text: $slide.tag) }
+                        configField { TextField("主标题（如 暖冬下饭季）", text: $slide.title) }
+                        configField { TextField("副标题（如 精选 12 道热菜）", text: $slide.subtitle) }
+                        configField {
+                            TextField("轮播图地址（http 图片链接或照片 ID）", text: $slide.image)
+                                .textInputAutocapitalization(.never)
+                                .autocorrectionDisabled()
+                        }
+                        Picker("点击行为", selection: $slide.linkType) {
+                            Text("不跳转").tag("none")
+                            Text("打开链接").tag("url")
+                        }
+                        if slide.linkType == "url" {
+                            configField {
+                                TextField("https://…", text: $slide.linkValue)
+                                    .textInputAutocapitalization(.never)
+                                    .autocorrectionDisabled()
+                            }
+                        }
+                    }
+                    .warmCard(radius: 16, padding: 12)
+                }
+                Button {
+                    if slides.count < 5 {
+                        slides.append(EditableCarouselSlide(id: "slide-\(Int(Date().timeIntervalSince1970))"))
+                    }
+                } label: {
+                    Text("添加轮播图")
+                        .font(.system(size: 13, weight: .medium))
+                        .foregroundStyle(Theme.accent)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 40)
+                        .background(Theme.card)
+                        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(Theme.line, lineWidth: 1))
+                }
+                .buttonStyle(.plain)
+                .disabled(slides.count >= 5)
+            }
 
             Button(savingConfig ? "保存中…" : "保存运营配置") {
                 saveSiteConfig()
@@ -1399,6 +1503,86 @@ struct ContentSettingsView: View {
                 actHasEnd = end > 0
                 if end > 0 { actEnd = Date(timeIntervalSince1970: end / 1000) }
             }
+            slides = (cfg?.carousel ?? []).map { EditableCarouselSlide($0) }
+        }
+    }
+
+    private var updateConfigSection: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            SectionTitle("版本更新与强制更新")
+            VStack(alignment: .leading, spacing: 10) {
+                configField { TextField("最新版本号（如 2.0.4）", text: $updLatest) }
+                configField { TextField("最低支持版本（低于必须更新）", text: $updMin) }
+                Toggle("强制更新（不可跳过）", isOn: $updForce)
+                    .font(.system(size: 14, weight: .semibold))
+                    .tint(Theme.accent)
+                TextEditor(text: $updNotes)
+                    .font(.system(size: 14))
+                    .scrollContentBackground(.hidden)
+                    .frame(minHeight: 110)
+                    .padding(10)
+                    .background(Theme.card)
+                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(Theme.line, lineWidth: 1))
+                configField {
+                    TextField("安卓下载地址", text: $updAndroidUrl)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                }
+                configField {
+                    TextField("iOS 下载地址", text: $updIosUrl)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                }
+            }
+            .warmCard(radius: 18, padding: 14)
+            Button(savingUpdate ? "保存中…" : "保存更新配置") {
+                saveAppUpdate()
+            }
+            .font(.system(size: 14, weight: .semibold))
+            .foregroundStyle(Theme.onAccent)
+            .frame(maxWidth: .infinity)
+            .frame(height: 46)
+            .background(Theme.accent)
+            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .disabled(savingUpdate)
+        }
+    }
+
+    private func saveAppUpdate() {
+        if savingUpdate { return }
+        savingUpdate = true
+        errorText = ""
+        let notes = updNotes.components(separatedBy: .newlines).map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
+        let payload = AppUpdatePayload(
+            latest: updLatest.trimmingCharacters(in: .whitespacesAndNewlines),
+            min: updMin.trimmingCharacters(in: .whitespacesAndNewlines),
+            force: updForce,
+            notes: notes,
+            androidUrl: updAndroidUrl.trimmingCharacters(in: .whitespacesAndNewlines),
+            iosUrl: updIosUrl.trimmingCharacters(in: .whitespacesAndNewlines)
+        )
+        Task { @MainActor in
+            do {
+                let res: AdminSettings = try await APIClient.shared.post("/api/admin/settings", body: AdminSettingsPatch(appUpdate: payload))
+                if let u = res.appUpdate {
+                    updLatest = u.latest
+                    updMin = u.min ?? "2.0.0"
+                    updForce = u.force ?? false
+                    updNotes = (u.notes ?? []).joined(separator: "\n")
+                    updAndroidUrl = u.androidUrl ?? ""
+                    updIosUrl = u.iosUrl ?? ""
+                }
+                statusText = "版本更新配置已保存"
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
+                    if statusText == "版本更新配置已保存" { statusText = "" }
+                }
+            } catch let error as APIClient.APIError {
+                errorText = error.message
+            } catch {
+                errorText = "保存失败，稍后再试"
+            }
+            savingUpdate = false
         }
     }
 
@@ -1431,7 +1615,8 @@ struct ContentSettingsView: View {
                     startAt: actStartMs,
                     endAt: actEndMs,
                     once: actOnce
-                )
+                ),
+                carousel: slides.map { $0.payload }
             )
         )
         Task { @MainActor in

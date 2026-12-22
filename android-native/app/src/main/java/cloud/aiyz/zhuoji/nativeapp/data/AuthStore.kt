@@ -286,6 +286,12 @@ object PasteParser {
 
 data class ChangelogEntry(val version: String, val time: String, val items: List<String>)
 val CHANGELOG = listOf(
+    ChangelogEntry("2.0.5", "2026-12-23", listOf(
+        "管理员后台新增广场轮播图管理与版本更新/强制更新配置。",
+        "广场轮播改为后台配置内容，点击不再自动跳到别人的菜谱，可配置图片与跳转链接。",
+        "个人主页积分移入积分进度条，点击进度条查看积分明细。",
+        "点赞和关注会立即通知对方；广场热榜、点赞数、关注状态自动刷新，无需手动下拉。"
+    )),
     ChangelogEntry("2.0.4", "2026-12-23", listOf(
         "菜谱详情页新增作者卡片：显示作者头像、昵称、用户名与等级，右侧可直接关注/取消关注。",
         "点击作者卡片可进入对方主页，查看 TA 的菜谱与粉丝/关注列表。"

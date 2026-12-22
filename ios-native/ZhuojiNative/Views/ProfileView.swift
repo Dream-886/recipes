@@ -18,7 +18,6 @@ struct ProfileView: View {
                         if let user = auth.user {
                             hero(user)
                             statsRow
-                            pointsCard
                             if user.approved == false {
                                 Text("账号正在等待管理员审核")
                                     .font(.system(size: 13, weight: .medium))
@@ -47,6 +46,9 @@ struct ProfileView: View {
                 points = await auth.loadPoints()
                 await loadSocial()
                 await auth.refreshUnread()
+            }
+            .onAppear {
+                Task { await loadSocial() }
             }
             .alert(auth.updateAlertText ?? "", isPresented: Binding(
                 get: { auth.updateAlertText != nil },
@@ -113,15 +115,33 @@ struct ProfileView: View {
                 }
                 .buttonStyle(.plain)
             }
-            if let nextName = user.nextName, let nextAt = user.nextAt {
+            Button {
+                Task {
+                    points = await auth.loadPoints()
+                    showPoints = true
+                }
+            } label: {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("距离「\(nextName)」还差 \(max(0, nextAt - (user.points ?? 0)) ) 积分")
-                        .font(.system(size: 12))
-                        .foregroundStyle(Theme.muted)
+                    HStack(spacing: 6) {
+                        Text("积分 \(user.points ?? 0)")
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(Theme.accent)
+                        Spacer(minLength: 0)
+                        if let nextName = user.nextName, let nextAt = user.nextAt {
+                            Text("距「\(nextName)」还差 \(max(0, nextAt - (user.points ?? 0))) 积分")
+                                .font(.system(size: 11.5))
+                                .foregroundStyle(Theme.muted)
+                        }
+                        Image(systemName: "chevron.right")
+                            .font(.system(size: 9, weight: .semibold))
+                            .foregroundStyle(Theme.muted.opacity(0.5))
+                    }
                     ProgressView(value: progressValue(user))
                         .tint(Theme.accent)
                 }
+                .contentShape(Rectangle())
             }
+            .buttonStyle(.plain)
         }
         .warmCard(radius: 22, padding: 18)
     }
@@ -189,50 +209,6 @@ struct ProfileView: View {
             RoundedRectangle(cornerRadius: 18, style: .continuous)
                 .stroke(Theme.line, lineWidth: 1)
         )
-    }
-
-    private var pointsCard: some View {
-        Button {
-            Task {
-                points = await auth.loadPoints()
-                showPoints = true
-            }
-        } label: {
-            HStack(spacing: 11) {
-                Image(systemName: "sparkles")
-                    .font(.system(size: 16, weight: .medium))
-                    .foregroundStyle(Theme.accent)
-                    .frame(width: 34, height: 34)
-                    .background(Theme.accentSoft)
-                    .clipShape(Circle())
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("积分")
-                        .font(.system(size: 15, weight: .semibold))
-                        .foregroundStyle(Theme.ink)
-                    Text("每日打开、记菜谱、分享都能攒积分")
-                        .font(.system(size: 11.5))
-                        .foregroundStyle(Theme.muted)
-                        .lineLimit(1)
-                }
-                Spacer(minLength: 0)
-                Text("\(auth.user?.points ?? 0)")
-                    .font(.system(size: 23, weight: .bold, design: .serif))
-                    .foregroundStyle(Theme.accent)
-                Image(systemName: "chevron.right")
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(Theme.muted.opacity(0.5))
-            }
-            .padding(.horizontal, 14)
-            .frame(height: 60)
-            .background(Theme.card)
-            .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: 18, style: .continuous)
-                    .stroke(Theme.line, lineWidth: 1)
-            )
-            .shadow(color: Theme.cardShadow, radius: 9, x: 0, y: 4)
-        }
-        .buttonStyle(.plain)
     }
 
     private var divider: some View {

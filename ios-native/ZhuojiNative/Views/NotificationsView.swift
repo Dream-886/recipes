@@ -66,6 +66,13 @@ struct NotificationsView: View {
         .task {
             await load()
         }
+        .task {
+            while !Task.isCancelled {
+                try? await Task.sleep(nanoseconds: 6_000_000_000)
+                if Task.isCancelled { break }
+                await load()
+            }
+        }
     }
 
     private func notificationCard(_ item: NotificationItem) -> some View {

@@ -281,6 +281,7 @@ fun DetailScreen(
                                     val res = Api.postEmpty("/api/recipes/${recipe.id}/like")
                                     liked = res.b("liked")
                                     likeCount = res.i("likes")
+                                    onChanged()
                                 } catch (_: Exception) { toast("操作失败，稍后再试") }
                                 likeBusy = false
                             }

@@ -120,6 +120,13 @@ fun MainScreen(
     }
     LaunchedEffect(tab) { if (!visitedTabs.contains(tab)) visitedTabs = visitedTabs + tab }
     LaunchedEffect(reloadKey) { if (reloadKey > 0) load() }
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(7000)
+            if (tab == 1) load()
+            AuthStore.refreshUnread()
+        }
+    }
 
     val myId = AuthStore.user?.id ?: ""
     val mine = remember(all, myId) { all.filter { it.authorId == myId } }
@@ -172,7 +179,7 @@ fun MainScreen(
                     selectedTag = selectedTagSquare,
                     onSelectTag = { selectedTagSquare = if (selectedTagSquare == it) "" else it },
                     cardsShown = cardsShown,
-                    siteConfig = null,
+                    siteConfig = siteConfig,
                     listState = squareListState,
                     onRetry = { scope.launch { loading = true; load() } },
                     onOpenScan = onOpenScan,
@@ -375,10 +382,13 @@ private fun RecipeListPage(
                 }
             }
 
-            // 广场顶部：活动轮播 + 本周热榜
+            // 广场顶部：活动轮播（后台配置） + 本周热榜
             if (scope == 1 && all.isNotEmpty()) {
-                item(key = "square-carousel") {
-                    SquareCarousel(recipes = pool, onOpenRecipe = onOpenDetail)
+                val slides = siteConfig?.carousel.orEmpty().filter { it.enabled }
+                if (slides.isNotEmpty()) {
+                    item(key = "square-carousel") {
+                        SquareCarousel(slides = slides, onOpenUrl = { url -> if (url.startsWith("http://") || url.startsWith("https://")) onOpenUrl(url) })
+                    }
                 }
                 item(key = "square-ranking") {
                     SquareRanking(recipes = pool, onOpenRecipe = onOpenDetail, onOpenAuthor = onOpenUser)

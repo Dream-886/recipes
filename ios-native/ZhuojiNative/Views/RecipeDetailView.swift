@@ -393,6 +393,7 @@ struct RecipeDetailView: View {
         if let res = try? await APIClient.shared.toggleRecipeLike(recipeId: recipe.id) {
             liked = res.liked ?? !liked
             likeCount = res.likes ?? likeCount
+            onChange()
         }
     }
 

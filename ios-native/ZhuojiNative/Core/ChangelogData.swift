@@ -9,6 +9,16 @@ struct ChangelogEntry: Identifiable {
 
 let ZHUOJI_CHANGELOG: [ChangelogEntry] = [
     ChangelogEntry(
+        version: "2.0.5",
+        time: "2026-12-23 03:00",
+        items: [
+            "管理员后台新增广场轮播图管理与版本更新/强制更新配置。",
+            "广场轮播改为后台配置内容，点击不再自动跳到别人的菜谱，可配置图片与跳转链接。",
+            "个人主页积分移入积分进度条，点击进度条查看积分明细。",
+            "点赞和关注会立即通知对方；广场热榜、点赞数、关注状态自动刷新，无需手动下拉。"
+        ]
+    ),
+    ChangelogEntry(
         version: "2.0.4",
         time: "2026-12-23 02:00",
         items: [

@@ -33,6 +33,7 @@ import androidx.compose.ui.unit.sp
 import cloud.aiyz.zhuoji.nativeapp.data.*
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import org.json.JSONArray
 import org.json.JSONObject
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -55,6 +56,17 @@ data class AdminRecipeRow(val id: String, val title: String, val authorName: Str
 data class AuditLog(val id: String, val actorName: String, val action: String, val target: String, val detail: String, val createdAt: Double)
 
 enum class AdminSubKind(val title: String) { APPEARANCE("界面风格"), ACCOUNT("账号"), AI("AI 与额度"), CONTENT("内容"), FEEDBACK("意见反馈") }
+
+private data class CarouselDraft(
+    val id: String = "",
+    val enabled: Boolean = true,
+    val tag: String = "",
+    val title: String = "",
+    val subtitle: String = "",
+    val image: String = "",
+    val linkType: String = "none",
+    val linkValue: String = ""
+)
 
 private val ADMIN_TABS = listOf("概览", "用户", "菜谱", "日志", "举报", "设置")
 
@@ -1431,6 +1443,19 @@ private fun ContentSub() {
     var actStartAt by remember { mutableStateOf(0.0) }
     var actEndAt by remember { mutableStateOf(0.0) }
     var savingConfig by remember { mutableStateOf(false) }
+    var slides by remember { mutableStateOf<List<CarouselDraft>>(emptyList()) }
+
+    var updLatest by remember { mutableStateOf("2.0.4") }
+    var updMin by remember { mutableStateOf("2.0.0") }
+    var updForce by remember { mutableStateOf(false) }
+    var updNotes by remember { mutableStateOf("") }
+    var updAndroidUrl by remember { mutableStateOf("") }
+    var updIosUrl by remember { mutableStateOf("") }
+    var savingUpdate by remember { mutableStateOf(false) }
+
+    fun updateSlide(idx: Int, transform: (CarouselDraft) -> CarouselDraft) {
+        slides = slides.mapIndexed { i, item -> if (i == idx) transform(item) else item }
+    }
 
     suspend fun load() {
         try { notice = parseNotice(Api.get("/api/admin/notice").optJSONObject("notice")) } catch (_: Exception) {}
@@ -1447,6 +1472,20 @@ private fun ContentSub() {
                 actOnce = a.once; actStartAt = a.startAt; actEndAt = a.endAt
                 actHasStart = a.startAt > 0; actHasEnd = a.endAt > 0
                 actStartText = formatDateTime(a.startAt); actEndText = formatDateTime(a.endAt)
+            }
+            slides = cfg?.carousel.orEmpty().map {
+                CarouselDraft(it.id, it.enabled, it.tag, it.title, it.subtitle, it.image, it.linkType.ifEmpty { "none" }, it.linkValue)
+            }
+        } catch (_: Exception) {}
+        try {
+            val u = Api.get("/api/admin/settings").optJSONObject("appUpdate")
+            if (u != null) {
+                updLatest = u.s("latest").ifEmpty { updLatest }
+                updMin = u.s("min").ifEmpty { updMin }
+                updForce = u.b("force")
+                updNotes = u.arr("notes").let { a -> (0 until a.length()).map { a.optString(it, "") } }.joinToString("\n")
+                updAndroidUrl = u.s("androidUrl")
+                updIosUrl = u.s("iosUrl")
             }
         } catch (_: Exception) {}
     }
@@ -1565,6 +1604,44 @@ private fun ContentSub() {
             )
         }
 
+        SectionTitle("广场轮播图")
+        slides.forEachIndexed { idx, slide ->
+            Column(
+                Modifier.fillMaxWidth().softCard(skin, 18.dp, shadow = true).padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("轮播图", color = skin.ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                    Text("启用", color = skin.muted, fontSize = 12.sp)
+                    AdminSwitch(slide.enabled, { v -> updateSlide(idx) { it.copy(enabled = v) } }, skin)
+                    PressBox(onClick = { slides = slides.filterIndexed { i, _ -> i != idx } }, pressedScale = 0.95f) {
+                        Text("删除", color = skin.danger, fontSize = 12.sp, modifier = Modifier.padding(4.dp))
+                    }
+                }
+                AdminField(value = slide.tag, onValueChange = { v -> updateSlide(idx) { it.copy(tag = v) } }, placeholder = "顶部小标签（如 本周活动）", fontSize = 14, minHeight = 44.dp)
+                AdminField(value = slide.title, onValueChange = { v -> updateSlide(idx) { it.copy(title = v) } }, placeholder = "主标题（如 暖冬下饭季）", fontSize = 14, minHeight = 44.dp)
+                AdminField(value = slide.subtitle, onValueChange = { v -> updateSlide(idx) { it.copy(subtitle = v) } }, placeholder = "副标题（如 精选 12 道热菜）", fontSize = 14, minHeight = 44.dp)
+                AdminField(value = slide.image, onValueChange = { v -> updateSlide(idx) { it.copy(image = v) } }, placeholder = "轮播图地址（http 图片链接或照片 ID）", fontSize = 14, minHeight = 44.dp)
+                AdminSelect(
+                    label = "点击行为",
+                    options = listOf("none" to "不跳转", "url" to "打开链接"),
+                    selected = slide.linkType,
+                    skin = skin
+                ) { v -> updateSlide(idx) { it.copy(linkType = v) } }
+                if (slide.linkType == "url") {
+                    AdminField(value = slide.linkValue, onValueChange = { v -> updateSlide(idx) { it.copy(linkValue = v) } }, placeholder = "https://…", fontSize = 14, minHeight = 44.dp)
+                }
+            }
+        }
+        PressBox(onClick = {
+            if (slides.size < 5) slides = slides + CarouselDraft(id = "slide-" + System.currentTimeMillis())
+        }, enabled = slides.size < 5, modifier = Modifier.fillMaxWidth(), pressedScale = 0.985f) {
+            Box(
+                Modifier.fillMaxWidth().height(40.dp).background(skin.card, RoundedCornerShape(12.dp)).border(1.dp, skin.line, RoundedCornerShape(12.dp)),
+                contentAlignment = Alignment.Center
+            ) { Text("添加轮播图", color = if (slides.size < 5) skin.accent else skin.muted, fontSize = 13.sp, fontWeight = FontWeight.Medium) }
+        }
+
         AdminFullButton(if (savingConfig) "保存中…" else "保存运营配置", skin, enabled = !savingConfig) {
             if (savingConfig) return@AdminFullButton
             val recStart = if (recHasStart) parseDateTime(recStartText) else 0.0
@@ -1584,10 +1661,74 @@ private fun ContentSub() {
                     val act = JSONObject().put("enabled", actEnabled).put("title", actTitle.trim()).put("text", actText.trim())
                         .put("buttonText", actButton.trim()).put("actionType", actActionType).put("actionValue", actActionValue.trim())
                         .put("once", actOnce).put("startAt", actStart ?: 0.0).put("endAt", actEnd ?: 0.0)
-                    Api.post("/api/admin/site/config", JSONObject().put("siteConfig", JSONObject().put("recommend", rec).put("activity", act)))
+                    val carArr = JSONArray()
+                    slides.forEach { sl ->
+                        carArr.put(
+                            JSONObject()
+                                .put("id", sl.id.ifBlank { "slide-" + System.currentTimeMillis() })
+                                .put("enabled", sl.enabled)
+                                .put("tag", sl.tag.trim())
+                                .put("title", sl.title.trim())
+                                .put("subtitle", sl.subtitle.trim())
+                                .put("image", sl.image.trim())
+                                .put("linkType", sl.linkType)
+                                .put("linkValue", sl.linkValue.trim())
+                        )
+                    }
+                    Api.post("/api/admin/site/config", JSONObject().put("siteConfig", JSONObject().put("recommend", rec).put("activity", act).put("carousel", carArr)))
                     status = "运营配置已保存"
                 } catch (e: ApiException) { error = e.message ?: "保存失败" } catch (e: Exception) { error = "保存失败，稍后再试" }
                 savingConfig = false
+            }
+        }
+
+        SectionTitle("版本更新与强制更新")
+        Column(
+            Modifier.fillMaxWidth().softCard(skin, 18.dp, shadow = true).padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("最新版本号", color = skin.ink, fontSize = 13.sp, modifier = Modifier.weight(1f))
+                Box(Modifier.width(150.dp)) { AdminField(value = updLatest, onValueChange = { updLatest = it }, placeholder = "2.0.4", fontSize = 14, minHeight = 40.dp) }
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("最低支持版本", color = skin.ink, fontSize = 13.sp, modifier = Modifier.weight(1f))
+                Box(Modifier.width(150.dp)) { AdminField(value = updMin, onValueChange = { updMin = it }, placeholder = "2.0.0", fontSize = 14, minHeight = 40.dp) }
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("强制更新（不可跳过）", color = skin.ink, fontSize = 13.sp, modifier = Modifier.weight(1f))
+                AdminSwitch(updForce, { updForce = it }, skin)
+            }
+            AdminField(value = updNotes, onValueChange = { updNotes = it }, placeholder = "更新内容（每行一条）", singleLine = false, minHeight = 110.dp, fontSize = 14, padding = 10.dp)
+            AdminField(value = updAndroidUrl, onValueChange = { updAndroidUrl = it }, placeholder = "安卓下载地址", fontSize = 14, minHeight = 44.dp)
+            AdminField(value = updIosUrl, onValueChange = { updIosUrl = it }, placeholder = "iOS 下载地址", fontSize = 14, minHeight = 44.dp)
+        }
+        AdminFullButton(if (savingUpdate) "保存中…" else "保存更新配置", skin, enabled = !savingUpdate) {
+            if (savingUpdate) return@AdminFullButton
+            savingUpdate = true; error = ""; status = ""
+            val notesArr = JSONArray()
+            updNotes.split("\n").map { it.trim() }.filter { it.isNotEmpty() }.forEach { notesArr.put(it) }
+            scope.launch {
+                try {
+                    val body = JSONObject().put("appUpdate", JSONObject()
+                        .put("latest", updLatest.trim())
+                        .put("min", updMin.trim())
+                        .put("force", updForce)
+                        .put("notes", notesArr)
+                        .put("androidUrl", updAndroidUrl.trim())
+                        .put("iosUrl", updIosUrl.trim()))
+                    val res = Api.post("/api/admin/settings", body)
+                    res.optJSONObject("appUpdate")?.let { u ->
+                        updLatest = u.s("latest").ifEmpty { updLatest }
+                        updMin = u.s("min").ifEmpty { updMin }
+                        updForce = u.b("force")
+                        updNotes = u.arr("notes").let { a -> (0 until a.length()).map { a.optString(it, "") } }.joinToString("\n")
+                        updAndroidUrl = u.s("androidUrl")
+                        updIosUrl = u.s("iosUrl")
+                    }
+                    status = "版本更新配置已保存"
+                } catch (e: ApiException) { error = e.message ?: "保存失败" } catch (e: Exception) { error = "保存失败，稍后再试" }
+                savingUpdate = false
             }
         }
     }

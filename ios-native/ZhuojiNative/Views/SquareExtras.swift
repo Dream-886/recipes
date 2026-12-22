@@ -1,44 +1,26 @@
 import SwiftUI
 import Combine
 
-private struct SquareBannerItem: Identifiable {
-    let id: Int
-    let pill: String
-    let title: String
-    let sub: String
-    var recipe: Recipe?
-}
-
 struct SquareCarouselView: View {
-    let recipes: [Recipe]
-    let onOpen: (Recipe) -> Void
+    let slides: [CarouselSlide]
+    let onOpenURL: (URL) -> Void
 
     @State private var index = 0
     private let timer = Timer.publish(every: 4.5, on: .main, in: .common).autoconnect()
 
-    private var items: [SquareBannerItem] {
-        let sorted = recipes.sorted { ($0.updatedAt ?? 0) > ($1.updatedAt ?? 0) }
-        let defs: [(String, String, String)] = [
-            ("本周活动", "暖冬下饭季", "精选 12 道热菜，收藏照着做"),
-            ("专题合集", "一人食的仪式感", "简单一锅，也要好好吃饭"),
-            ("创作者活动", "万能料汁征集", "分享你的私房调味配方"),
-        ]
-        return defs.enumerated().map { i, d in
-            SquareBannerItem(id: i, pill: d.0, title: d.1, sub: d.2, recipe: sorted.isEmpty ? nil : sorted[i % sorted.count])
-        }
-    }
+    private var items: [CarouselSlide] { slides.filter { $0.isOn } }
 
     var body: some View {
         VStack(spacing: 8) {
             TabView(selection: $index) {
-                ForEach(items) { item in
+                ForEach(Array(items.enumerated()), id: \.element.id) { i, item in
                     Button {
-                        if let recipe = item.recipe { onOpen(recipe) }
+                        if let url = item.openURL { onOpenURL(url) }
                     } label: {
                         banner(item)
                     }
                     .buttonStyle(.plain)
-                    .tag(item.id)
+                    .tag(i)
                 }
             }
             .tabViewStyle(.page(indexDisplayMode: .never))
@@ -49,15 +31,18 @@ struct SquareCarouselView: View {
                     .stroke(Theme.cardStroke, lineWidth: 1)
             )
             .shadow(color: Theme.cardShadow, radius: 8, x: 0, y: 4)
+            .onChange(of: items.count) { count in
+                if index >= count { index = 0 }
+            }
 
             HStack(spacing: 5) {
-                ForEach(items) { item in
-                    let on = item.id == index
+                ForEach(Array(items.enumerated()), id: \.element.id) { i, _ in
+                    let on = i == index
                     Capsule()
                         .fill(on ? Theme.accent : Theme.muted.opacity(0.28))
                         .frame(width: on ? 16 : 5, height: 5)
                         .contentShape(Rectangle())
-                        .onTapGesture { withAnimation(.easeInOut(duration: 0.25)) { index = item.id } }
+                        .onTapGesture { withAnimation(.easeInOut(duration: 0.25)) { index = i } }
                 }
             }
         }
@@ -69,39 +54,62 @@ struct SquareCarouselView: View {
         }
     }
 
-    private func banner(_ item: SquareBannerItem) -> some View {
-        ZStack(alignment: .bottomLeading) {
-            if let recipe = item.recipe {
-                RecipePhoto(id: recipe.coverId, thumb: false, title: recipe.title)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else {
-                LinearGradient(
-                    colors: [Theme.accent.opacity(0.75), Theme.ink.opacity(0.9)],
-                    startPoint: .topLeading,
-                    endPoint: .bottomTrailing
-                )
+    @ViewBuilder
+    private func slideImage(_ raw: String?) -> some View {
+        let value = (raw ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        if value.hasPrefix("http://") || value.hasPrefix("https://"), let url = URL(string: value) {
+            AsyncImage(url: url) { phase in
+                switch phase {
+                case .success(let image): image.resizable().scaledToFill()
+                default: fallbackGradient
+                }
             }
+        } else if !value.isEmpty {
+            RecipePhoto(id: value, thumb: false, title: "")
+        } else {
+            fallbackGradient
+        }
+    }
+
+    private var fallbackGradient: some View {
+        LinearGradient(
+            colors: [Theme.accent.opacity(0.75), Theme.ink.opacity(0.9)],
+            startPoint: .topLeading,
+            endPoint: .bottomTrailing
+        )
+    }
+
+    private func banner(_ item: CarouselSlide) -> some View {
+        ZStack(alignment: .bottomLeading) {
+            slideImage(item.image)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
             LinearGradient(
                 colors: [Color.black.opacity(0.02), Color.black.opacity(0.72)],
                 startPoint: .top,
                 endPoint: .bottom
             )
             VStack(alignment: .leading, spacing: 5) {
-                Text(item.pill)
-                    .font(.system(size: 10, weight: .bold))
-                    .foregroundStyle(Color(hex: "2B211B"))
-                    .padding(.horizontal, 8)
-                    .frame(height: 20)
-                    .background(Color(hex: "FFFDF9").opacity(0.94))
-                    .clipShape(Capsule())
-                Text(item.title)
-                    .font(.system(size: 20, weight: .heavy, design: .serif))
-                    .foregroundStyle(.white)
-                    .lineLimit(1)
-                Text(item.sub)
-                    .font(.system(size: 12))
-                    .foregroundStyle(.white.opacity(0.86))
-                    .lineLimit(1)
+                if let tag = item.tag, !tag.isEmpty {
+                    Text(tag)
+                        .font(.system(size: 10, weight: .bold))
+                        .foregroundStyle(Color(hex: "2B211B"))
+                        .padding(.horizontal, 8)
+                        .frame(height: 20)
+                        .background(Color(hex: "FFFDF9").opacity(0.94))
+                        .clipShape(Capsule())
+                }
+                if let title = item.title, !title.isEmpty {
+                    Text(title)
+                        .font(.system(size: 20, weight: .heavy, design: .serif))
+                        .foregroundStyle(.white)
+                        .lineLimit(1)
+                }
+                if let sub = item.subtitle, !sub.isEmpty {
+                    Text(sub)
+                        .font(.system(size: 12))
+                        .foregroundStyle(.white.opacity(0.86))
+                        .lineLimit(1)
+                }
             }
             .padding(.horizontal, 13)
             .padding(.bottom, 12)
