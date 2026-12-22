@@ -28,12 +28,23 @@ struct RootView: View {
                         )
                 }
             }
+            if auth.showUpdate, let info = auth.updateInfo {
+                UpdateGateView(
+                    info: info,
+                    forced: auth.updateForced,
+                    onDismiss: {
+                        if !auth.updateForced { auth.showUpdate = false }
+                    }
+                )
+                .zIndex(100)
+            }
         }
         .animation(reduceMotion ? .easeInOut(duration: 0.2) : .easeOut(duration: 0.28), value: auth.ready)
         .animation(reduceMotion ? .easeInOut(duration: 0.2) : .easeOut(duration: 0.28), value: auth.user?.id ?? "")
         .animation(reduceMotion ? nil : .easeInOut(duration: 0.3), value: auth.nativeSkin)
         .task {
             await auth.bootstrap()
+            await auth.checkUpdate()
         }
     }
 }

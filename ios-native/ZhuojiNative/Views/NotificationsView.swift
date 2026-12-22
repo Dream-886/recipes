@@ -5,6 +5,7 @@ private struct ReadAllBody: Encodable {
 }
 
 struct NotificationsView: View {
+    @EnvironmentObject private var auth: AuthStore
     @State private var list: [NotificationItem] = []
     @State private var unread = 0
     @State private var loading = true
@@ -123,6 +124,7 @@ struct NotificationsView: View {
             let res: NotificationsResponse = try await APIClient.shared.get("/api/notifications")
             list = res.list
             unread = res.unread ?? 0
+            auth.unread = max(0, unread)
             errorText = ""
         } catch let error as APIClient.APIError {
             errorText = error.message
@@ -138,6 +140,7 @@ struct NotificationsView: View {
         Task { @MainActor in
             if let res: UnreadResponse = try? await APIClient.shared.post("/api/notifications/read", body: ["id": item.id]) {
                 unread = res.unread ?? max(0, unread - 1)
+                auth.unread = max(0, unread)
                 if let index = list.firstIndex(where: { $0.id == item.id }) {
                     list[index].seen = 1
                 }

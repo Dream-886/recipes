@@ -24,6 +24,9 @@ struct RecipeDetailView: View {
     @State private var reporting = false
     @State private var blocking = false
     @State private var showShareScreen = false
+    @State private var liked = false
+    @State private var likeCount = 0
+    @State private var likeBusy = false
 
     init(recipe: Recipe, onChange: @escaping () -> Void = {}) {
         self.recipe = recipe
@@ -166,6 +169,10 @@ struct RecipeDetailView: View {
         } message: {
             Text(alertText)
         }
+        .onAppear {
+            liked = recipe.liked
+            likeCount = recipe.likes
+        }
     }
 
     private var hero: some View {
@@ -269,11 +276,41 @@ struct RecipeDetailView: View {
                 }
             }
 
-            if !recipe.authorName.isEmpty {
-                Text("作者 · \(recipe.authorName)")
-                    .font(.system(size: 12))
-                    .foregroundStyle(Theme.muted)
+            HStack(spacing: 8) {
+                if !recipe.authorName.isEmpty {
+                    Text("作者 · \(recipe.authorName)")
+                        .font(.system(size: 12))
+                        .foregroundStyle(Theme.muted)
+                }
+                Button {
+                    Task { await toggleLike() }
+                } label: {
+                    HStack(spacing: 4) {
+                        Image(systemName: liked ? "heart.fill" : "heart")
+                            .font(.system(size: 12, weight: .medium))
+                        Text("\(likeCount)")
+                            .font(.system(size: 12, weight: .medium))
+                    }
+                    .foregroundStyle(liked ? Theme.accent : Theme.muted)
+                    .padding(.horizontal, 10)
+                    .frame(height: 28)
+                    .background(Theme.card)
+                    .clipShape(Capsule())
+                    .overlay(Capsule().stroke(liked ? Theme.accent.opacity(0.4) : Theme.line, lineWidth: 1))
+                }
+                .buttonStyle(.plain)
+                .disabled(likeBusy)
             }
+        }
+    }
+
+    private func toggleLike() async {
+        guard !likeBusy else { return }
+        likeBusy = true
+        defer { likeBusy = false }
+        if let res = try? await APIClient.shared.toggleRecipeLike(recipeId: recipe.id) {
+            liked = res.liked ?? !liked
+            likeCount = res.likes ?? likeCount
         }
     }
 

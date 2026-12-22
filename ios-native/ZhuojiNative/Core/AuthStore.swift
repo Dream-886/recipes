@@ -15,6 +15,11 @@ final class AuthStore: ObservableObject {
         }
     }
     @Published var shareStyle = "j"
+    @Published var unread = 0
+    @Published var updateInfo: AppUpdateInfo?
+    @Published var showUpdate = false
+    @Published var updateForced = false
+    @Published var updateAlertText: String?
 
     private let api = APIClient.shared
     private var started = false
@@ -69,6 +74,48 @@ final class AuthStore: ObservableObject {
         }
     }
 
+
+    func refreshUnread() async {
+        guard TokenStore.shared.hasToken else {
+            unread = 0
+            return
+        }
+        if let res: UnreadResponse = try? await api.get("/api/notifications/count") {
+            unread = max(0, res.unread ?? 0)
+        }
+    }
+
+    static func compareVersion(_ a: String, _ b: String) -> Int {
+        let pa = a.split(separator: ".").map { Int($0) ?? 0 }
+        let pb = b.split(separator: ".").map { Int($0) ?? 0 }
+        let n = max(pa.count, pb.count)
+        for i in 0..<n {
+            let x = i < pa.count ? pa[i] : 0
+            let y = i < pb.count ? pb[i] : 0
+            if x != y { return x > y ? 1 : -1 }
+        }
+        return 0
+    }
+
+    /// 拉取服务端版本配置：支持普通更新提示与强制更新。
+    func checkUpdate(manual: Bool = false) async {
+        guard let info: AppUpdateInfo = try? await api.loadAppUpdate() else {
+            if manual { updateAlertText = "检查更新失败，稍后再试" }
+            return
+        }
+        let current = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0"
+        let newer = Self.compareVersion(info.latest, current) > 0
+        let belowMin = info.min.map { Self.compareVersion(current, $0) < 0 } ?? false
+        let forced = info.force == true || belowMin
+        if newer || forced {
+            updateInfo = info
+            updateForced = forced
+            showUpdate = true
+        } else if manual {
+            updateAlertText = "已是最新版本（v\(current)）"
+        }
+    }
+
     func login(username: String, password: String) async throws {
         let body = [
             "username": username.trimmingCharacters(in: .whitespacesAndNewlines),
@@ -113,6 +160,7 @@ final class AuthStore: ObservableObject {
         TokenStore.shared.token = nil
         user = nil
         stats = nil
+        unread = 0
     }
 
     func loadPoints() async -> [PointsEntry] {

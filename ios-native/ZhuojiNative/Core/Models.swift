@@ -123,11 +123,13 @@ struct Recipe: Codable, Identifiable, Hashable {
     var authorName: String
     var fromId: String
     var fromName: String
+    var likes: Int
+    var liked: Bool
 
     enum CodingKeys: String, CodingKey {
         case id, title, ingredients, steps, tags, notes, servings, time
         case imageIds, aiCover, createdAt, updatedAt
-        case authorId, authorName, fromId, fromName
+        case authorId, authorName, fromId, fromName, likes, liked
     }
 
     init(from decoder: Decoder) throws {
@@ -148,6 +150,8 @@ struct Recipe: Codable, Identifiable, Hashable {
         authorName = (try? c.decodeIfPresent(String.self, forKey: .authorName)) ?? ""
         fromId = (try? c.decodeIfPresent(String.self, forKey: .fromId)) ?? ""
         fromName = (try? c.decodeIfPresent(String.self, forKey: .fromName)) ?? ""
+        likes = (try? c.decodeIfPresent(Int.self, forKey: .likes)) ?? 0
+        liked = (try? c.decodeIfPresent(Bool.self, forKey: .liked)) ?? false
     }
 
     var coverId: String? {

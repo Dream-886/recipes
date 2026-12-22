@@ -7,6 +7,7 @@ struct ProfileView: View {
     @State private var showPoints = false
     @State private var showLogout = false
     @State private var unread = 0
+    @State private var social: SocialUser?
 
     var body: some View {
         Group {
@@ -17,6 +18,7 @@ struct ProfileView: View {
                         if let user = auth.user {
                             hero(user)
                             statsRow
+                            pointsCard
                             if user.approved == false {
                                 Text("账号正在等待管理员审核")
                                     .font(.system(size: 13, weight: .medium))
@@ -34,15 +36,23 @@ struct ProfileView: View {
                 .refreshable {
                     await auth.refreshMe()
                     points = await auth.loadPoints()
-                    await loadUnread()
+                    await loadSocial()
+                    await auth.refreshUnread()
                 }
             }
             .navigationTitle("我的")
             .navigationBarTitleDisplayMode(.large)
             .toolbar(.visible, for: .navigationBar)
-                    .task {
+            .task {
                 points = await auth.loadPoints()
-                await loadUnread()
+                await loadSocial()
+                await auth.refreshUnread()
+            }
+            .alert(auth.updateAlertText ?? "", isPresented: Binding(
+                get: { auth.updateAlertText != nil },
+                set: { if !$0 { auth.updateAlertText = nil } }
+            )) {
+                Button("好", role: .cancel) {}
             }
             .navigationDestination(isPresented: $showPoints) {
                 PointsSheetView(points: points)
@@ -88,7 +98,20 @@ struct ProfileView: View {
                         }
                     }
                 }
-                Spacer()
+                Spacer(minLength: 0)
+                NavigationLink {
+                    ProfileEditView()
+                } label: {
+                    Text("编辑资料")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(Theme.ink)
+                        .padding(.horizontal, 12)
+                        .frame(height: 32)
+                        .background(Theme.card)
+                        .clipShape(Capsule())
+                        .overlay(Capsule().stroke(Theme.line, lineWidth: 1))
+                }
+                .buttonStyle(.plain)
             }
             if let nextName = user.nextName, let nextAt = user.nextAt {
                 VStack(alignment: .leading, spacing: 6) {
@@ -139,18 +162,23 @@ struct ProfileView: View {
     }
 
     private var statsRow: some View {
-        HStack(spacing: 0) {
-            statCell(value: "\(auth.stats?.mine ?? 0)", label: "我加的")
+        let uid = auth.user?.id ?? ""
+        return HStack(spacing: 0) {
+            statCell(value: "\(social?.recipes ?? auth.stats?.mine ?? 0)", label: "菜谱")
             divider
-            statCell(value: "\(auth.stats?.total ?? 0)", label: "库里的菜")
+            statCell(value: "\(social?.likes ?? 0)", label: "获赞")
             divider
-            Button {
-                Task {
-                    points = await auth.loadPoints()
-                    showPoints = true
-                }
+            NavigationLink {
+                UserListView(userId: uid, kind: .followers)
             } label: {
-                statCell(value: "\(auth.user?.points ?? 0)", label: "积分", accent: true)
+                statCell(value: "\(social?.followers ?? 0)", label: "粉丝")
+            }
+            .buttonStyle(.plain)
+            divider
+            NavigationLink {
+                UserListView(userId: uid, kind: .following)
+            } label: {
+                statCell(value: "\(social?.following ?? 0)", label: "关注")
             }
             .buttonStyle(.plain)
         }
@@ -163,6 +191,50 @@ struct ProfileView: View {
         )
     }
 
+    private var pointsCard: some View {
+        Button {
+            Task {
+                points = await auth.loadPoints()
+                showPoints = true
+            }
+        } label: {
+            HStack(spacing: 11) {
+                Image(systemName: "sparkles")
+                    .font(.system(size: 16, weight: .medium))
+                    .foregroundStyle(Theme.accent)
+                    .frame(width: 34, height: 34)
+                    .background(Theme.accentSoft)
+                    .clipShape(Circle())
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("积分")
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(Theme.ink)
+                    Text("每日打开、记菜谱、分享都能攒积分")
+                        .font(.system(size: 11.5))
+                        .foregroundStyle(Theme.muted)
+                        .lineLimit(1)
+                }
+                Spacer(minLength: 0)
+                Text("\(auth.user?.points ?? 0)")
+                    .font(.system(size: 23, weight: .bold, design: .serif))
+                    .foregroundStyle(Theme.accent)
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(Theme.muted.opacity(0.5))
+            }
+            .padding(.horizontal, 14)
+            .frame(height: 60)
+            .background(Theme.card)
+            .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 18, style: .continuous)
+                    .stroke(Theme.line, lineWidth: 1)
+            )
+            .shadow(color: Theme.cardShadow, radius: 9, x: 0, y: 4)
+        }
+        .buttonStyle(.plain)
+    }
+
     private var divider: some View {
         Rectangle().fill(Theme.line).frame(width: 1, height: 34)
     }
@@ -170,31 +242,20 @@ struct ProfileView: View {
     private func statCell(value: String, label: String, accent: Bool = false) -> some View {
         VStack(spacing: 4) {
             Text(value)
-                .font(.system(size: 22, weight: .bold, design: .serif))
+                .font(.system(size: 19, weight: .bold, design: .serif))
                 .foregroundStyle(accent ? Theme.accent : Theme.ink)
+                .lineLimit(1)
+                .minimumScaleFactor(0.75)
             Text(label)
                 .font(.system(size: 12))
                 .foregroundStyle(Theme.muted)
         }
         .frame(maxWidth: .infinity)
+        .contentShape(Rectangle())
     }
 
     private var accountRows: some View {
         VStack(spacing: 0) {
-            NavigationLink {
-                ProfileEditView()
-            } label: {
-                rowLabel(icon: "person.crop.circle", title: "个人资料", color: Theme.ink, iconColor: Theme.accent)
-            }
-            .buttonStyle(.plain)
-            Rectangle().fill(Theme.line).frame(height: 1).padding(.leading, 52)
-            NavigationLink {
-                NotificationsView()
-            } label: {
-                rowLabel(icon: "bell", title: "通知", color: Theme.ink, iconColor: Theme.accent, badge: unread)
-            }
-            .buttonStyle(.plain)
-            Rectangle().fill(Theme.line).frame(height: 1).padding(.leading, 52)
             NavigationLink {
                 SettingsView()
             } label: {
@@ -221,6 +282,13 @@ struct ProfileView: View {
 
     private var actionRows: some View {
         VStack(spacing: 0) {
+            Button {
+                Task { await auth.checkUpdate(manual: true) }
+            } label: {
+                rowLabel(icon: "arrow.triangle.2.circlepath", title: "检查更新", color: Theme.ink, iconColor: Theme.accent, rightText: (Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "").isEmpty ? "" : "v\(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "")")
+            }
+            .buttonStyle(.plain)
+            Rectangle().fill(Theme.line).frame(height: 1).padding(.leading, 52)
             NavigationLink {
                 FeedbackView()
             } label: {
@@ -250,13 +318,20 @@ struct ProfileView: View {
         )
     }
 
+    private func loadSocial() async {
+        guard let id = auth.user?.id, !id.isEmpty else { return }
+        if let res = try? await APIClient.shared.socialProfile(userId: id) {
+            social = res.user
+        }
+    }
+
     private func loadUnread() async {
         if let res: UnreadResponse = try? await APIClient.shared.get("/api/notifications/count") {
             unread = res.unread ?? 0
         }
     }
 
-    private func rowLabel(icon: String, title: String, color: Color, iconColor: Color, badge: Int = 0) -> some View {
+    private func rowLabel(icon: String, title: String, color: Color, iconColor: Color, badge: Int = 0, rightText: String = "") -> some View {
         HStack(spacing: 12) {
             Image(systemName: icon)
                 .font(.system(size: 16))
@@ -266,6 +341,11 @@ struct ProfileView: View {
                 .font(.system(size: 15, weight: .medium))
                 .foregroundStyle(color)
             Spacer()
+            if !rightText.isEmpty {
+                Text(rightText)
+                    .font(.system(size: 12))
+                    .foregroundStyle(Theme.muted)
+            }
             if badge > 0 {
                 Text("\(badge)")
                     .font(.system(size: 11, weight: .semibold))

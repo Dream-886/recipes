@@ -2,6 +2,7 @@ import SwiftUI
 
 struct RecipeCard: View {
     let recipe: Recipe
+    var onTapAuthor: (() -> Void)? = nil
 
     var body: some View {
         HStack(alignment: .top, spacing: 12) {
@@ -45,10 +46,25 @@ struct RecipeCard: View {
                     }
                     Spacer(minLength: 0)
                     if !recipe.authorName.isEmpty {
-                        Text(recipe.authorName)
-                            .font(.system(size: 12))
-                            .foregroundStyle(Theme.muted)
-                            .lineLimit(1)
+                        if let onTapAuthor {
+                            Button(action: onTapAuthor) {
+                                HStack(spacing: 2) {
+                                    Text(recipe.authorName)
+                                        .font(.system(size: 12))
+                                        .foregroundStyle(Theme.muted)
+                                        .lineLimit(1)
+                                    Image(systemName: "chevron.right")
+                                        .font(.system(size: 9, weight: .semibold))
+                                        .foregroundStyle(Theme.muted.opacity(0.5))
+                                }
+                            }
+                            .buttonStyle(.plain)
+                        } else {
+                            Text(recipe.authorName)
+                                .font(.system(size: 12))
+                                .foregroundStyle(Theme.muted)
+                                .lineLimit(1)
+                        }
                     }
                 }
             }

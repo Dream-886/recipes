@@ -40,6 +40,8 @@ struct RecipeListView: View {
     @State private var editorTarget: EditorTarget?
     @State private var showScan = false
     @State private var showProfile = false
+    @State private var showNotifications = false
+    @State private var viewedUserId: String?
     @State private var path: [Recipe] = []
     @State private var cardsShown = false
     @State private var hasAnimatedCards = false
@@ -53,6 +55,14 @@ struct RecipeListView: View {
                         header
                         if scope == .mine {
                             recommendCard
+                        }
+                        if scope == .square && !all.isEmpty {
+                            SquareCarouselView(recipes: squareRecipes, onOpen: { path.append($0) })
+                            SquareRankingView(
+                                recipes: squareRecipes,
+                                onOpenRecipe: { path.append($0) },
+                                onOpenAuthor: { viewedUserId = $0 }
+                            )
                         }
                         if !tagList.isEmpty {
                             tagChips
@@ -78,6 +88,19 @@ struct RecipeListView: View {
                 ProfileView()
                     .toolbar(.visible, for: .navigationBar)
             }
+            .navigationDestination(isPresented: $showNotifications) {
+                NotificationsView()
+                    .toolbar(.visible, for: .navigationBar)
+            }
+            .navigationDestination(isPresented: Binding(
+                get: { viewedUserId != nil },
+                set: { if !$0 { viewedUserId = nil } }
+            )) {
+                if let id = viewedUserId {
+                    UserProfileView(userId: id)
+                        .toolbar(.visible, for: .navigationBar)
+                }
+            }
             .navigationDestination(isPresented: Binding(
                 get: { editorTarget != nil },
                 set: { if !$0 { editorTarget = nil } }
@@ -102,10 +125,16 @@ struct RecipeListView: View {
                     loadedOnce = true
                     await load()
                 }
+                await auth.refreshUnread()
+            }
+            .onChange(of: showNotifications) { open in
+                if !open { Task { await auth.refreshUnread() } }
             }
             .onAppear { syncDockVisibility() }
             .onChange(of: path.count) { _ in syncDockVisibility() }
             .onChange(of: showProfile) { _ in syncDockVisibility() }
+            .onChange(of: showNotifications) { _ in syncDockVisibility() }
+            .onChange(of: viewedUserId) { _ in syncDockVisibility() }
             .onChange(of: showScan) { _ in syncDockVisibility() }
             .onChange(of: editorTarget != nil) { _ in syncDockVisibility() }
             .onChange(of: reloadToken) { _ in
@@ -133,6 +162,30 @@ struct RecipeListView: View {
                         editorTarget = EditorTarget(draft: RecipeDraft())
                     }
                 }
+                Button {
+                    showNotifications = true
+                } label: {
+                    ZStack(alignment: .topTrailing) {
+                        Image(systemName: "bell")
+                            .font(.system(size: 18, weight: .medium))
+                            .foregroundStyle(Theme.ink)
+                            .frame(width: 36, height: 36)
+                            .contentShape(Rectangle())
+                        if auth.unread > 0 {
+                            Text(auth.unread > 99 ? "99+" : "\(auth.unread)")
+                                .font(.system(size: 10, weight: .bold))
+                                .foregroundStyle(.white)
+                                .padding(.horizontal, 4)
+                                .frame(minWidth: 17, minHeight: 17)
+                                .background(Theme.danger)
+                                .clipShape(Capsule())
+                                .overlay(Capsule().stroke(Theme.paper, lineWidth: 1.5))
+                                .offset(x: 1, y: 1)
+                        }
+                    }
+                }
+                .buttonStyle(PressableButtonStyle(scale: 0.94))
+                .accessibilityLabel("通知")
                 Button {
                     showProfile = true
                 } label: {
@@ -413,7 +466,12 @@ struct RecipeListView: View {
             LazyVStack(spacing: 12) {
                 ForEach(Array(filtered.enumerated()), id: \.element.id) { index, recipe in
                     NavigationLink(value: recipe) {
-                        RecipeCard(recipe: recipe)
+                        RecipeCard(
+                            recipe: recipe,
+                            onTapAuthor: (recipe.authorId.isEmpty || recipe.authorId == (auth.user?.id ?? "")) ? nil : {
+                                viewedUserId = recipe.authorId
+                            }
+                        )
                     }
                     .buttonStyle(PressableButtonStyle(scale: 0.985))
                     .opacity(cardsShown ? 1 : 0)
@@ -457,6 +515,6 @@ struct RecipeListView: View {
     }
 
     private func syncDockVisibility() {
-        hideDock = !path.isEmpty || showProfile || showScan || editorTarget != nil
+        hideDock = !path.isEmpty || showProfile || showNotifications || viewedUserId != nil || showScan || editorTarget != nil
     }
 }
