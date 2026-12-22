@@ -400,7 +400,7 @@ fun SquareRanking(recipes: List<Recipe>, onOpenRecipe: (Recipe) -> Unit, onOpenA
     val skin = LocalSkin.current
     var showAll by remember { mutableStateOf(false) }
     val sorted = remember(recipes) {
-        recipes.sortedWith(compareByDescending<Recipe> { it.likes }.thenByDescending { it.updatedAt ?: 0.0 })
+        recipes.sortedWith(compareByDescending<Recipe> { it.likes }.thenByDescending { it.createdAt ?: 0.0 })
     }
     val shown = if (showAll) sorted else sorted.take(3)
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
