@@ -84,6 +84,8 @@ fun AdminScreen(onBack: () -> Unit, onEditUser: (AdminUserRow) -> Unit, onOpenSu
     var loading by remember { mutableStateOf(true) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf("") }
+    var expandedReportId by remember { mutableStateOf("") }
+    var reportReply by remember { mutableStateOf("") }
     var logFilter by remember { mutableStateOf("all") }
     var pendingDeleteUser by remember { mutableStateOf<AdminUserRow?>(null) }
     var refreshing by remember { mutableStateOf(false) }
@@ -1644,8 +1646,7 @@ private fun ContentSub() {
                 savingConfig = false
             }
         }
-
-
+    }
 }
 
 @Composable
