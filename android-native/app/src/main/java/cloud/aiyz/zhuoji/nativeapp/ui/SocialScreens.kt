@@ -351,7 +351,6 @@ fun UserProfileScreen(
             }
         }
     }
-}
 
     if (showReport) {
         val target = user
