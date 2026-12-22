@@ -9,6 +9,15 @@ struct ChangelogEntry: Identifiable {
 
 let ZHUOJI_CHANGELOG: [ChangelogEntry] = [
     ChangelogEntry(
+        version: "2.0.7",
+        time: "2026-12-23 05:00",
+        items: [
+            "管理员在后台可把公告或广场活动推送给所有用户，全员都会在通知中心收到消息。",
+            "举报回复只发给举报人，意见反馈回复只发给反馈提交人。",
+            "点赞、关注、活动推送、公告推送都会进入通知中心；未读徽标与通知列表自动刷新，无需手动下拉。"
+        ]
+    ),
+    ChangelogEntry(
         version: "2.0.6",
         time: "2026-12-23 04:00",
         items: [

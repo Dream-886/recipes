@@ -286,6 +286,11 @@ object PasteParser {
 
 data class ChangelogEntry(val version: String, val time: String, val items: List<String>)
 val CHANGELOG = listOf(
+    ChangelogEntry("2.0.7", "2026-12-23", listOf(
+        "管理员在后台可把公告或广场活动推送给所有用户，全员都会在通知中心收到消息。",
+        "举报回复只发给举报人，意见反馈回复只发给反馈提交人。",
+        "点赞、关注、活动推送、公告推送都会进入通知中心；未读徽标与通知列表自动刷新，无需手动下拉。"
+    )),
     ChangelogEntry("2.0.6", "2026-12-23", listOf(
         "他人主页的操作收进右上角三个点菜单：举报该用户、拉黑作者、分享主页；举报可填写原因直接提交管理员后台。",
         "广场轮播点击后改为打开活动介绍页，不再跳转到菜谱或外部链接；管理员后台轮播图支持拍照或从相册选择上传封面。",

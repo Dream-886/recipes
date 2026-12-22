@@ -135,7 +135,7 @@ struct RecipeListView: View {
             }
             .task {
                 while !Task.isCancelled {
-                    try? await Task.sleep(nanoseconds: 7_000_000_000)
+                    try? await Task.sleep(nanoseconds: 3_000_000_000)
                     if Task.isCancelled { break }
                     await load(silent: true)
                     await auth.refreshUnread()

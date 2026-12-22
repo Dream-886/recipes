@@ -497,8 +497,8 @@ data class AppNotification(
     val id: String, val kind: String, val title: String, val body: String,
     val createdAt: Double, val seen: Boolean
 ) {
-    val kindLabel: String get() = when (kind) { "notice", "notice_repeat" -> "公告"; "account" -> "账号"; "like" -> "点赞"; "follow" -> "关注"; else -> "系统" }
-    val iconName: String get() = when (kind) { "notice", "notice_repeat" -> "megaphone"; "account" -> "person"; "like" -> "heart"; "follow" -> "person.2"; else -> "gearshape" }
+    val kindLabel: String get() = when (kind) { "notice", "notice_repeat" -> "公告"; "account" -> "账号"; "like" -> "点赞"; "follow" -> "关注"; "activity" -> "活动"; else -> "系统" }
+    val iconName: String get() = when (kind) { "notice", "notice_repeat" -> "megaphone"; "account" -> "person"; "like" -> "heart"; "follow" -> "person.2"; "activity" -> "megaphone"; else -> "gearshape" }
 }
 
 private fun notifTimeAgo(at: Double): String {
@@ -542,7 +542,7 @@ fun NotificationsScreen(onBack: () -> Unit) {
     LaunchedEffect(Unit) {
         load()
         while (true) {
-            delay(7000)
+            delay(2000)
             load()
         }
     }

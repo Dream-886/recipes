@@ -1369,6 +1369,16 @@ struct ContentSettingsView: View {
                         .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(Theme.line, lineWidth: 1))
                         .disabled(busy)
                     }
+                    Button("推送给所有用户") {
+                        pushNotice()
+                    }
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(Theme.onAccent)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 40)
+                    .background(Theme.accent)
+                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    .disabled(busy)
 
                     siteConfigSection
                 }
@@ -1573,6 +1583,24 @@ struct ContentSettingsView: View {
         }
     }
 
+    private func pushNotice() {
+        if busy { return }
+        busy = true
+        errorText = ""
+        Task { @MainActor in
+            do {
+                let res: NoticeResponse = try await APIClient.shared.post("/api/admin/notice/push", body: ["title": title.trimmingCharacters(in: .whitespacesAndNewlines), "body": bodyText.trimmingCharacters(in: .whitespacesAndNewlines)])
+                notice = res.notice
+                statusText = "公告已推送到所有用户的通知中心"
+            } catch let error as APIClient.APIError {
+                errorText = error.message
+            } catch {
+                errorText = "推送失败，稍后再试"
+            }
+            busy = false
+        }
+    }
+
     private func sendNotice() {
         if busy { return }
         let t = title.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -1629,6 +1657,7 @@ struct CarouselSettingsView: View {
     @State private var saving = false
     @State private var errorText = ""
     @State private var statusText = ""
+    @State private var pushingId = ""
 
     var body: some View {
         ZStack {
@@ -1670,6 +1699,20 @@ struct CarouselSettingsView: View {
                                     .foregroundStyle(Theme.danger)
                                     .buttonStyle(.plain)
                                 }
+                                Button {
+                                    pushSlide(slide)
+                                } label: {
+                                    Text(pushingId == slide.id ? "推送中…" : "推送给所有用户")
+                                        .font(.system(size: 12, weight: .semibold))
+                                        .foregroundStyle(Theme.accent)
+                                        .frame(maxWidth: .infinity)
+                                        .frame(height: 34)
+                                        .background(Theme.card)
+                                        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                                        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(Theme.line, lineWidth: 1))
+                                }
+                                .buttonStyle(.plain)
+                                .disabled(pushingId != "")
                                 SlideImagePicker(image: $slide.image)
                                 configField { TextField("顶部小标签（如 本周活动）", text: $slide.tag) }
                                 configField { TextField("主标题（如 暖冬下饭季）", text: $slide.title) }
@@ -1746,6 +1789,24 @@ struct CarouselSettingsView: View {
             errorText = "轮播配置加载失败"
         }
         loading = false
+    }
+
+    private func pushSlide(_ slide: EditableCarouselSlide) {
+        if !pushingId.isEmpty { return }
+        pushingId = slide.id
+        errorText = ""
+        statusText = ""
+        Task { @MainActor in
+            do {
+                let _: OkResponse = try await APIClient.shared.post("/api/admin/carousel/push", body: ["id": slide.id])
+                statusText = "已推送到所有用户的通知中心"
+            } catch let error as APIClient.APIError {
+                errorText = error.message
+            } catch {
+                errorText = "推送失败，稍后再试"
+            }
+            pushingId = ""
+        }
     }
 
     private func save() {

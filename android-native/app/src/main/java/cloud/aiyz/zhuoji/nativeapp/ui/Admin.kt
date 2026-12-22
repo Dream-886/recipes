@@ -1563,6 +1563,22 @@ private fun ContentSub() {
                 }
             }
         }
+        PressBox(onClick = {
+            if (busy) return@PressBox
+            busy = true; error = ""; status = ""
+            scope.launch {
+                try {
+                    val res = Api.post("/api/admin/notice/push", JSONObject().put("title", titleText.trim()).put("body", bodyText.trim()))
+                    notice = parseNotice(res.optJSONObject("notice"))
+                    status = "公告已推送到所有用户的通知中心"
+                } catch (e: ApiException) { error = e.message ?: "推送失败" } catch (e: Exception) { error = "推送失败，稍后再试" }
+                busy = false
+            }
+        }, enabled = !busy, modifier = Modifier.fillMaxWidth(), pressedScale = 0.985f) {
+            Box(Modifier.fillMaxWidth().height(40.dp).background(skin.accent, RoundedCornerShape(12.dp)), contentAlignment = Alignment.Center) {
+                Text("推送给所有用户", color = skin.onAccent, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+            }
+        }
 
         SectionTitle("首页运营配置")
 
@@ -1759,6 +1775,20 @@ private fun CarouselSub() {
                                     Text("移除图片", color = skin.danger, fontSize = 12.sp, fontWeight = FontWeight.Medium)
                                 }
                             }
+                        }
+                    }
+                    PressBox(onClick = {
+                        if (slides.size <= idx) return@PressBox
+                        error = ""; status = ""
+                        scope.launch {
+                            try {
+                                Api.post("/api/admin/carousel/push", JSONObject().put("id", slides[idx].id))
+                                status = "已推送到所有用户的通知中心"
+                            } catch (e: ApiException) { error = e.message ?: "推送失败" } catch (_: Exception) { error = "推送失败，稍后再试" }
+                        }
+                    }, modifier = Modifier.fillMaxWidth(), pressedScale = 0.985f) {
+                        Box(Modifier.fillMaxWidth().height(38.dp).background(skin.card, RoundedCornerShape(10.dp)).border(1.dp, skin.line, RoundedCornerShape(10.dp)), contentAlignment = Alignment.Center) {
+                            Text("推送给所有用户", color = skin.accent, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
                         }
                     }
                     AdminField(value = slide.tag, onValueChange = { v -> updateSlide(idx) { it.copy(tag = v) } }, placeholder = "顶部小标签（如 本周活动）", fontSize = 14, minHeight = 44.dp)

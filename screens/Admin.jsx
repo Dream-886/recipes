@@ -22,6 +22,8 @@ import {
   fetchSiteConfig,
   adminGetCarousel,
   adminSaveCarousel,
+  adminPushCarousel,
+  adminPushNotice,
 } from '../lib/cloud.js';
 import { preparePhoto } from '../lib/image.js';
 import { uploadPhoto } from '../lib/cloud.js';
@@ -346,6 +348,22 @@ export default function Admin({ user, onBack }) {
       flash(noticeRepeat ? '公告已发出，每次打开都会弹' : '公告已发出，大家下次打开就会看到');
     } catch (err) {
       setError((err && err.message) || '没发出去');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const pushNotice = async () => {
+    setBusy(true);
+    setError('');
+    try {
+      const data = await adminPushNotice({ title: noticeTitle.trim(), body: noticeBody.trim() });
+      if (data) {
+        if (data.notice) setNotice(data.notice);
+        flash('公告已推送到所有用户的通知中心');
+      }
+    } catch (err) {
+      setError((err && err.message) || '推送失败');
     } finally {
       setBusy(false);
     }
@@ -1671,6 +1689,9 @@ export default function Admin({ user, onBack }) {
                   <button className="btn primary" onClick={sendNotice} disabled={busy}>
                     发送公告
                   </button>
+                  <button className="btn ghost" onClick={pushNotice} disabled={busy}>
+                    推送到所有用户
+                  </button>
                 </div>
               </div>
             </div>
@@ -2135,6 +2156,7 @@ function CarouselAdminPage() {
   const [error, setError] = useState('');
   const [status, setStatus] = useState('');
   const [uploading, setUploading] = useState(-1);
+  const [pushingIdx, setPushingIdx] = useState(-1);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -2207,6 +2229,18 @@ function CarouselAdminPage() {
                     <span className="set-label" style={{ flex: 1 }}>第 {idx + 1} 张轮播图</span>
                     <button type="button" className={`set-seg-btn${slide.enabled !== false ? ' on' : ''}`} onClick={() => updateSlide(idx, { enabled: slide.enabled === false })}>
                       {slide.enabled !== false ? '已启用' : '已停用'}
+                    </button>
+                    <button type="button" className="btn ghost" onClick={async () => {
+                      if (pushingIdx >= 0) return;
+                      setPushingIdx(idx); setError(''); setStatus('');
+                      try {
+                        await adminPushCarousel(slide.id);
+                        setStatus(`「${slide.title || '活动'}」已推送到所有用户的通知中心`);
+                      } catch (err) {
+                        setError((err && err.message) || '推送失败');
+                      } finally { setPushingIdx(-1); }
+                    }} disabled={pushingIdx >= 0}>
+                      {pushingIdx === idx ? '推送中…' : '推送给所有用户'}
                     </button>
                     <button type="button" className="btn ghost" onClick={() => setSlides((list) => list.filter((_, i) => i !== idx))}>删除</button>
                   </div>

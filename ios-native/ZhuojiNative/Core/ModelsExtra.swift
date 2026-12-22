@@ -150,6 +150,7 @@ struct NotificationItem: Codable, Identifiable {
         case "account": return "账号"
         case "like": return "点赞"
         case "follow": return "关注"
+        case "activity": return "活动"
         default: return "系统"
         }
     }
@@ -160,6 +161,7 @@ struct NotificationItem: Codable, Identifiable {
         case "account": return "person"
         case "like": return "heart.fill"
         case "follow": return "person.badge.plus"
+        case "activity": return "megaphone"
         default: return "gearshape"
         }
     }

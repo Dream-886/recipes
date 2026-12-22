@@ -195,6 +195,8 @@ try {
         if ($path === '/api/admin/settings' && $method === 'POST') admin_set_settings($user);
         if ($path === '/api/admin/carousel' && $method === 'GET') admin_get_carousel();
         if ($path === '/api/admin/carousel' && $method === 'POST') admin_set_carousel($user);
+        if ($path === '/api/admin/carousel/push' && $method === 'POST') admin_push_carousel($user);
+        if ($path === '/api/admin/notice/push' && $method === 'POST') admin_push_notice($user);
         if ($path === '/api/admin/site/config' && $method === 'POST') admin_set_site_config($user);
         if ($path === '/api/admin/titles' && $method === 'POST') admin_add_title($user);
         if ($path === '/api/admin/notice' && $method === 'GET') respond_json(['notice' => current_notice()]);

@@ -45,6 +45,7 @@ import cloud.aiyz.zhuoji.nativeapp.data.AuthStore
 import cloud.aiyz.zhuoji.nativeapp.data.Recipe
 import cloud.aiyz.zhuoji.nativeapp.data.RecipeDraft
 import cloud.aiyz.zhuoji.nativeapp.ui.*
+import kotlinx.coroutines.delay
 import androidx.compose.foundation.shape.RoundedCornerShape
 
 sealed interface Screen {
@@ -111,6 +112,12 @@ private fun RootApp() {
             started = true
             AuthStore.bootstrap()
             AuthStore.checkUpdate()
+        }
+    }
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(2000)
+            if (AuthStore.user != null) AuthStore.refreshUnread()
         }
     }
     val stage = when {

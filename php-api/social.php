@@ -139,23 +139,10 @@ function admin_handle_report(array $me, string $id): void {
     if ($hide && $recipe && ($recipe['author_id'] ?? '') !== '') {
         notify_user($recipe['author_id'], 'account', '菜谱已被隐藏', '你的菜谱「' . ($recipe['title'] ?? '') . '」因被举报经管理员核实后已隐藏，如有疑问请联系管理员。');
     }
-    if ($reply !== '') {
-        $reporterId = (string)($report['reporter_id'] ?? '');
-        $targetId = (string)($report['target_user_id'] ?? '');
-        // 回复发给举报人；但如果举报人就是正在处理的管理员自己，不给自己发。
-        if ($reporterId !== '' && $reporterId !== $me['id']) {
-            remove_notification($reporterId, 'account', 'report|' . $id);
-            notify_user($reporterId, 'account', '举报处理回复', $reply, 'report|' . $id);
-        }
-        // 同时把处理结果发给被举报用户（不能发给处理的管理员自己）。
-        if ($targetId !== '' && $targetId !== $me['id'] && $targetId !== $reporterId) {
-            $targetRef = 'report_target|' . $id;
-            remove_notification($targetId, 'account', $targetRef);
-            $targetLabel = ($report['target_type'] ?? '') === 'user'
-                ? '你的账号'
-                : ('菜谱「' . ($recipe['title'] ?? '') . '」');
-            notify_user($targetId, 'account', '举报处理结果', $targetLabel . '被举报「' . $report['reason'] . '」，管理员回复：' . $reply, $targetRef);
-        }
+    if ($reply !== '' && ($report['reporter_id'] ?? '') !== '') {
+        // 举报回复只发给举报人 A；被举报人 B 不收到这条回复。
+        remove_notification($report['reporter_id'], 'account', 'report|' . $id);
+        notify_user($report['reporter_id'], 'account', '举报处理回复', $reply, 'report|' . $id);
     }
     $target = ($report['target_type'] ?? '') === 'user' ? (($report['target_name'] ?? '') ?: '用户') : (($recipe['title'] ?? $report['recipe_id'] ?? '') ?: '菜谱');
     audit($me, $hide ? 'recipe.hide' : ($action === 'resolve' ? 'report.resolve' : 'report.dismiss'), $target, '处理举报：' . $report['reason'] . ($reply !== '' ? '；回复：' . str_val($reply, 80) : ''));
@@ -201,7 +188,8 @@ function admin_handle_feedback(array $me, string $id): void {
     if ($reply !== '') {
         $status = 1;
         db_run('UPDATE feedbacks SET status = ?, handled_at = ?, handled_by = ?, reply = ?, replied_at = ? WHERE id = ?', [$status, $now, $me['id'], $reply, $now, $id]);
-        if (($row['user_id'] ?? '') !== '' && $row['user_id'] !== $me['id']) {
+        if (($row['user_id'] ?? '') !== '') {
+            // 反馈回复只发给反馈提交人 A。
             remove_notification($row['user_id'], 'account', 'feedback|' . $id);
             notify_user($row['user_id'], 'account', '意见反馈回复', $reply, 'feedback|' . $id);
         }
@@ -312,4 +300,49 @@ function recipe_like_toggle(array $viewer, string $recipeId): void {
     }
     $likes = (int)(db_one('SELECT COUNT(*) AS n FROM recipe_likes WHERE recipe_id = ?', [$recipeId])['n'] ?? 0);
     respond_json(['liked' => $liked, 'likes' => $likes]);
+}
+
+// 后台把公告 / 轮播活动推送给所有用户（写入全员通知中心）。
+function admin_push_notice(array $me): void {
+    $body = input_json() ?? [];
+    $title = trim(str_val($body['title'] ?? '', 60));
+    $text = trim(str_val($body['body'] ?? '', 600));
+    if ($text === '' || $title === '') {
+        $cur = current_notice();
+        if ($cur) {
+            if ($title === '') $title = (string)($cur['title'] ?? '');
+            if ($text === '') $text = (string)($cur['body'] ?? '');
+        }
+    }
+    if ($text === '') respond_json(['error' => '公告内容不能空着'], 400);
+    $kind = 'notice';
+    db_tx(function (PDO $pdo) use ($kind, $title, $text, $me) {
+        $pdo->exec("UPDATE notifications SET active = 0 WHERE kind IN ('notice','notice_repeat') AND user_id = '' AND active = 1");
+        $pdo->prepare('INSERT INTO notifications (id, kind, title, body, user_id, created_by, created_at, active, ref_id) VALUES (?,?,?,?,?,?,?,1,?)')
+            ->execute([new_notif_id(), $kind, $title, $text, '', $me['id'], now_ms(), 'notice_push|' . now_ms()]);
+    });
+    audit($me, 'notice.push', '', str_val($text, 120));
+    respond_json(['ok' => true, 'notice' => current_notice()]);
+}
+
+function admin_push_carousel(array $me): void {
+    $body = input_json() ?? [];
+    $id = trim(str_val($body['id'] ?? '', 60));
+    $slides = plaza_carousel_slides();
+    $slide = null;
+    foreach ($slides as $item) {
+        if (($item['id'] ?? '') === $id) { $slide = $item; break; }
+    }
+    if (!$slide) respond_json(['error' => '没有这张轮播图'], 404);
+    $title = trim((string)($slide['title'] ?? ''));
+    if ($title === '') $title = trim((string)($slide['tag'] ?? ''));
+    if ($title === '') $title = '广场新活动';
+    $bodyText = trim((string)($slide['content'] ?? ''));
+    if ($bodyText === '') $bodyText = trim((string)($slide['subtitle'] ?? ''));
+    if ($bodyText === '') $bodyText = '点击广场轮播查看活动介绍';
+    db_run('INSERT INTO notifications (id, kind, title, body, user_id, created_by, created_at, active, ref_id) VALUES (?,?,?,?,?,?,?,1,?)', [
+        new_notif_id(), 'activity', '活动推送：' . $title, $bodyText, '', $me['id'], now_ms(), 'activity|' . $id . '|' . now_ms(),
+    ]);
+    audit($me, 'carousel.push', $title, '推送给所有用户');
+    respond_json(['ok' => true]);
 }

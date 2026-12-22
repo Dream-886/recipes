@@ -392,15 +392,13 @@ function pending_gate(array $user): void {
 // 原生端更新配置：后台 settings.app_update 可覆盖默认值。
 function app_update_default(): array {
     return [
-        'latest' => '2.0.6',
+        'latest' => '2.0.7',
         'min' => '2.0.0',
         'force' => false,
         'notes' => [
-            '他人主页操作收进右上角菜单，举报可填写原因直交管理员后台',
-            '广场轮播点击查看活动介绍页，后台封面支持拍照/相册上传',
-            '管理员后台拆分广场轮播与版本更新页面，举报与反馈支持回复',
-            '强制更新仅 Android 生效',
-            '新增独立「灼记管理」iOS 管理端',
+            '管理员可把公告或广场活动推送给所有用户，全员在通知中心收到',
+            '举报回复只发给举报人，意见反馈回复只发给反馈提交人',
+            '点赞、关注、公告、活动全部进入通知中心，实时自动刷新',
         ],
         'androidUrl' => 'https://app.aiyz.cloud/download/android-latest.apk',
         'iosUrl' => 'https://app.aiyz.cloud/download/ios-latest.ipa',

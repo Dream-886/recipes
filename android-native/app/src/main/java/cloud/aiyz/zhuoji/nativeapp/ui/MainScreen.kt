@@ -122,7 +122,7 @@ fun MainScreen(
     LaunchedEffect(reloadKey) { if (reloadKey > 0) load() }
     LaunchedEffect(Unit) {
         while (true) {
-            delay(7000)
+            delay(3000)
             if (tab == 1) load()
             AuthStore.refreshUnread()
         }

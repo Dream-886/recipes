@@ -46,6 +46,13 @@ struct RootView: View {
             await auth.bootstrap()
             await auth.checkUpdate()
         }
+        .task {
+            while !Task.isCancelled {
+                try? await Task.sleep(nanoseconds: 2_000_000_000)
+                if Task.isCancelled { break }
+                if auth.user != nil { await auth.refreshUnread() }
+            }
+        }
     }
 }
 
