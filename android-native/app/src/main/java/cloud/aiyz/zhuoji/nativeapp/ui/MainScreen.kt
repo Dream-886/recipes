@@ -62,6 +62,8 @@ fun MainScreen(
     onOpenProfile: () -> Unit,
     onOpenEditor: (RecipeDraft) -> Unit,
     onOpenScan: () -> Unit,
+    onOpenNotifications: () -> Unit = {},
+    onOpenUser: (String) -> Unit = {},
     reloadKey: Int = 0
 ) {
     val skin = LocalSkin.current
@@ -112,6 +114,7 @@ fun MainScreen(
             } catch (_: Exception) {}
         }
         load()
+        AuthStore.refreshUnread()
         delay(30)
         cardsShown = true
     }
@@ -147,6 +150,9 @@ fun MainScreen(
                     onOpenEditor = { onOpenEditor(RecipeDraft()) },
                     onOpenDetail = onOpenDetail,
                     onOpenProfile = onOpenProfile,
+                    onOpenNotifications = onOpenNotifications,
+                    onOpenUser = onOpenUser,
+                    unread = AuthStore.unread,
                     onGoSquare = { tab = 1 },
                     onOpenRecipeById = { id -> all.firstOrNull { it.id == id }?.let(onOpenDetail) },
                     onOpenUrl = { if (it.startsWith("http://") || it.startsWith("https://")) uriHandler.openUri(it) },
@@ -173,6 +179,9 @@ fun MainScreen(
                     onOpenEditor = { onOpenEditor(RecipeDraft()) },
                     onOpenDetail = onOpenDetail,
                     onOpenProfile = onOpenProfile,
+                    onOpenNotifications = onOpenNotifications,
+                    onOpenUser = onOpenUser,
+                    unread = AuthStore.unread,
                     onGoSquare = { tab = 1 },
                     onOpenRecipeById = { id -> all.firstOrNull { it.id == id }?.let(onOpenDetail) },
                     onOpenUrl = { if (it.startsWith("http://") || it.startsWith("https://")) uriHandler.openUri(it) },
@@ -248,6 +257,9 @@ private fun RecipeListPage(
     onOpenEditor: () -> Unit,
     onOpenDetail: (Recipe) -> Unit,
     onOpenProfile: () -> Unit,
+    onOpenNotifications: () -> Unit,
+    onOpenUser: (String) -> Unit,
+    unread: Int,
     onGoSquare: () -> Unit,
     onOpenRecipeById: (String) -> Unit,
     onOpenUrl: (String) -> Unit,
@@ -311,6 +323,22 @@ private fun RecipeListPage(
                                 }
                             }
                         }
+                        PressBox(onClick = onOpenNotifications, modifier = Modifier.size(36.dp), pressedScale = 0.94f) {
+                            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                SfIcon("bell", tint = skin.ink, size = 20.dp, strokeWidth = 1.8f)
+                                if (unread > 0) {
+                                    Box(
+                                        Modifier.align(Alignment.TopEnd).padding(top = 2.dp, end = 1.dp)
+                                            .heightIn(min = 17.dp).widthIn(min = 17.dp)
+                                            .background(skin.danger, CircleShape)
+                                            .padding(horizontal = 4.dp),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(if (unread > 99) "99+" else "$unread", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                                    }
+                                }
+                            }
+                        }
                         PressBox(onClick = onOpenProfile, modifier = Modifier.size(34.dp), pressedScale = 0.94f) {
                             AvatarCircle(user = AuthStore.user, size = 34.dp)
                         }
@@ -344,6 +372,16 @@ private fun RecipeListPage(
                             }
                         }
                     }
+                }
+            }
+
+            // 广场顶部：活动轮播 + 本周热榜
+            if (scope == 1 && all.isNotEmpty()) {
+                item(key = "square-carousel") {
+                    SquareCarousel(recipes = pool, onOpenRecipe = onOpenDetail)
+                }
+                item(key = "square-ranking") {
+                    SquareRanking(recipes = pool, onOpenRecipe = onOpenDetail, onOpenAuthor = onOpenUser)
                 }
             }
 
@@ -430,7 +468,11 @@ private fun RecipeListPage(
                     )
                     PressBox(onClick = { onOpenDetail(recipe) }, modifier = Modifier.fillMaxWidth().padding(bottom = 2.dp), pressedScale = 0.985f) {
                         Box(Modifier.fillMaxWidth().alpha(a).graphicsLayer { translationY = (1f - a) * 8 * density }) {
-                            RecipeCardView(recipe = recipe, authorId = AuthStore.user?.id ?: "")
+                            RecipeCardView(
+                                recipe = recipe,
+                                authorId = AuthStore.user?.id ?: "",
+                                onTapAuthor = if (scope == 1 && recipe.authorId.isNotBlank()) ({ onOpenUser(recipe.authorId) }) else null
+                            )
                         }
                     }
                 }
@@ -563,7 +605,7 @@ fun CoverView(coverId: String?, title: String, size: androidx.compose.ui.unit.Dp
 }
 
 @Composable
-fun RecipeCardView(recipe: Recipe, authorId: String, skin: Skin = LocalSkin.current) {
+fun RecipeCardView(recipe: Recipe, authorId: String, skin: Skin = LocalSkin.current, onTapAuthor: (() -> Unit)? = null) {
     Row(
         Modifier.fillMaxWidth().softCard(skin, shadow = true).padding(10.dp),
         verticalAlignment = Alignment.Top
@@ -596,7 +638,16 @@ fun RecipeCardView(recipe: Recipe, authorId: String, skin: Skin = LocalSkin.curr
                 }
                 Spacer(Modifier.weight(1f))
                 if (recipe.authorName.isNotEmpty()) {
-                    Text(recipe.authorName, color = skin.muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    if (onTapAuthor != null) {
+                        PressBox(onClick = onTapAuthor, pressedScale = 0.95f) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text(recipe.authorName, color = skin.muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                SfIcon("chevron.right", tint = skin.muted.copy(alpha = 0.5f), size = 9.dp, strokeWidth = 2f)
+                            }
+                        }
+                    } else {
+                        Text(recipe.authorName, color = skin.muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
                 }
             }
         }

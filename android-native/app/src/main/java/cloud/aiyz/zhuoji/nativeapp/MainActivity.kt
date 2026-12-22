@@ -55,6 +55,8 @@ sealed interface Screen {
     data object EditProfile : Screen
     data object Points : Screen
     data object Notifications : Screen
+    data class UserProfile(val userId: String) : Screen
+    data class UserList(val userId: String, val followers: Boolean) : Screen
     data object Settings : Screen
     data object Feedback : Screen
     data object Changelog : Screen
@@ -104,21 +106,39 @@ class MainActivity : ComponentActivity() {
 private fun RootApp() {
     val skin = LocalSkin.current
     var started by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) { if (!started) { started = true; AuthStore.bootstrap() } }
+    LaunchedEffect(Unit) {
+        if (!started) {
+            started = true
+            AuthStore.bootstrap()
+            AuthStore.checkUpdate()
+        }
+    }
     val stage = when {
         !AuthStore.ready -> 0
         AuthStore.user == null -> 1
         else -> 2
     }
-    AnimatedContent(
-        targetState = stage,
-        transitionSpec = { fadeIn(tween(280)) togetherWith fadeOut(tween(200)) },
-        label = "root"
-    ) { s ->
-        when (s) {
-            0 -> SplashPoster(Modifier.fillMaxSize())
-            1 -> LoginScreen()
-            else -> AppNav()
+    BackHandler(enabled = AuthStore.showUpdate && AuthStore.updateForced) {}
+    Box(Modifier.fillMaxSize()) {
+        AnimatedContent(
+            targetState = stage,
+            transitionSpec = { fadeIn(tween(280)) togetherWith fadeOut(tween(200)) },
+            label = "root"
+        ) { s ->
+            when (s) {
+                0 -> SplashPoster(Modifier.fillMaxSize())
+                1 -> LoginScreen()
+                else -> AppNav()
+            }
+        }
+        if (AuthStore.showUpdate) {
+            AuthStore.updateInfo?.let { info ->
+                UpdateOverlay(
+                    info = info,
+                    forced = AuthStore.updateForced,
+                    onDismiss = { if (!AuthStore.updateForced) AuthStore.showUpdate = false }
+                )
+            }
         }
     }
 }
@@ -159,7 +179,9 @@ private fun AppNav() {
                 onOpenDetail = { push(Screen.Detail(it)) },
                 onOpenProfile = { push(Screen.Profile) },
                 onOpenEditor = { push(Screen.Editor(it)) },
-                onOpenScan = { push(Screen.Scan) }
+                onOpenScan = { push(Screen.Scan) },
+                onOpenNotifications = { push(Screen.Notifications) },
+                onOpenUser = { push(Screen.UserProfile(it)) }
             )
         }
 
@@ -208,12 +230,27 @@ private fun AppNav() {
                             onAdmin = { push(Screen.Admin(adminReload)) },
                             onPoints = { push(Screen.Points) },
                             onShare = { push(Screen.Share) },
-                            onFeedback = { push(Screen.Feedback) }
+                            onFeedback = { push(Screen.Feedback) },
+                            onOpenFollowers = { push(Screen.UserList(AuthStore.user?.id ?: "", true)) },
+                            onOpenFollowing = { push(Screen.UserList(AuthStore.user?.id ?: "", false)) }
+                        )
+                        Screen.Notifications -> NotificationsScreen(onBack = { pop() })
+                        is Screen.UserProfile -> UserProfileScreen(
+                            userId = s.userId,
+                            onBack = { pop() },
+                            onOpenRecipe = { push(Screen.Detail(it)) },
+                            onOpenFollowers = { push(Screen.UserList(it, true)) },
+                            onOpenFollowing = { push(Screen.UserList(it, false)) }
+                        )
+                        is Screen.UserList -> UserListScreen(
+                            userId = s.userId,
+                            followers = s.followers,
+                            onBack = { pop() },
+                            onOpenUser = { push(Screen.UserProfile(it)) }
                         )
                         Screen.Feedback -> FeedbackScreen(onBack = { pop() })
                         Screen.EditProfile -> EditProfileScreen(onBack = { pop() })
                         Screen.Points -> PointsScreen(onBack = { pop() })
-                        Screen.Notifications -> NotificationsScreen(onBack = { pop() })
                         Screen.Settings -> SettingsScreen(onBack = { pop() }, onOpenChangelog = { push(Screen.Changelog) }, onOpenBlacklist = { push(Screen.BlockedUsers) })
                         Screen.Changelog -> ChangelogScreen(onBack = { pop() })
                         Screen.BlockedUsers -> BlockedUsersScreen(onBack = { pop() })

@@ -51,6 +51,9 @@ fun DetailScreen(
     var chosenServings by remember { mutableStateOf<Double?>(null) }
     var subOpenIndex by remember { mutableStateOf<Int?>(null) }
     var alertText by remember { mutableStateOf("") }
+    var liked by remember(recipe.id) { mutableStateOf(recipe.liked) }
+    var likeCount by remember(recipe.id) { mutableStateOf(recipe.likes) }
+    var likeBusy by remember { mutableStateOf(false) }
 
     val parsedServings = remember(recipe.servings) { Scaling.parseServings(recipe.servings) }
     val scaled = remember(chosenServings, recipe.ingredients, recipe.servings) {
@@ -209,8 +212,35 @@ fun DetailScreen(
                         }
                     }
 
-                    if (recipe.authorName.isNotBlank()) {
-                        Text("作者 · ${recipe.authorName}", color = skin.muted, fontSize = 12.sp)
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (recipe.authorName.isNotBlank()) {
+                            Text("作者 · ${recipe.authorName}", color = skin.muted, fontSize = 12.sp, modifier = Modifier.weight(1f))
+                        } else {
+                            Spacer(Modifier.weight(1f))
+                        }
+                        PressBox(onClick = {
+                            if (likeBusy) return@PressBox
+                            likeBusy = true
+                            scope.launch {
+                                try {
+                                    val res = Api.postEmpty("/api/recipes/${recipe.id}/like")
+                                    liked = res.b("liked")
+                                    likeCount = res.i("likes")
+                                } catch (_: Exception) { toast("操作失败，稍后再试") }
+                                likeBusy = false
+                            }
+                        }, pressedScale = 0.95f) {
+                            Row(
+                                Modifier.height(28.dp).background(skin.card, CircleShape)
+                                    .border(1.dp, if (liked) skin.accent.copy(alpha = 0.4f) else skin.line, CircleShape)
+                                    .padding(horizontal = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                SfIcon("heart", tint = if (liked) skin.accent else skin.muted, size = 13.dp, strokeWidth = 1.9f, filled = liked)
+                                Text("$likeCount", color = if (liked) skin.accent else skin.muted, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                            }
+                        }
                     }
                 }
 

@@ -41,7 +41,9 @@ fun ProfileScreen(
     onAdmin: () -> Unit,
     onPoints: () -> Unit,
     onShare: () -> Unit,
-    onFeedback: () -> Unit
+    onFeedback: () -> Unit,
+    onOpenFollowers: () -> Unit = {},
+    onOpenFollowing: () -> Unit = {}
 ) {
     val skin = LocalSkin.current
     val scope = rememberCoroutineScope()
@@ -50,11 +52,20 @@ fun ProfileScreen(
     var unread by remember { mutableStateOf(0) }
     var showLogout by remember { mutableStateOf(false) }
     var refreshing by remember { mutableStateOf(false) }
+    var social by remember { mutableStateOf<SocialUser?>(null) }
 
     suspend fun loadUnread() {
-        try { unread = Api.get("/api/notifications/count").i("unread") } catch (_: Exception) {}
+        try {
+            unread = Api.get("/api/notifications/count").i("unread")
+            AuthStore.unread = maxOf(0, unread)
+        } catch (_: Exception) {}
     }
-    LaunchedEffect(Unit) { loadUnread() }
+
+    suspend fun loadSocial() {
+        val id = AuthStore.user?.id ?: return
+        try { social = parseSocialProfile(Api.get("/api/users/${id}")).user } catch (_: Exception) {}
+    }
+    LaunchedEffect(Unit) { loadUnread(); loadSocial() }
 
     SkinBackground {
         Column(Modifier.fillMaxSize()) {
@@ -69,7 +80,7 @@ fun ProfileScreen(
                 onRefresh = {
                     if (!refreshing) scope.launch {
                         refreshing = true
-                        try { AuthStore.refreshMe(); AuthStore.loadPoints(); loadUnread() } finally { refreshing = false }
+                        try { AuthStore.refreshMe(); AuthStore.loadPoints(); loadUnread(); loadSocial() } finally { refreshing = false }
                     }
                 },
                 modifier = Modifier.fillMaxSize()
@@ -101,6 +112,12 @@ fun ProfileScreen(
                                     }
                                 }
                             }
+                            PressBox(onClick = onEditProfile, pressedScale = 0.96f) {
+                                Box(
+                                    Modifier.height(32.dp).background(skin.card, CircleShape).border(1.dp, skin.line, CircleShape).padding(horizontal = 12.dp),
+                                    contentAlignment = Alignment.Center
+                                ) { Text("编辑资料", color = skin.ink, fontSize = 12.sp, fontWeight = FontWeight.SemiBold) }
+                            }
                         }
                         if (user.nextName != null && user.nextAt != null) {
                             val floor = user.levelFloor
@@ -116,14 +133,37 @@ fun ProfileScreen(
                         }
                     }
 
-                    // 三格统计（点积分进积分明细）
+                    // 四格社交统计：菜谱 / 获赞 / 粉丝 / 关注
                     Row(Modifier.fillMaxWidth().height(76.dp).softCard(skin, 18.dp), verticalAlignment = Alignment.CenterVertically) {
-                        StatCell("${AuthStore.stats?.mine ?: 0}", "我加的", skin, Modifier.weight(1f))
+                        StatCell("${social?.recipes ?: AuthStore.stats?.mine ?: 0}", "菜谱", skin, Modifier.weight(1f))
                         Box(Modifier.width(1.dp).height(34.dp).background(skin.line))
-                        StatCell("${AuthStore.stats?.total ?: 0}", "库里的菜", skin, Modifier.weight(1f))
+                        StatCell("${social?.likes ?: 0}", "获赞", skin, Modifier.weight(1f))
                         Box(Modifier.width(1.dp).height(34.dp).background(skin.line))
-                        PressBox(onClick = onPoints, modifier = Modifier.weight(1f), pressedScale = 0.97f) {
-                            StatCell("${user.points}", "积分", skin, Modifier.fillMaxWidth(), accent = true)
+                        PressBox(onClick = onOpenFollowers, modifier = Modifier.weight(1f), pressedScale = 0.97f) {
+                            StatCell("${social?.followers ?: 0}", "粉丝", skin, Modifier.fillMaxWidth())
+                        }
+                        Box(Modifier.width(1.dp).height(34.dp).background(skin.line))
+                        PressBox(onClick = onOpenFollowing, modifier = Modifier.weight(1f), pressedScale = 0.97f) {
+                            StatCell("${social?.following ?: 0}", "关注", skin, Modifier.fillMaxWidth())
+                        }
+                    }
+
+                    // 积分卡片
+                    PressBox(onClick = onPoints, modifier = Modifier.fillMaxWidth(), pressedScale = 0.985f) {
+                        Row(
+                            Modifier.fillMaxWidth().height(60.dp).softCard(skin, 18.dp, shadow = true).padding(horizontal = 14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(11.dp)
+                        ) {
+                            Box(Modifier.size(34.dp).background(skin.accentSoft, CircleShape), contentAlignment = Alignment.Center) {
+                                SfIcon("sparkles", tint = skin.accent, size = 17.dp, strokeWidth = 1.9f)
+                            }
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text("积分", color = skin.ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                                Text("每日打开、记菜谱、分享都能攒积分", color = skin.muted, fontSize = 11.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                            Text("${user.points}", color = skin.accent, fontSize = 23.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Serif)
+                            SfIcon("chevron.right", tint = skin.muted.copy(alpha = 0.5f), size = 12.dp, strokeWidth = 2.2f)
                         }
                     }
 
@@ -133,10 +173,6 @@ fun ProfileScreen(
 
                     // 账号相关
                     Column(Modifier.fillMaxWidth().lineCard(skin, 18.dp)) {
-                        ProfileRow("个人资料", "person.crop.circle", skin, onClick = onEditProfile)
-                        RowLine(skin)
-                        ProfileRow("通知", "bell", skin, badge = if (unread > 0) unread else null, onClick = onNotifications)
-                        RowLine(skin)
                         ProfileRow("设置", "gearshape", skin, onClick = onSettings)
                         if (user.admin) {
                             RowLine(skin)
@@ -145,6 +181,17 @@ fun ProfileScreen(
                     }
                     // 其他
                     Column(Modifier.fillMaxWidth().lineCard(skin, 18.dp)) {
+                        ProfileRow("检查更新", "arrow.clockwise", skin, rightText = "v${AuthStore.appVersion}" ) {
+                            scope.launch {
+                                AuthStore.checkUpdate(manual = true)
+                                val msg = AuthStore.updateAlert
+                                if (!msg.isNullOrBlank()) {
+                                    toast(msg)
+                                    AuthStore.updateAlert = null
+                                }
+                            }
+                        }
+                        RowLine(skin)
                         ProfileRow("意见反馈", "message", skin, onClick = onFeedback)
                         RowLine(skin)
                         ProfileRow("分享给朋友", "square.and.arrow.up", skin, onClick = onShare)
@@ -173,7 +220,7 @@ fun ProfileScreen(
 @Composable
 private fun StatCell(value: String, label: String, skin: Skin, modifier: Modifier = Modifier, accent: Boolean = false) {
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text(value, color = if (accent) skin.accent else skin.ink, fontSize = 22.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Serif)
+        Text(value, color = if (accent) skin.accent else skin.ink, fontSize = 19.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Serif, maxLines = 1)
         Text(label, color = skin.muted, fontSize = 12.sp)
     }
 }
@@ -188,6 +235,7 @@ private fun ProfileRow(
     skin: Skin,
     tint: Color? = null,
     badge: Int? = null,
+    rightText: String? = null,
     onClick: () -> Unit
 ) {
     PressBox(onClick = onClick, modifier = Modifier.fillMaxWidth(), pressedScale = 0.99f) {
@@ -200,6 +248,9 @@ private fun ProfileRow(
                 SfIcon(icon, tint = tint ?: skin.accent, size = 18.dp, strokeWidth = 1.7f)
             }
             Text(title, color = tint ?: skin.ink, fontSize = 15.sp, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
+            if (!rightText.isNullOrEmpty()) {
+                Text(rightText, color = skin.muted, fontSize = 12.sp)
+            }
             if (badge != null && badge > 0) {
                 Box(
                     Modifier.heightIn(min = 20.dp).widthIn(min = 20.dp).background(skin.accent, CircleShape).padding(horizontal = 7.dp),
@@ -490,6 +541,7 @@ fun NotificationsScreen(onBack: () -> Unit) {
                 AppNotification(it.s("id"), it.s("kind"), it.s("title"), it.s("body"), it.d("created_at"), it.i("seen") != 0)
             }
             unread = res.i("unread")
+            AuthStore.unread = maxOf(0, unread)
             error = ""
         } catch (e: ApiException) { error = e.message ?: "通知加载失败" }
         catch (e: Exception) { error = "拿不到通知，检查一下网络" }
@@ -541,6 +593,7 @@ fun NotificationsScreen(onBack: () -> Unit) {
                                         val res = Api.post("/api/notifications/read", JSONObject().put("id", n.id))
                                         val u = res.i("unread")
                                         unread = if (res.has("unread")) u else maxOf(0, unread - 1)
+                                        AuthStore.unread = maxOf(0, unread)
                                         list = list.map { if (it.id == n.id) it.copy(seen = true) else it }
                                     } catch (_: Exception) {}
                                 }

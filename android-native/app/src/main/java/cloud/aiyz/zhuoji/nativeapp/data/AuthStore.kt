@@ -20,6 +20,12 @@ object AuthStore {
     var regMode by mutableStateOf("open")
     var nativeSkin by mutableStateOf("paper")
     var shareStyle by mutableStateOf("j")
+    var unread by mutableStateOf(0)
+    var updateInfo by mutableStateOf<AppUpdateInfo?>(null)
+    var showUpdate by mutableStateOf(false)
+    var updateForced by mutableStateOf(false)
+    var updateAlert by mutableStateOf<String?>(null)
+    var appVersion by mutableStateOf("0")
     private lateinit var prefs: SharedPreferences
     private var started = false
 
@@ -31,6 +37,10 @@ object AuthStore {
         Api.hostSaver = { host -> prefs.edit().putString("apiHost", host).apply() }
         nativeSkin = prefs.getString("nativeSkin", "paper") ?: "paper"
         shareStyle = prefs.getString("shareStyle", "j") ?: "j"
+        appVersion = try {
+            @Suppress("DEPRECATION")
+            ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName ?: "0"
+        } catch (_: Exception) { "0" }
     }
 
     fun token(): String? = if (::prefs.isInitialized) prefs.getString("token", null) else null
@@ -69,6 +79,45 @@ object AuthStore {
         } catch (_: Exception) {}
     }
 
+    suspend fun refreshUnread() {
+        if (token().isNullOrEmpty()) { unread = 0; return }
+        try {
+            val res = Api.get("/api/notifications/count")
+            unread = maxOf(0, res.i("unread"))
+        } catch (_: Exception) {}
+    }
+
+    fun compareVersion(a: String, b: String): Int {
+        val pa = a.split(".").map { it.toIntOrNull() ?: 0 }
+        val pb = b.split(".").map { it.toIntOrNull() ?: 0 }
+        for (i in 0 until maxOf(pa.size, pb.size)) {
+            val x = pa.getOrElse(i) { 0 }
+            val y = pb.getOrElse(i) { 0 }
+            if (x != y) return if (x > y) 1 else -1
+        }
+        return 0
+    }
+
+    suspend fun checkUpdate(manual: Boolean = false) {
+        val info = try {
+            parseAppUpdate(Api.get("/api/app/update", 8))
+        } catch (_: Exception) {
+            if (manual) updateAlert = "检查更新失败，稍后再试"
+            return
+        }
+        val current = appVersion
+        val newer = compareVersion(info.latest, current) > 0
+        val belowMin = info.min.isNotBlank() && compareVersion(current, info.min) < 0
+        val forced = info.force || belowMin
+        if (newer || forced) {
+            updateInfo = info
+            updateForced = forced
+            showUpdate = true
+        } else if (manual) {
+            updateAlert = "已是最新版本（v$current）"
+        }
+    }
+
     suspend fun login(username: String, password: String) {
         val body = JSONObject().put("username", username.trim()).put("password", password)
         val res = Api.post("/api/auth/login", body)
@@ -102,7 +151,7 @@ object AuthStore {
 
     suspend fun logout() {
         try { Api.postEmpty("/api/auth/logout") } catch (_: Exception) {}
-        setToken(null); user = null; stats = null
+        setToken(null); user = null; stats = null; unread = 0
     }
 
     suspend fun phoneSendCode(phone: String, purpose: String) { Api.phoneSendCode(phone, purpose) }
@@ -237,6 +286,14 @@ object PasteParser {
 
 data class ChangelogEntry(val version: String, val time: String, val items: List<String>)
 val CHANGELOG = listOf(
+    ChangelogEntry("2.0.3", "2026-12-23", listOf(
+        "我的菜谱和广场顶部新增通知铃铛与未读徽标（红点数字，>99 显示 99+，0 隐藏），两页共用未读数，点铃铛进入通知页。",
+        "广场新增活动轮播与本周热榜；热榜按菜谱获赞排序，显示完整榜单，可点作者进入他人主页。",
+        "个人主页改版：显示菜谱、获赞、粉丝、关注四格统计；点击粉丝/关注可查看人员列表，并可进入对方主页关注或取消关注。",
+        "个人主页新增积分卡片与「编辑资料」入口；菜单移除「个人资料」「通知」，通知统一走顶部铃铛；新增「检查更新」。",
+        "新增他人主页、粉丝/关注列表与拉黑；菜谱详情可点赞。",
+        "新增普通更新提示与强制更新：启动及手动检查更新时读取服务端版本配置，普通更新可稍后，强制更新不可跳过。"
+    )),
     ChangelogEntry("2.0.2", "2026-12-22", listOf(
         "启动页改为「开屏海报」：默认暖纸手记显示竖排「一餐一味 / 尽在灼记」和胶囊「手记本味 · 好好吃饭」，配陶土色手绘下划线与横向细线。",
         "后台原生风格切换为「墨夜鎏金」时，启动页自动变为黑金版：竖排「灶火不熄 / 手记常新」和胶囊「今日下厨 · 记一笔」，配金色手绘线与暖光。",

@@ -92,7 +92,9 @@ data class Recipe(
     val authorId: String = "",
     val authorName: String = "",
     val fromId: String = "",
-    val fromName: String = ""
+    val fromName: String = "",
+    val likes: Int = 0,
+    val liked: Boolean = false
 ) {
     val coverId: String? get() = imageIds.firstOrNull { it.isNotBlank() } ?: aiCover.ifBlank { null }
 }
@@ -173,7 +175,8 @@ fun parseRecipe(o: JSONObject): Recipe = Recipe(
     notes = o.s("notes"), servings = o.s("servings"), time = o.s("time"),
     imageIds = o.arr("imageIds").let { a -> (0 until a.length()).map { a.optString(it, "") } }.filter { it.isNotBlank() },
     aiCover = o.s("aiCover"), createdAt = if (o.has("createdAt") && !o.isNull("createdAt")) o.d("createdAt") else null,
-    authorId = o.s("authorId"), authorName = o.s("authorName"), fromId = o.s("fromId"), fromName = o.s("fromName")
+    authorId = o.s("authorId"), authorName = o.s("authorName"), fromId = o.s("fromId"), fromName = o.s("fromName"),
+    likes = o.i("likes"), liked = o.b("liked")
 )
 
 fun parsePoints(o: JSONObject): PointsEntry = PointsEntry(o.i("delta"), o.s("reason"), o.d("created_at"))
@@ -245,6 +248,64 @@ fun List<AiRecipe>.mergeAi(): AiRecipe {
     val steps = flatMap { it.steps }.distinct()
     return AiRecipe(name, desc, serving, time, tags, ings, steps)
 }
+
+// ── 社交 / 更新 ──────────────────────────────────────────
+data class SocialUser(
+    val id: String = "",
+    val username: String = "",
+    val nick: String = "",
+    val avatar: String = "",
+    val title: String = "",
+    val level: Int = 0,
+    val levelName: String = "新手",
+    val points: Int = 0,
+    val tone: String = "",
+    val recipes: Int = 0,
+    val likes: Int = 0,
+    val followers: Int = 0,
+    val following: Int = 0,
+    val isFollowing: Boolean = false,
+    val isMe: Boolean = false
+) {
+    val displayName: String get() = nick.ifEmpty { username.ifEmpty { "用户" } }
+    val initial: String get() = displayName.take(1)
+}
+
+fun parseSocialUser(o: JSONObject?): SocialUser {
+    if (o == null) return SocialUser()
+    return SocialUser(
+        id = o.s("id"), username = o.s("username"), nick = o.s("nick"), avatar = o.s("avatar"),
+        title = o.s("title"), level = o.i("level"), levelName = o.s("levelName").ifEmpty { "新手" },
+        points = o.i("points"), tone = o.s("tone"), recipes = o.i("recipes"), likes = o.i("likes"),
+        followers = o.i("followers"), following = o.i("following"),
+        isFollowing = o.b("isFollowing"), isMe = o.b("isMe")
+    )
+}
+
+data class SocialProfile(val user: SocialUser, val recipes: List<Recipe>)
+
+fun parseSocialProfile(o: JSONObject): SocialProfile = SocialProfile(
+    user = parseSocialUser(o.optJSONObject("user")),
+    recipes = o.arr("recipes").objs().map(::parseRecipe)
+)
+
+data class AppUpdateInfo(
+    val latest: String = "",
+    val min: String = "",
+    val force: Boolean = false,
+    val notes: List<String> = emptyList(),
+    val androidUrl: String = "",
+    val iosUrl: String = ""
+)
+
+fun parseAppUpdate(o: JSONObject): AppUpdateInfo = AppUpdateInfo(
+    latest = o.s("latest"),
+    min = o.s("min"),
+    force = o.b("force"),
+    notes = o.arr("notes").let { a -> (0 until a.length()).map { a.optString(it, "") } }.filter { it.isNotBlank() },
+    androidUrl = o.s("androidUrl"),
+    iosUrl = o.s("iosUrl")
+)
 
 // ── 网络层 ───────────────────────────────────────────────
 class ApiException(val status: Int, message: String, val code: String? = null) : Exception(message)
