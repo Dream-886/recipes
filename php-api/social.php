@@ -139,9 +139,23 @@ function admin_handle_report(array $me, string $id): void {
     if ($hide && $recipe && ($recipe['author_id'] ?? '') !== '') {
         notify_user($recipe['author_id'], 'account', '菜谱已被隐藏', '你的菜谱「' . ($recipe['title'] ?? '') . '」因被举报经管理员核实后已隐藏，如有疑问请联系管理员。');
     }
-    if ($reply !== '' && ($report['reporter_id'] ?? '') !== '') {
-        remove_notification($report['reporter_id'], 'account', 'report|' . $id);
-        notify_user($report['reporter_id'], 'account', '举报处理回复', $reply, 'report|' . $id);
+    if ($reply !== '') {
+        $reporterId = (string)($report['reporter_id'] ?? '');
+        $targetId = (string)($report['target_user_id'] ?? '');
+        // 回复发给举报人；但如果举报人就是正在处理的管理员自己，不给自己发。
+        if ($reporterId !== '' && $reporterId !== $me['id']) {
+            remove_notification($reporterId, 'account', 'report|' . $id);
+            notify_user($reporterId, 'account', '举报处理回复', $reply, 'report|' . $id);
+        }
+        // 同时把处理结果发给被举报用户（不能发给处理的管理员自己）。
+        if ($targetId !== '' && $targetId !== $me['id'] && $targetId !== $reporterId) {
+            $targetRef = 'report_target|' . $id;
+            remove_notification($targetId, 'account', $targetRef);
+            $targetLabel = ($report['target_type'] ?? '') === 'user'
+                ? '你的账号'
+                : ('菜谱「' . ($recipe['title'] ?? '') . '」');
+            notify_user($targetId, 'account', '举报处理结果', $targetLabel . '被举报「' . $report['reason'] . '」，管理员回复：' . $reply, $targetRef);
+        }
     }
     $target = ($report['target_type'] ?? '') === 'user' ? (($report['target_name'] ?? '') ?: '用户') : (($recipe['title'] ?? $report['recipe_id'] ?? '') ?: '菜谱');
     audit($me, $hide ? 'recipe.hide' : ($action === 'resolve' ? 'report.resolve' : 'report.dismiss'), $target, '处理举报：' . $report['reason'] . ($reply !== '' ? '；回复：' . str_val($reply, 80) : ''));
@@ -187,8 +201,10 @@ function admin_handle_feedback(array $me, string $id): void {
     if ($reply !== '') {
         $status = 1;
         db_run('UPDATE feedbacks SET status = ?, handled_at = ?, handled_by = ?, reply = ?, replied_at = ? WHERE id = ?', [$status, $now, $me['id'], $reply, $now, $id]);
-        remove_notification($row['user_id'], 'account', 'feedback|' . $id);
-        notify_user($row['user_id'], 'account', '意见反馈回复', $reply, 'feedback|' . $id);
+        if (($row['user_id'] ?? '') !== '' && $row['user_id'] !== $me['id']) {
+            remove_notification($row['user_id'], 'account', 'feedback|' . $id);
+            notify_user($row['user_id'], 'account', '意见反馈回复', $reply, 'feedback|' . $id);
+        }
     } else {
         db_run('UPDATE feedbacks SET status = ?, handled_at = ?, handled_by = ? WHERE id = ?', [$status, $now, $me['id'], $id]);
     }
