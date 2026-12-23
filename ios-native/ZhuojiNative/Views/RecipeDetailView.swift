@@ -238,7 +238,7 @@ struct RecipeDetailView: View {
                             .clipShape(Capsule())
                             .overlay(Capsule().stroke(chosenServings == nil ? Theme.line : Theme.accent.opacity(0.4), lineWidth: 1))
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(FullHitButtonStyle())
                     } else {
                         metaChip(icon: "person.2", text: recipe.servings)
                     }
@@ -266,7 +266,7 @@ struct RecipeDetailView: View {
                                 .clipShape(Capsule())
                                 .overlay(Capsule().stroke(active ? Color.clear : Theme.line, lineWidth: 1))
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(FullHitButtonStyle())
                     }
                 }
             }
@@ -317,7 +317,7 @@ struct RecipeDetailView: View {
                     }
                     .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(FullHitButtonStyle())
                 .disabled(recipe.authorId.isEmpty)
 
                 Spacer(minLength: 0)
@@ -335,7 +335,7 @@ struct RecipeDetailView: View {
                             .clipShape(Capsule())
                             .overlay(Capsule().stroke(authorFollowing ? Theme.line : Color.clear, lineWidth: 1))
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(FullHitButtonStyle())
                     .disabled(authorBusy)
                 }
 
@@ -355,7 +355,7 @@ struct RecipeDetailView: View {
                     .clipShape(Capsule())
                     .overlay(Capsule().stroke(liked ? Theme.accent.opacity(0.4) : Theme.line, lineWidth: 1))
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(FullHitButtonStyle())
                 .disabled(likeBusy)
             }
             .padding(.horizontal, 10)
@@ -462,7 +462,7 @@ struct RecipeDetailView: View {
                                     .background(Theme.paperDeep)
                                     .clipShape(Capsule())
                             }
-                            .buttonStyle(.plain)
+                            .buttonStyle(FullHitButtonStyle())
                         }
                         .padding(.horizontal, 14)
                         .padding(.vertical, 11)
@@ -583,7 +583,7 @@ struct RecipeDetailView: View {
                                 .background(Theme.paperDeep)
                                 .clipShape(Capsule())
                             }
-                            .buttonStyle(.plain)
+                            .buttonStyle(FullHitButtonStyle())
                             .padding(.leading, 36)
                         }
                     }
@@ -836,6 +836,6 @@ struct StepTimerSheet: View {
                     .stroke(primary ? Color.clear : Theme.line, lineWidth: 1)
             )
         }
-        .buttonStyle(.plain)
+        .buttonStyle(FullHitButtonStyle())
     }
 }

@@ -41,7 +41,7 @@ struct SettingsView: View {
                                 .frame(height: 50)
                                 .contentShape(Rectangle())
                             }
-                            .buttonStyle(.plain)
+                            .buttonStyle(FullHitButtonStyle())
                         }
                         .background(Theme.card)
                         .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
@@ -70,7 +70,7 @@ struct SettingsView: View {
                                 .frame(height: 50)
                                 .contentShape(Rectangle())
                             }
-                            .buttonStyle(.plain)
+                            .buttonStyle(FullHitButtonStyle())
                             .disabled(refreshing)
                         }
                         .background(Theme.card)
@@ -94,7 +94,7 @@ struct SettingsView: View {
                                 .frame(height: 50)
                                 .contentShape(Rectangle())
                             }
-                            .buttonStyle(.plain)
+                            .buttonStyle(FullHitButtonStyle())
                             Rectangle().fill(Theme.line).frame(height: 1).padding(.leading, 14)
                             Button { openLegal("terms.html") } label: {
                                 HStack {
@@ -106,7 +106,7 @@ struct SettingsView: View {
                                 .frame(height: 50)
                                 .contentShape(Rectangle())
                             }
-                            .buttonStyle(.plain)
+                            .buttonStyle(FullHitButtonStyle())
                             Rectangle().fill(Theme.line).frame(height: 1).padding(.leading, 14)
                             NavigationLink {
                                 BlockedUsersView()
@@ -120,7 +120,7 @@ struct SettingsView: View {
                                 .frame(height: 50)
                                 .contentShape(Rectangle())
                             }
-                            .buttonStyle(.plain)
+                            .buttonStyle(FullHitButtonStyle())
                         }
                         .background(Theme.card)
                         .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
@@ -150,7 +150,7 @@ struct SettingsView: View {
                             .frame(height: 50)
                             .contentShape(Rectangle())
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(FullHitButtonStyle())
                         .disabled(deleting)
                         .background(Theme.card)
                         .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))

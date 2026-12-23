@@ -522,7 +522,8 @@ struct AdminView: View {
                 .background(Theme.paperDeep)
                 .clipShape(Capsule())
         }
-        .buttonStyle(.plain)
+        .contentShape(Rectangle())
+        .buttonStyle(FullHitButtonStyle())
         .disabled(actionBusy)
     }
 
@@ -637,7 +638,7 @@ struct AdminView: View {
                 .background(on ? Theme.card : Color.clear)
                 .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(FullHitButtonStyle())
     }
 
     private func actionLabel(_ action: String) -> String {
@@ -841,7 +842,8 @@ struct AdminView: View {
                 RoundedRectangle(cornerRadius: 11, style: .continuous)
                     .stroke(style == .normal ? Theme.line : Color.clear, lineWidth: 1)
             )
-            .buttonStyle(.plain)
+        .contentShape(Rectangle())
+            .buttonStyle(FullHitButtonStyle())
     }
 
     private func runAction(_ block: @escaping () async throws -> Void) {
@@ -852,6 +854,7 @@ struct AdminView: View {
             do {
                 try await block()
                 await loadAll()
+                ToastCenter.shared.show("操作成功")
             } catch let error as APIClient.APIError {
                 errorText = error.message
             } catch {

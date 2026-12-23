@@ -102,7 +102,7 @@ struct ProfileEditView: View {
                         .stroke(Theme.line, lineWidth: 1)
                 )
             }
-            .buttonStyle(.plain)
+            .buttonStyle(FullHitButtonStyle())
         }
     }
 
@@ -207,6 +207,7 @@ struct ProfileEditView: View {
                             .frame(height: 48)
                             .background(Theme.accent)
                             .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                        .contentShape(Rectangle())
                             .disabled(codeSending)
                     }
                     Button(binding ? "绑定中…" : "绑定手机号") { bindPhone() }
@@ -216,6 +217,7 @@ struct ProfileEditView: View {
                         .frame(height: 46)
                         .background(Theme.accent)
                         .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    .contentShape(Rectangle())
                         .disabled(binding)
                 }
             }
@@ -292,7 +294,7 @@ struct ProfileEditView: View {
             .frame(height: 48)
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(FullHitButtonStyle())
     }
 
     private func save() {

@@ -132,7 +132,7 @@ struct UserListView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(FullHitButtonStyle())
 
             if user.id != auth.user?.id {
                 Button {
@@ -149,7 +149,7 @@ struct UserListView: View {
                             Capsule().stroke(user.isFollowing == true ? Theme.line : Color.clear, lineWidth: 1)
                         )
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(FullHitButtonStyle())
                 .disabled(busy.contains(user.id))
             }
         }
@@ -319,7 +319,7 @@ struct UserProfileView: View {
                         .clipShape(Capsule())
                         .overlay(Capsule().stroke(following ? Theme.line : Color.clear, lineWidth: 1))
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(FullHitButtonStyle())
                 .disabled(busy)
             }
         }
@@ -345,14 +345,14 @@ struct UserProfileView: View {
             } label: {
                 statCell("\(followersCount)", "粉丝", accent: false)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(FullHitButtonStyle())
             divider
             NavigationLink {
                 UserListView(userId: userId, kind: .following)
             } label: {
                 statCell("\(user.following ?? 0)", "关注", accent: false)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(FullHitButtonStyle())
         }
         .frame(height: 76)
         .background(Theme.card)
@@ -389,20 +389,20 @@ struct UserProfileView: View {
             } label: {
                 menuRow(icon: "exclamationmark.triangle", title: "举报该用户")
             }
-            .buttonStyle(.plain)
+            .buttonStyle(FullHitButtonStyle())
             Rectangle().fill(Theme.line).frame(height: 1).padding(.leading, 52)
             Button {
                 Task { await block(user) }
             } label: {
                 menuRow(icon: "hand.raised", title: "拉黑作者")
             }
-            .buttonStyle(.plain)
+            .buttonStyle(FullHitButtonStyle())
             if let url = URL(string: "https://app.aiyz.cloud") {
                 Rectangle().fill(Theme.line).frame(height: 1).padding(.leading, 52)
                 ShareLink(item: url) {
                     menuRow(icon: "square.and.arrow.up", title: "分享主页")
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(FullHitButtonStyle())
             }
         }
         .background(Theme.card)
@@ -546,7 +546,7 @@ struct UpdateGateView: View {
                             .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
                             .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(Theme.line, lineWidth: 1))
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(FullHitButtonStyle())
                     Button(action: updateAction) {
                         Text("立即更新")
                             .font(.system(size: 14.5, weight: .semibold))
@@ -556,7 +556,7 @@ struct UpdateGateView: View {
                             .background(Theme.accent)
                             .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(FullHitButtonStyle())
                 }
                 Text("点击更新后会在浏览器打开下载页，安装新版后重启即可")
                     .font(.system(size: 11))
@@ -667,7 +667,7 @@ struct UpdateGateView: View {
                             .background(Theme.accent)
                             .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(FullHitButtonStyle())
                     .padding(.top, 18)
                     Text("强制更新不可跳过，更新完成后会自动重启应用")
                         .font(.system(size: 11.5))
@@ -717,7 +717,7 @@ struct ReportUserSheet: View {
                                         .clipShape(Capsule())
                                         .overlay(Capsule().stroke(reason == r ? Color.clear : Theme.line, lineWidth: 1))
                                 }
-                                .buttonStyle(.plain)
+                                .buttonStyle(FullHitButtonStyle())
                             }
                         }
                         TextField("举报原因（必填）", text: $reason)
@@ -751,7 +751,7 @@ struct ReportUserSheet: View {
                                 .background(reason.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? Theme.muted.opacity(0.45) : Theme.accent)
                                 .clipShape(RoundedRectangle(cornerRadius: 13, style: .continuous))
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(FullHitButtonStyle())
                         .disabled(busy || reason.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                     }
                     .padding(16)

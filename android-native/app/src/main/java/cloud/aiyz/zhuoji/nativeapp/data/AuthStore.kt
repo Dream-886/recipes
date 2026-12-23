@@ -286,6 +286,10 @@ object PasteParser {
 
 data class ChangelogEntry(val version: String, val time: String, val items: List<String>)
 val CHANGELOG = listOf(
+    ChangelogEntry("2.0.8", "2026-12-23", listOf(
+        "修复管理员后台按钮只有点到文字才生效的问题，按钮整块区域都可以点击。",
+        "管理员后台的操作成功提示统一改成吐司提示。"
+    )),
     ChangelogEntry("2.0.7", "2026-12-23", listOf(
         "管理员在后台可把公告或广场活动推送给所有用户，全员都会在通知中心收到消息。",
         "举报回复只发给举报人，意见反馈回复只发给反馈提交人。",

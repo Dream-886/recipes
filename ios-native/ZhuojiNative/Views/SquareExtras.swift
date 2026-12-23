@@ -54,7 +54,7 @@ struct SquareCarouselView: View {
                     } label: {
                         banner(item)
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(FullHitButtonStyle())
                     .tag(i)
                 }
             }
@@ -161,7 +161,7 @@ struct SquareRankingView: View {
                     .font(.system(size: 12))
                     .foregroundStyle(Theme.muted)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(FullHitButtonStyle())
             }
             .padding(.horizontal, 2)
 
@@ -224,7 +224,7 @@ struct SquareRankingView: View {
                 }
                 .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(FullHitButtonStyle())
 
             VStack(alignment: .trailing, spacing: 4) {
                 Text("\(recipe.likes)")
@@ -243,7 +243,7 @@ struct SquareRankingView: View {
                         .font(.system(size: 11))
                         .foregroundStyle(Theme.muted)
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(FullHitButtonStyle())
                 }
             }
         }
@@ -295,7 +295,7 @@ private struct RankingSheetView: View {
                                                         .font(.system(size: 11.5))
                                                         .foregroundStyle(Theme.muted)
                                                 }
-                                                .buttonStyle(.plain)
+                                                .buttonStyle(FullHitButtonStyle())
                                             }
                                         }
                                         Spacer(minLength: 0)
@@ -305,7 +305,7 @@ private struct RankingSheetView: View {
                                     }
                                     .contentShape(Rectangle())
                                 }
-                                .buttonStyle(.plain)
+                                .buttonStyle(FullHitButtonStyle())
                             }
                             .padding(.horizontal, 12)
                             .padding(.vertical, 10)
@@ -392,7 +392,7 @@ struct ActivityDetailView: View {
                     .overlay(Circle().stroke(Theme.line, lineWidth: 1))
                     .shadow(color: Theme.cardShadow, radius: 6, x: 0, y: 2)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(FullHitButtonStyle())
             .padding(.leading, 16)
             .padding(.top, 12)
         }

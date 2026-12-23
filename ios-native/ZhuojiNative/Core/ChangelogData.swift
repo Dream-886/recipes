@@ -9,6 +9,15 @@ struct ChangelogEntry: Identifiable {
 
 let ZHUOJI_CHANGELOG: [ChangelogEntry] = [
     ChangelogEntry(
+        version: "2.0.8",
+        time: "2026-12-23 14:00",
+        items: [
+            "修复管理员后台按钮只有点到文字才生效的问题，按钮整块区域都可以点击。",
+            "管理员后台和「灼记管理」的操作成功提示统一改成吐司提示。",
+            "顺带修复主 App 里部分按钮点击区域过小的问题。"
+        ]
+    ),
+    ChangelogEntry(
         version: "2.0.7",
         time: "2026-12-23 05:00",
         items: [

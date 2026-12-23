@@ -62,12 +62,15 @@ struct AdminRootView: View {
                         .frame(height: 42)
                         .background(Theme.accent)
                         .clipShape(RoundedRectangle(cornerRadius: 13, style: .continuous))
-                        .buttonStyle(.plain)
+                        .contentShape(Rectangle())
+                        .buttonStyle(FullHitButtonStyle())
                     }
                 }
             } else {
                 loginView
             }
+            ToastOverlayView()
+                .zIndex(200)
         }
         .task { await auth.bootstrap() }
     }
@@ -117,7 +120,7 @@ struct AdminRootView: View {
                         .background(busy || username.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || password.isEmpty ? Theme.muted.opacity(0.45) : Theme.accent)
                         .clipShape(RoundedRectangle(cornerRadius: 13, style: .continuous))
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(FullHitButtonStyle())
                 .disabled(busy || username.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || password.isEmpty)
             }
             .padding(.horizontal, 18)

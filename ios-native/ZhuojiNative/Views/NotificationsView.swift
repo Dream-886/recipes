@@ -123,7 +123,7 @@ struct NotificationsView: View {
             )
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(FullHitButtonStyle())
     }
 
     private func load() async {

@@ -392,13 +392,12 @@ function pending_gate(array $user): void {
 // 原生端更新配置：后台 settings.app_update 可覆盖默认值。
 function app_update_default(): array {
     return [
-        'latest' => '2.0.7',
+        'latest' => '2.0.8',
         'min' => '2.0.0',
         'force' => false,
         'notes' => [
-            '管理员可把公告或广场活动推送给所有用户，全员在通知中心收到',
-            '举报回复只发给举报人，意见反馈回复只发给反馈提交人',
-            '点赞、关注、公告、活动全部进入通知中心，实时自动刷新',
+            '修复管理员后台按钮点击区域，整块按钮都可点击',
+            '管理员操作成功提示改为吐司提示',
         ],
         'androidUrl' => 'https://app.aiyz.cloud/download/android-latest.apk',
         'iosUrl' => 'https://app.aiyz.cloud/download/ios-latest.ipa',

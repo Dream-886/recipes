@@ -113,7 +113,7 @@ struct ProfileView: View {
                         .clipShape(Capsule())
                         .overlay(Capsule().stroke(Theme.line, lineWidth: 1))
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(FullHitButtonStyle())
             }
             Button {
                 Task {
@@ -141,7 +141,7 @@ struct ProfileView: View {
                 }
                 .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(FullHitButtonStyle())
         }
         .warmCard(radius: 22, padding: 18)
     }
@@ -193,14 +193,14 @@ struct ProfileView: View {
             } label: {
                 statCell(value: "\(social?.followers ?? 0)", label: "粉丝")
             }
-            .buttonStyle(.plain)
+            .buttonStyle(FullHitButtonStyle())
             divider
             NavigationLink {
                 UserListView(userId: uid, kind: .following)
             } label: {
                 statCell(value: "\(social?.following ?? 0)", label: "关注")
             }
-            .buttonStyle(.plain)
+            .buttonStyle(FullHitButtonStyle())
         }
         .frame(height: 76)
         .background(Theme.card)
@@ -237,7 +237,7 @@ struct ProfileView: View {
             } label: {
                 rowLabel(icon: "gearshape", title: "设置", color: Theme.ink, iconColor: Theme.accent)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(FullHitButtonStyle())
             if auth.user?.admin == true {
                 Rectangle().fill(Theme.line).frame(height: 1).padding(.leading, 52)
                 NavigationLink {
@@ -245,7 +245,7 @@ struct ProfileView: View {
                 } label: {
                     rowLabel(icon: "gearshape.2", title: "管理员管理", color: Theme.ink, iconColor: Theme.accent)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(FullHitButtonStyle())
             }
         }
         .background(Theme.card)
@@ -263,28 +263,28 @@ struct ProfileView: View {
             } label: {
                 rowLabel(icon: "arrow.triangle.2.circlepath", title: "检查更新", color: Theme.ink, iconColor: Theme.accent, rightText: (Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "").isEmpty ? "" : "v\(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "")")
             }
-            .buttonStyle(.plain)
+            .buttonStyle(FullHitButtonStyle())
             Rectangle().fill(Theme.line).frame(height: 1).padding(.leading, 52)
             NavigationLink {
                 FeedbackView()
             } label: {
                 rowLabel(icon: "bubble.left", title: "意见反馈", color: Theme.ink, iconColor: Theme.accent)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(FullHitButtonStyle())
             Rectangle().fill(Theme.line).frame(height: 1).padding(.leading, 52)
             NavigationLink {
                 ShareView()
             } label: {
                 rowLabel(icon: "square.and.arrow.up", title: "分享给朋友", color: Theme.ink, iconColor: Theme.accent)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(FullHitButtonStyle())
             Rectangle().fill(Theme.line).frame(height: 1).padding(.leading, 52)
             Button {
                 showLogout = true
             } label: {
                 rowLabel(icon: "rectangle.portrait.and.arrow.right", title: "退出登录", color: Theme.danger, iconColor: Theme.danger)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(FullHitButtonStyle())
         }
         .background(Theme.card)
         .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))

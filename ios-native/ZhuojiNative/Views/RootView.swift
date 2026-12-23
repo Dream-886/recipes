@@ -28,6 +28,8 @@ struct RootView: View {
                         )
                 }
             }
+            ToastOverlayView()
+                .zIndex(200)
             if auth.showUpdate, let info = auth.updateInfo {
                 UpdateGateView(
                     info: info,
@@ -257,6 +259,7 @@ struct ActivitySheetView: View {
                         .background(Theme.accent)
                         .clipShape(RoundedRectangle(cornerRadius: 15, style: .continuous))
                 }
+                .contentShape(Rectangle())
             }
             .padding(24)
         }
@@ -295,6 +298,7 @@ struct NoticeSheetView: View {
                         .background(Theme.accent)
                         .clipShape(RoundedRectangle(cornerRadius: 15, style: .continuous))
                 }
+                .contentShape(Rectangle())
             }
             .padding(24)
         }

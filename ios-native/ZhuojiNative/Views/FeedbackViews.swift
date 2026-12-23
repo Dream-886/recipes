@@ -96,7 +96,7 @@ struct FeedbackView: View {
                         .background(sending ? Theme.muted.opacity(0.45) : Theme.accent)
                         .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(FullHitButtonStyle())
                     .disabled(sending)
                 }
                 .padding(16)
@@ -229,7 +229,8 @@ struct FeedbackSettingsView: View {
                     .frame(height: 32)
                     .background(replyText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? Theme.muted.opacity(0.45) : Theme.accent)
                     .clipShape(Capsule())
-                    .buttonStyle(.plain)
+                    .contentShape(Rectangle())
+                    .buttonStyle(FullHitButtonStyle())
                     .disabled(busy || replyText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                     Button(item.isHandled ? "恢复未处理" : "标为已处理") {
                         setStatus(item, status: item.isHandled ? 0 : 1)
@@ -240,7 +241,8 @@ struct FeedbackSettingsView: View {
                     .frame(height: 30)
                     .background(Theme.paperDeep)
                     .clipShape(Capsule())
-                    .buttonStyle(.plain)
+                    .contentShape(Rectangle())
+                    .buttonStyle(FullHitButtonStyle())
                     .disabled(busy)
                     Button("删除") {
                         delete(item)
@@ -251,7 +253,8 @@ struct FeedbackSettingsView: View {
                     .frame(height: 30)
                     .background(Theme.paperDeep)
                     .clipShape(Capsule())
-                    .buttonStyle(.plain)
+                    .contentShape(Rectangle())
+                    .buttonStyle(FullHitButtonStyle())
                     .disabled(busy)
                     Spacer()
                 }
@@ -312,6 +315,7 @@ struct FeedbackSettingsView: View {
                 await load()
                 expandedId = ""
                 replyText = ""
+                ToastCenter.shared.show("已回复反馈人")
             } catch let error as APIClient.APIError {
                 errorText = error.message
             } catch {
@@ -329,6 +333,7 @@ struct FeedbackSettingsView: View {
             do {
                 let _: OkResponse = try await APIClient.shared.post("/api/admin/feedback/\(item.id.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? item.id)", body: ["status": status])
                 await load()
+                ToastCenter.shared.show(status == 1 ? "已标记为已处理" : "已恢复未处理")
             } catch let error as APIClient.APIError {
                 errorText = error.message
             } catch {
@@ -346,6 +351,7 @@ struct FeedbackSettingsView: View {
             do {
                 let _: OkResponse = try await APIClient.shared.delete("/api/admin/feedback/\(item.id.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? item.id)")
                 await load()
+                ToastCenter.shared.show("已删除反馈")
             } catch let error as APIClient.APIError {
                 errorText = error.message
             } catch {

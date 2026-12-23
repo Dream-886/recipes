@@ -243,7 +243,7 @@ fun AdminScreen(onBack: () -> Unit, onEditUser: (AdminUserRow) -> Unit, onOpenSu
                                                 if (busy) return@PressBox
                                                 busy = true; error = ""
                                                 scope.launch {
-                                                    try { Api.handleReport(rid, "dismiss", false, reportReply.trim()); expandedReportId = ""; loadAll() }
+                                                    try { Api.handleReport(rid, "dismiss", false, reportReply.trim()); expandedReportId = ""; loadAll(); toast("已忽略举报") }
                                                     catch (e: ApiException) { error = e.message ?: "操作失败" } catch (_: Exception) { error = "操作失败，稍后再试" }
                                                     busy = false
                                                 }
@@ -256,7 +256,7 @@ fun AdminScreen(onBack: () -> Unit, onEditUser: (AdminUserRow) -> Unit, onOpenSu
                                                 if (busy) return@PressBox
                                                 busy = true; error = ""
                                                 scope.launch {
-                                                    try { Api.handleReport(rid, "resolve", false, reportReply.trim()); expandedReportId = ""; loadAll() }
+                                                    try { Api.handleReport(rid, "resolve", false, reportReply.trim()); expandedReportId = ""; loadAll(); toast("已处理举报") }
                                                     catch (e: ApiException) { error = e.message ?: "操作失败" } catch (_: Exception) { error = "操作失败，稍后再试" }
                                                     busy = false
                                                 }
@@ -270,7 +270,7 @@ fun AdminScreen(onBack: () -> Unit, onEditUser: (AdminUserRow) -> Unit, onOpenSu
                                                     if (busy) return@PressBox
                                                     busy = true; error = ""
                                                     scope.launch {
-                                                        try { Api.handleReport(rid, "resolve", true, reportReply.trim()); expandedReportId = ""; loadAll() }
+                                                        try { Api.handleReport(rid, "resolve", true, reportReply.trim()); expandedReportId = ""; loadAll(); toast("已处理并隐藏菜谱") }
                                                         catch (e: ApiException) { error = e.message ?: "操作失败" } catch (_: Exception) { error = "操作失败，稍后再试" }
                                                         busy = false
                                                     }
@@ -961,9 +961,8 @@ private fun AccountSub() {
         scope.launch {
             try {
                 val res = Api.post("/api/admin/settings", JSONObject().put("regMode", regMode).put("regCode", regCode))
-                regMode = res.sn("regMode") ?: regMode; regCode = res.s("regCode"); status = "已保存"; AuthStore.regMode = regMode
+                regMode = res.sn("regMode") ?: regMode; regCode = res.s("regCode"); toast("已保存"); AuthStore.regMode = regMode
                 delay(1500)
-                if (status == "已保存") status = ""
             } catch (e: ApiException) { error = e.message ?: "保存失败" } catch (e: Exception) { error = "保存失败，稍后再试" }
             busy = false
         }
@@ -1125,7 +1124,7 @@ private fun AiSub() {
                 val res = Api.post("/api/admin/settings", body)
                 res.sn("imageModel")?.let { imageModel = it }
                 if (res.has("aiCoverEnabled")) aiCoverEnabled = res.b("aiCoverEnabled")
-                loadCovers(); status = okMsg
+                loadCovers(); toast(okMsg)
             } catch (e: ApiException) { error = e.message ?: "保存失败" } catch (e: Exception) { error = "保存失败，稍后再试" }
             busy = false
         }
@@ -1253,7 +1252,7 @@ private fun AiSub() {
                             registerLimit = l.i("register").toString(); loginLimit = l.i("login").toString(); recoverLimit = l.i("recover").toString()
                             aiLimit = l.i("ai").toString(); photoLimit = l.i("photo").toString()
                         }
-                        status = "频率限制已保存"
+                        toast("频率限制已保存")
                     } catch (e: ApiException) { error = e.message ?: "保存失败" } catch (e: Exception) { error = "保存失败，稍后再试" }
                     savingLimits = false
                 }
@@ -1553,7 +1552,7 @@ private fun ContentSub() {
                 if (busy) return@PressBox
                 busy = true; error = ""; status = ""
                 scope.launch {
-                    try { notice = parseNotice(Api.delete("/api/admin/notice").optJSONObject("notice")); status = "公告已清除" }
+                    try { notice = parseNotice(Api.delete("/api/admin/notice").optJSONObject("notice")); toast("公告已清除") }
                     catch (e: ApiException) { error = e.message ?: "清除失败" } catch (e: Exception) { error = "清除失败，稍后再试" }
                     busy = false
                 }
@@ -1570,7 +1569,7 @@ private fun ContentSub() {
                 try {
                     val res = Api.post("/api/admin/notice/push", JSONObject().put("title", titleText.trim()).put("body", bodyText.trim()))
                     notice = parseNotice(res.optJSONObject("notice"))
-                    status = "公告已推送到所有用户的通知中心"
+                    toast("公告已推送到所有用户的通知中心")
                 } catch (e: ApiException) { error = e.message ?: "推送失败" } catch (e: Exception) { error = "推送失败，稍后再试" }
                 busy = false
             }
@@ -1657,7 +1656,7 @@ private fun ContentSub() {
                         .put("buttonText", actButton.trim()).put("actionType", actActionType).put("actionValue", actActionValue.trim())
                         .put("once", actOnce).put("startAt", actStart ?: 0.0).put("endAt", actEnd ?: 0.0)
                     Api.post("/api/admin/site/config", JSONObject().put("siteConfig", JSONObject().put("recommend", rec).put("activity", act)))
-                    status = "运营配置已保存"
+                    toast("运营配置已保存")
                 } catch (e: ApiException) { error = e.message ?: "保存失败" } catch (e: Exception) { error = "保存失败，稍后再试" }
                 savingConfig = false
             }
@@ -1783,7 +1782,7 @@ private fun CarouselSub() {
                         scope.launch {
                             try {
                                 Api.post("/api/admin/carousel/push", JSONObject().put("id", slides[idx].id))
-                                status = "已推送到所有用户的通知中心"
+                                toast("已推送到所有用户的通知中心")
                             } catch (e: ApiException) { error = e.message ?: "推送失败" } catch (_: Exception) { error = "推送失败，稍后再试" }
                         }
                     }, modifier = Modifier.fillMaxWidth(), pressedScale = 0.985f) {
@@ -1826,7 +1825,7 @@ private fun CarouselSub() {
                         slides = res.arr("carousel").objs().map {
                             CarouselDraft(it.s("id"), it.b("enabled"), it.s("tag"), it.s("title"), it.s("subtitle"), it.s("content"), it.s("image"))
                         }
-                        status = "轮播配置已保存"
+                        toast("轮播配置已保存")
                     } catch (e: ApiException) { error = e.message ?: "保存失败" }
                     catch (_: Exception) { error = "保存失败，稍后再试" }
                     saving = false
@@ -1911,7 +1910,7 @@ private fun UpdateSub() {
                         androidUrl = u.s("androidUrl")
                         iosUrl = u.s("iosUrl")
                     }
-                    status = "版本更新配置已保存"
+                    toast("版本更新配置已保存")
                 } catch (e: ApiException) { error = e.message ?: "保存失败" }
                 catch (_: Exception) { error = "保存失败，稍后再试" }
                 saving = false
@@ -1993,7 +1992,7 @@ private fun FeedbackSub() {
                                 if (text.isEmpty()) return@AdminActionButton
                                 busy = true; error = ""
                                 scope.launch {
-                                    try { Api.replyFeedback(f.id, text); expandedId = ""; load() }
+                                    try { Api.replyFeedback(f.id, text); expandedId = ""; load(); toast("已回复反馈人") }
                                     catch (e: ApiException) { error = e.message ?: "回复失败" } catch (e: Exception) { error = "回复失败，稍后再试" }
                                     busy = false
                                 }
@@ -2002,7 +2001,7 @@ private fun FeedbackSub() {
                                 if (busy) return@AdminActionButton
                                 busy = true; error = ""
                                 scope.launch {
-                                    try { Api.handleFeedback(f.id, if (f.status == 1) 0 else 1); load() }
+                                    try { Api.handleFeedback(f.id, if (f.status == 1) 0 else 1); load(); toast(if (f.status == 1) "已恢复未处理" else "已标记为已处理") }
                                     catch (e: ApiException) { error = e.message ?: "操作失败" } catch (e: Exception) { error = "操作失败，稍后再试" }
                                     busy = false
                                 }
@@ -2011,7 +2010,7 @@ private fun FeedbackSub() {
                                 if (busy) return@AdminActionButton
                                 busy = true; error = ""
                                 scope.launch {
-                                    try { Api.deleteFeedback(f.id); load() }
+                                    try { Api.deleteFeedback(f.id); load(); toast("已删除反馈") }
                                     catch (e: ApiException) { error = e.message ?: "删除失败" } catch (e: Exception) { error = "删除失败，稍后再试" }
                                     busy = false
                                 }

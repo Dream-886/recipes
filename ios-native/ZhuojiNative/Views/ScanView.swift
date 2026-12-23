@@ -184,7 +184,7 @@ struct ScanView: View {
                     } label: {
                         entryShot(icon: "camera", title: "拍照识别")
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(FullHitButtonStyle())
                     PhotosPicker(
                         selection: $entryPickerItems,
                         maxSelectionCount: 6,
@@ -283,7 +283,7 @@ struct ScanView: View {
                         .frame(height: 54)
                         .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(FullHitButtonStyle())
                 Rectangle().fill(Theme.line).frame(height: 1).padding(.leading, 46)
                 Button {
                     onFinish(RecipeDraft())
@@ -294,7 +294,7 @@ struct ScanView: View {
                         .frame(height: 54)
                         .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(FullHitButtonStyle())
             }
             .background(Theme.card)
             .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
@@ -318,7 +318,7 @@ struct ScanView: View {
                 )
                 .shadow(color: Theme.cardShadow, radius: 6, x: 0, y: 2)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(FullHitButtonStyle())
     }
 
     private func entryRowLabel(icon: String, title: String) -> some View {
@@ -400,7 +400,7 @@ struct ScanView: View {
                 } label: {
                     ghostButtonLabel("拍照一张")
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(FullHitButtonStyle())
                 .disabled(formulaPhotos.count >= 3)
                 PhotosPicker(
                     selection: $formulaPickerItems,
@@ -417,13 +417,13 @@ struct ScanView: View {
                 } label: {
                     ghostButtonLabel("取消")
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(FullHitButtonStyle())
                 Button {
                     startFormula()
                 } label: {
                     primaryButtonLabel("开始反推", disabled: formulaPhotos.isEmpty)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(FullHitButtonStyle())
                 .disabled(formulaPhotos.isEmpty)
             }
         }
@@ -471,13 +471,13 @@ struct ScanView: View {
                 } label: {
                     ghostButtonLabel("取消")
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(FullHitButtonStyle())
                 Button {
                     startLink()
                 } label: {
                     primaryButtonLabel("解析成菜谱", disabled: linkText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(FullHitButtonStyle())
                 .disabled(linkText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             }
         }
@@ -525,13 +525,13 @@ struct ScanView: View {
                 } label: {
                     ghostButtonLabel("取消")
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(FullHitButtonStyle())
                 Button {
                     usePastedText()
                 } label: {
                     primaryButtonLabel("整理成菜谱", disabled: pasteText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(FullHitButtonStyle())
                 .disabled(pasteText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             }
         }
@@ -692,7 +692,7 @@ struct ScanView: View {
                             .stroke(Theme.line, lineWidth: 1)
                     )
             }
-            .buttonStyle(.plain)
+            .buttonStyle(FullHitButtonStyle())
         }
         .padding(16)
         .background(Theme.card)
@@ -771,28 +771,28 @@ struct ScanView: View {
                     } label: {
                         primaryButtonLabel("重新拍配料表", disabled: false)
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(FullHitButtonStyle())
                     Button {
                         cameraPurpose = .startPhoto
                         showCamera = true
                     } label: {
                         ghostButtonLabel("改用拍照识别")
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(FullHitButtonStyle())
                 case .link:
                     Button {
                         resetToEntry(panel: .link)
                     } label: {
                         primaryButtonLabel("重新贴链接", disabled: false)
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(FullHitButtonStyle())
                     Button {
                         cameraPurpose = .startPhoto
                         showCamera = true
                     } label: {
                         ghostButtonLabel("改用拍照识别")
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(FullHitButtonStyle())
                 case .photo:
                     Button {
                         cameraPurpose = .startPhoto
@@ -800,7 +800,7 @@ struct ScanView: View {
                     } label: {
                         primaryButtonLabel("重新拍一张", disabled: false)
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(FullHitButtonStyle())
                     PhotosPicker(
                         selection: $retryPickerItems,
                         maxSelectionCount: 6,
@@ -815,6 +815,7 @@ struct ScanView: View {
                 .font(.system(size: 14, weight: .medium))
                 .foregroundStyle(Theme.muted)
                 .padding(.top, 6)
+                .contentShape(Rectangle())
             }
             .padding(.horizontal, 16)
             .padding(.bottom, 28)

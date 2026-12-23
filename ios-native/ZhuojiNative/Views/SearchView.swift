@@ -130,7 +130,7 @@ struct SearchView: View {
                                                 .background(Theme.card)
                                                 .clipShape(Capsule())
                                         }
-                                        .buttonStyle(.plain)
+                                        .buttonStyle(FullHitButtonStyle())
                                     }
                                 }
                                 .frame(maxWidth: .infinity)
@@ -141,7 +141,7 @@ struct SearchView: View {
                                         NavigationLink(value: recipe) {
                                             RecipeCard(recipe: recipe)
                                         }
-                                        .buttonStyle(.plain)
+                                        .buttonStyle(FullHitButtonStyle())
                                     }
                                 }
                                 .padding(.top, 10)
@@ -190,7 +190,7 @@ struct SearchView: View {
                             .font(.system(size: 16))
                             .foregroundStyle(Theme.muted.opacity(0.6))
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(FullHitButtonStyle())
                 }
             }
             .padding(.horizontal, 14)
@@ -233,7 +233,7 @@ struct SearchView: View {
                 .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
                 .shadow(color: on ? Color.black.opacity(0.10) : Color.clear, radius: 2, x: 0, y: 1)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(FullHitButtonStyle())
     }
 
     private func load() async {
@@ -264,7 +264,7 @@ struct FlowingTagLayout: View {
                         .clipShape(Capsule())
                         .overlay(Capsule().stroke(Theme.line, lineWidth: 1))
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(FullHitButtonStyle())
             }
         }
     }

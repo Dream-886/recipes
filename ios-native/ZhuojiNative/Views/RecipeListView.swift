@@ -275,7 +275,7 @@ struct RecipeListView: View {
                 NavigationLink(value: target) {
                     recommendCardContent(rec)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(FullHitButtonStyle())
             } else {
                 Button {
                     let type = rec.actionType ?? "none"
@@ -288,7 +288,7 @@ struct RecipeListView: View {
                 } label: {
                     recommendCardContent(rec)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(FullHitButtonStyle())
             }
         }
     }
@@ -452,7 +452,7 @@ struct RecipeListView: View {
                         .background(Theme.accent)
                         .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(FullHitButtonStyle())
                     Button {
                         editorTarget = EditorTarget(draft: RecipeDraft())
                     } label: {
@@ -465,7 +465,7 @@ struct RecipeListView: View {
                             .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                             .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(Theme.line, lineWidth: 1))
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(FullHitButtonStyle())
                 } else {
                     Button {
                         selectedTag = ""
@@ -479,7 +479,7 @@ struct RecipeListView: View {
                             .clipShape(Capsule())
                             .overlay(Capsule().stroke(Theme.line, lineWidth: 1))
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(FullHitButtonStyle())
                 }
             }
             .frame(maxWidth: .infinity)

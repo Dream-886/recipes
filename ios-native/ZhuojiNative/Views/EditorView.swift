@@ -149,7 +149,7 @@ struct EditorView: View {
                         } label: {
                             addTile(icon: "camera", text: "拍照")
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(FullHitButtonStyle())
                     }
                 }
                 .padding(.vertical, 2)
@@ -237,6 +237,7 @@ struct EditorView: View {
                 .background(Theme.card)
                 .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                 .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(Theme.line, lineWidth: 1))
+                .contentShape(Rectangle())
             }
         }
     }
@@ -252,7 +253,7 @@ struct EditorView: View {
                 .clipShape(Capsule())
                 .overlay(Capsule().stroke(selected ? Color.clear : Theme.line, lineWidth: 1))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(FullHitButtonStyle())
     }
 
     private func toggleTag(_ tag: String) {
@@ -389,7 +390,7 @@ struct EditorView: View {
                     .stroke(Theme.line, style: StrokeStyle(lineWidth: 1, dash: [4, 3]))
             )
         }
-        .buttonStyle(.plain)
+        .buttonStyle(FullHitButtonStyle())
     }
 
     private func save() {

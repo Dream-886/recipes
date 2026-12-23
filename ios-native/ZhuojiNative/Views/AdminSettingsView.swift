@@ -67,7 +67,7 @@ struct AdminSettingsHubView: View {
             .frame(height: 52)
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(FullHitButtonStyle())
     }
 }
 
@@ -134,7 +134,7 @@ struct AppearanceSettingsView: View {
                                     .frame(height: 48)
                                     .contentShape(Rectangle())
                                 }
-                                .buttonStyle(.plain)
+                                .buttonStyle(FullHitButtonStyle())
                                 if index < skinOptions.count - 1 {
                                     Rectangle().fill(Theme.line).frame(height: 1).padding(.leading, 14)
                                 }
@@ -181,7 +181,7 @@ struct AppearanceSettingsView: View {
                                     .frame(height: 56)
                                     .contentShape(Rectangle())
                                 }
-                                .buttonStyle(.plain)
+                                .buttonStyle(FullHitButtonStyle())
                                 if index < ShareStyleTheme.all.count - 1 {
                                     Rectangle().fill(Theme.line).frame(height: 1).padding(.leading, 14)
                                 }
@@ -237,6 +237,7 @@ struct AppearanceSettingsView: View {
                     shareStyle = value
                     auth.shareStyle = value
                 }
+                ToastCenter.shared.show("已保存")
             } catch let error as APIClient.APIError {
                 errorText = error.message
             } catch {
@@ -299,7 +300,7 @@ struct AccountSettingsView: View {
                                     .frame(height: 48)
                                     .contentShape(Rectangle())
                                 }
-                                .buttonStyle(.plain)
+                                .buttonStyle(FullHitButtonStyle())
                                 if index < regModes.count - 1 {
                                     Rectangle().fill(Theme.line).frame(height: 1).padding(.leading, 14)
                                 }
@@ -328,6 +329,7 @@ struct AccountSettingsView: View {
                                 .frame(height: 46)
                                 .background(Theme.accent)
                                 .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                                .contentShape(Rectangle())
                                 .disabled(busy)
                             }
                         } else {
@@ -340,6 +342,7 @@ struct AccountSettingsView: View {
                             .frame(height: 46)
                             .background(Theme.accent)
                             .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                            .contentShape(Rectangle())
                             .disabled(busy)
                         }
                     }
@@ -369,7 +372,7 @@ struct AccountSettingsView: View {
                                             .font(.system(size: 14))
                                             .foregroundStyle(Theme.danger)
                                     }
-                                    .buttonStyle(.plain)
+                                    .buttonStyle(FullHitButtonStyle())
                                     .disabled(busy)
                                 }
                                 .padding(.horizontal, 14)
@@ -401,6 +404,7 @@ struct AccountSettingsView: View {
                         .frame(height: 46)
                         .background(Theme.accent)
                         .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                        .contentShape(Rectangle())
                         .disabled(busy || newTitle.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                     }
                 }
@@ -450,10 +454,7 @@ struct AccountSettingsView: View {
                 )
                 regMode = res.regMode ?? regMode
                 regCode = res.regCode ?? regCode
-                statusText = "已保存"
-                DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
-                    if statusText == "已保存" { statusText = "" }
-                }
+                ToastCenter.shared.show("已保存")
             } catch let error as APIClient.APIError {
                 errorText = error.message
             } catch {
@@ -666,6 +667,7 @@ struct AISettingsView: View {
                 .frame(height: 34)
                 .background(Theme.paperDeep)
                 .clipShape(Capsule())
+                .contentShape(Rectangle())
                 .disabled(quotaBusy)
             }
             .padding(.horizontal, 14)
@@ -777,6 +779,7 @@ struct AISettingsView: View {
             .frame(height: 46)
             .background(Theme.accent)
             .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .contentShape(Rectangle())
             .disabled(savingLimits)
         }
     }
@@ -830,7 +833,7 @@ struct AISettingsView: View {
                                 .background(on ? Theme.card : Color.clear)
                                 .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(FullHitButtonStyle())
                         .disabled(busy || coverRunning || on)
                     }
                 }
@@ -882,6 +885,7 @@ struct AISettingsView: View {
                         .frame(height: 36)
                         .background(Theme.paperDeep)
                         .clipShape(Capsule())
+                        .contentShape(Rectangle())
                         Text(coverNote)
                             .font(.system(size: 12))
                             .foregroundStyle(Theme.muted)
@@ -895,6 +899,7 @@ struct AISettingsView: View {
                         .frame(height: 36)
                         .background(((covers?.missing ?? 0) > 0 && aiCoverEnabled && !busy) ? Theme.accent : Theme.muted.opacity(0.45))
                         .clipShape(Capsule())
+                        .contentShape(Rectangle())
                         .disabled(!((covers?.missing ?? 0) > 0 && aiCoverEnabled && !busy))
                     }
                     Spacer()
@@ -932,6 +937,7 @@ struct AISettingsView: View {
                             .frame(height: 30)
                             .background(Theme.paperDeep)
                             .clipShape(Capsule())
+                            .contentShape(Rectangle())
                             .disabled(coverRunning || !aiCoverEnabled || busy)
                         }
                         .padding(.horizontal, 14)
@@ -958,7 +964,7 @@ struct AISettingsView: View {
                 .background(on ? Theme.card : Color.clear)
                 .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(FullHitButtonStyle())
         .disabled(busy || coverRunning || on)
     }
 
@@ -1150,10 +1156,7 @@ struct AISettingsView: View {
     }
 
     private func flash(_ text: String) {
-        statusText = text
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
-            if statusText == text { statusText = "" }
-        }
+        ToastCenter.shared.show(text)
     }
 }
 
@@ -1220,12 +1223,12 @@ private struct SlideImagePicker: View {
                         .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
                         .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(Theme.line, lineWidth: 1))
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(FullHitButtonStyle())
                 if !image.isEmpty {
                     Button("移除") { image = "" }
                         .font(.system(size: 12))
                         .foregroundStyle(Theme.danger)
-                        .buttonStyle(.plain)
+                        .buttonStyle(FullHitButtonStyle())
                 }
                 Spacer()
                 if uploading {
@@ -1356,6 +1359,7 @@ struct ContentSettingsView: View {
                         .frame(height: 46)
                         .background(Theme.accent)
                         .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                        .contentShape(Rectangle())
                         .disabled(busy || bodyText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                         Button("清除公告") {
                             clearNotice()
@@ -1367,6 +1371,7 @@ struct ContentSettingsView: View {
                         .background(Theme.card)
                         .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                         .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(Theme.line, lineWidth: 1))
+                        .contentShape(Rectangle())
                         .disabled(busy)
                     }
                     Button("推送给所有用户") {
@@ -1378,6 +1383,7 @@ struct ContentSettingsView: View {
                     .frame(height: 40)
                     .background(Theme.accent)
                     .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    .contentShape(Rectangle())
                     .disabled(busy)
 
                     siteConfigSection
@@ -1459,6 +1465,7 @@ struct ContentSettingsView: View {
             .frame(height: 46)
             .background(Theme.accent)
             .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .contentShape(Rectangle())
             .disabled(savingConfig)
         }
     }
@@ -1569,10 +1576,7 @@ struct ContentSettingsView: View {
             do {
                 let res: SiteConfigSaveResponse = try await APIClient.shared.post("/api/admin/site/config", body: body)
                 if res.siteConfig != nil {
-                    statusText = "运营配置已保存"
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
-                        if statusText == "运营配置已保存" { statusText = "" }
-                    }
+                    ToastCenter.shared.show("运营配置已保存")
                 }
             } catch let error as APIClient.APIError {
                 errorText = error.message
@@ -1591,7 +1595,7 @@ struct ContentSettingsView: View {
             do {
                 let res: NoticeResponse = try await APIClient.shared.post("/api/admin/notice/push", body: ["title": title.trimmingCharacters(in: .whitespacesAndNewlines), "body": bodyText.trimmingCharacters(in: .whitespacesAndNewlines)])
                 notice = res.notice
-                statusText = "公告已推送到所有用户的通知中心"
+                ToastCenter.shared.show("公告已推送到所有用户的通知中心")
             } catch let error as APIClient.APIError {
                 errorText = error.message
             } catch {
@@ -1617,10 +1621,7 @@ struct ContentSettingsView: View {
                 notice = res.notice
                 title = ""
                 bodyText = ""
-                statusText = "公告已发布"
-                DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
-                    if statusText == "公告已发布" { statusText = "" }
-                }
+                ToastCenter.shared.show("公告已发布")
             } catch let error as APIClient.APIError {
                 errorText = error.message
             } catch {
@@ -1638,7 +1639,7 @@ struct ContentSettingsView: View {
             do {
                 let res: NoticeResponse = try await APIClient.shared.delete("/api/admin/notice")
                 notice = res.notice
-                statusText = "公告已清除"
+                ToastCenter.shared.show("公告已清除")
             } catch let error as APIClient.APIError {
                 errorText = error.message
             } catch {
@@ -1697,7 +1698,7 @@ struct CarouselSettingsView: View {
                                     }
                                     .font(.system(size: 12))
                                     .foregroundStyle(Theme.danger)
-                                    .buttonStyle(.plain)
+                                    .buttonStyle(FullHitButtonStyle())
                                 }
                                 Button {
                                     pushSlide(slide)
@@ -1711,7 +1712,7 @@ struct CarouselSettingsView: View {
                                         .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
                                         .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(Theme.line, lineWidth: 1))
                                 }
-                                .buttonStyle(.plain)
+                                .buttonStyle(FullHitButtonStyle())
                                 .disabled(pushingId != "")
                                 SlideImagePicker(image: $slide.image)
                                 configField { TextField("顶部小标签（如 本周活动）", text: $slide.tag) }
@@ -1742,7 +1743,7 @@ struct CarouselSettingsView: View {
                                 .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                                 .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(Theme.line, lineWidth: 1))
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(FullHitButtonStyle())
                         .disabled(slides.count >= 5)
                         Text("点击轮播图会打开活动介绍页，不会跳到菜谱或外部链接。")
                             .font(.system(size: 12))
@@ -1756,6 +1757,7 @@ struct CarouselSettingsView: View {
                         .frame(height: 46)
                         .background(Theme.accent)
                         .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                        .contentShape(Rectangle())
                         .disabled(saving)
                     }
                 }
@@ -1799,7 +1801,7 @@ struct CarouselSettingsView: View {
         Task { @MainActor in
             do {
                 let _: OkResponse = try await APIClient.shared.post("/api/admin/carousel/push", body: ["id": slide.id])
-                statusText = "已推送到所有用户的通知中心"
+                ToastCenter.shared.show("已推送到所有用户的通知中心")
             } catch let error as APIClient.APIError {
                 errorText = error.message
             } catch {
@@ -1818,10 +1820,7 @@ struct CarouselSettingsView: View {
             do {
                 let saved = try await APIClient.shared.saveAdminCarousel(slides.map { $0.payload })
                 slides = saved.map { EditableCarouselSlide($0) }
-                statusText = "轮播配置已保存"
-                DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
-                    if statusText == "轮播配置已保存" { statusText = "" }
-                }
+                ToastCenter.shared.show("轮播配置已保存")
             } catch let error as APIClient.APIError {
                 errorText = error.message
             } catch {
@@ -1898,6 +1897,7 @@ struct UpdateSettingsView: View {
                     .frame(height: 46)
                     .background(Theme.accent)
                     .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    .contentShape(Rectangle())
                     .disabled(saving)
                 }
                 .padding(16)
@@ -1956,10 +1956,7 @@ struct UpdateSettingsView: View {
                     androidUrl = u.androidUrl ?? ""
                     iosUrl = u.iosUrl ?? ""
                 }
-                statusText = "版本更新配置已保存"
-                DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
-                    if statusText == "版本更新配置已保存" { statusText = "" }
-                }
+                ToastCenter.shared.show("版本更新配置已保存")
             } catch let error as APIClient.APIError {
                 errorText = error.message
             } catch {

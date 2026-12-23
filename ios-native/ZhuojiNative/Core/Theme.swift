@@ -311,7 +311,16 @@ struct PressableButtonStyle: ButtonStyle {
     var scale: CGFloat = 0.985
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
+            .contentShape(Rectangle())
             .scaleEffect(configuration.isPressed && !Motion.reduce ? scale : 1)
             .animation(Motion.press, value: configuration.isPressed)
+    }
+}
+
+/// 与 .plain 一样不改变外观，但把整块按钮区域都纳入点击范围，避免只有文字能点。
+struct FullHitButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .contentShape(Rectangle())
     }
 }

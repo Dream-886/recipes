@@ -58,7 +58,7 @@ struct RecipeCard: View {
                                         .foregroundStyle(Theme.muted.opacity(0.5))
                                 }
                             }
-                            .buttonStyle(.plain)
+                            .buttonStyle(FullHitButtonStyle())
                         } else {
                             Text(recipe.authorName)
                                 .font(.system(size: 12))

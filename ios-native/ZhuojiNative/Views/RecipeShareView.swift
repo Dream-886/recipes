@@ -53,7 +53,7 @@ struct RecipeShareView: View {
                         .background(image == nil ? Theme.muted.opacity(0.45) : Theme.accent)
                         .clipShape(RoundedRectangle(cornerRadius: 15, style: .continuous))
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(FullHitButtonStyle())
                     .disabled(image == nil)
                     HStack(spacing: 10) {
                         Button {
@@ -70,7 +70,7 @@ struct RecipeShareView: View {
                                 .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
                                 .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(Theme.line, lineWidth: 1))
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(FullHitButtonStyle())
                         .disabled(image == nil)
                         Button {
                             UIPasteboard.general.string = recipeShareText(recipe)
@@ -85,7 +85,7 @@ struct RecipeShareView: View {
                                 .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
                                 .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(Theme.line, lineWidth: 1))
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(FullHitButtonStyle())
                     }
                 }
                 .padding(16)
