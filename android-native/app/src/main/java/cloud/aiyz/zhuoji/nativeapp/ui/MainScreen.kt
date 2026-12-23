@@ -118,12 +118,24 @@ fun MainScreen(
         delay(30)
         cardsShown = true
     }
-    LaunchedEffect(tab) { if (!visitedTabs.contains(tab)) visitedTabs = visitedTabs + tab }
+    suspend fun refreshSiteConfig() {
+        try {
+            val cfg = parseSiteConfig(Api.get("/api/site/config").optJSONObject("siteConfig"))
+            if (cfg != null) siteConfig = cfg
+        } catch (_: Exception) {}
+    }
+    LaunchedEffect(tab) {
+        if (!visitedTabs.contains(tab)) visitedTabs = visitedTabs + tab
+        if (tab == 1) refreshSiteConfig()
+    }
     LaunchedEffect(reloadKey) { if (reloadKey > 0) load() }
     LaunchedEffect(Unit) {
         while (true) {
             delay(3000)
-            if (tab == 1) load()
+            if (tab == 1) {
+                load()
+                refreshSiteConfig()
+            }
             AuthStore.refreshUnread()
         }
     }

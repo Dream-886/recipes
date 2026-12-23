@@ -392,7 +392,7 @@ function pending_gate(array $user): void {
 // 原生端更新配置：后台 settings.app_update 可覆盖默认值。
 function app_update_default(): array {
     return [
-        'latest' => '2.0.9',
+        'latest' => '2.0.10',
         'min' => '2.0.0',
         'force' => false,
         'notes' => [

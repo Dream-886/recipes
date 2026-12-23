@@ -1709,7 +1709,8 @@ struct CarouselSettingsView: View {
                                 .font(.system(size: 13))
                                 .foregroundStyle(Theme.muted)
                         }
-                        ForEach($slides) { $slide in
+                        ForEach(slides) { slide in
+                            let b = slideBinding(slide.id)
                             VStack(alignment: .leading, spacing: 10) {
                                 HStack(spacing: 8) {
                                     Text("轮播图")
@@ -1719,15 +1720,17 @@ struct CarouselSettingsView: View {
                                     Text(slide.enabled ? "启用" : "停用")
                                         .font(.system(size: 12))
                                         .foregroundStyle(Theme.muted)
-                                    Toggle("", isOn: $slide.enabled)
+                                    Toggle("", isOn: b.enabled)
                                         .labelsHidden()
                                         .tint(Theme.accent)
                                     Button {
                                         slides.removeAll { $0.id == slide.id }
                                     } label: {
                                         Text("删除")
-                                            .font(.system(size: 12))
+                                            .font(.system(size: 12, weight: .medium))
                                             .foregroundStyle(Theme.danger)
+                                            .padding(.horizontal, 8)
+                                            .frame(height: 28)
                                             .contentShape(Rectangle())
                                     }
                                     .buttonStyle(FullHitButtonStyle())
@@ -1743,14 +1746,15 @@ struct CarouselSettingsView: View {
                                         .background(Theme.card)
                                         .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
                                         .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(Theme.line, lineWidth: 1))
+                                        .contentShape(Rectangle())
                                 }
                                 .buttonStyle(FullHitButtonStyle())
                                 .disabled(pushingId != "")
-                                SlideImagePicker(image: $slide.image)
-                                configField { TextField("顶部小标签（如 本周活动）", text: $slide.tag) }
-                                configField { TextField("主标题（如 暖冬下饭季）", text: $slide.title) }
-                                configField { TextField("副标题（如 精选 12 道热菜）", text: $slide.subtitle) }
-                                TextEditor(text: $slide.content)
+                                SlideImagePicker(image: b.image)
+                                configField { TextField("顶部小标签（如 本周活动）", text: b.tag) }
+                                configField { TextField("主标题（如 暖冬下饭季）", text: b.title) }
+                                configField { TextField("副标题（如 精选 12 道热菜）", text: b.subtitle) }
+                                TextEditor(text: b.content)
                                     .font(.system(size: 14))
                                     .scrollContentBackground(.hidden)
                                     .frame(minHeight: 120)
@@ -1758,6 +1762,7 @@ struct CarouselSettingsView: View {
                                     .background(Theme.card)
                                     .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                                     .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(Theme.line, lineWidth: 1))
+                                    .contentShape(Rectangle())
                             }
                             .warmCard(radius: 18, padding: 14)
                         }
@@ -1825,6 +1830,17 @@ struct CarouselSettingsView: View {
             errorText = "轮播配置加载失败"
         }
         loading = false
+    }
+
+    private func slideBinding(_ id: String) -> Binding<EditableCarouselSlide> {
+        Binding(
+            get: { slides.first(where: { $0.id == id }) ?? EditableCarouselSlide(id: id) },
+            set: { newValue in
+                if let idx = slides.firstIndex(where: { $0.id == id }) {
+                    slides[idx] = newValue
+                }
+            }
+        )
     }
 
     private func pushSlide(_ slide: EditableCarouselSlide) {

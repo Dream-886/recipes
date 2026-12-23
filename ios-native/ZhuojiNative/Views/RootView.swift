@@ -75,6 +75,7 @@ func withinTimeWindow(_ startAt: Double?, _ endAt: Double?) -> Bool {
 struct MainTabView: View {
     @EnvironmentObject private var auth: AuthStore
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.scenePhase) private var scenePhase
 
     @State private var tab = 0
     @State private var mineHideDock = false
@@ -160,6 +161,16 @@ struct MainTabView: View {
             await auth.reloadSkin()
             await loadStartupContent()
         }
+        .task {
+            while !Task.isCancelled {
+                try? await Task.sleep(nanoseconds: 4_000_000_000)
+                if Task.isCancelled { break }
+                await refreshSiteConfig()
+            }
+        }
+        .onChange(of: scenePhase) { phase in
+            if phase == .active { Task { await refreshSiteConfig() } }
+        }
         .sheet(item: $notice) { item in
             NoticeSheetView(notice: item) {
                 Task { @MainActor in
@@ -200,6 +211,13 @@ struct MainTabView: View {
                     activeActivity = ActiveActivityItem(id: id, activity: act)
                 }
             }
+        }
+    }
+
+    private func refreshSiteConfig() async {
+        guard TokenStore.shared.hasToken else { return }
+        if let res: SiteConfigResponse = try? await APIClient.shared.get("/api/site/config") {
+            siteConfig = res.siteConfig
         }
     }
 

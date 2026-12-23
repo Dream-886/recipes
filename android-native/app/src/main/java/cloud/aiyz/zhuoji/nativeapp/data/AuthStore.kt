@@ -286,6 +286,10 @@ object PasteParser {
 
 data class ChangelogEntry(val version: String, val time: String, val items: List<String>)
 val CHANGELOG = listOf(
+    ChangelogEntry("2.0.10", "2026-12-23", listOf(
+        "修复广场轮播图启用/停用开关不生效：主 App 自动刷新后台轮播配置，无需重启。",
+        "修复删除轮播图时可能出现的异常。"
+    )),
     ChangelogEntry("2.0.9", "2026-12-23", listOf(
         "彻底修复管理员后台与主 App 按钮只有文字可点的问题：点击整块按钮都能生效。"
     )),

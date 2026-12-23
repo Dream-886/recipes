@@ -9,6 +9,14 @@ struct ChangelogEntry: Identifiable {
 
 let ZHUOJI_CHANGELOG: [ChangelogEntry] = [
     ChangelogEntry(
+        version: "2.0.10",
+        time: "2026-12-23 16:00",
+        items: [
+            "修复广场轮播图启用/停用开关不生效：主 App 会自动刷新后台轮播配置，无需重启。",
+            "修复管理员后台删除轮播图时闪退的问题。"
+        ]
+    ),
+    ChangelogEntry(
         version: "2.0.9",
         time: "2026-12-23 15:00",
         items: [
