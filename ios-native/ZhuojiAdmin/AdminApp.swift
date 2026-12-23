@@ -32,11 +32,14 @@ struct AdminRootView: View {
                         AdminView()
                             .toolbar {
                                 ToolbarItem(placement: .topBarLeading) {
-                                    Button("退出") {
+                                    Button {
                                         Task { await auth.logout() }
+                                    } label: {
+                                        Text("退出")
+                                            .font(.system(size: 14, weight: .medium))
+                                            .foregroundStyle(Theme.accent)
+                                            .contentShape(Rectangle())
                                     }
-                                    .font(.system(size: 14, weight: .medium))
-                                    .foregroundStyle(Theme.accent)
                                 }
                             }
                     }
@@ -53,16 +56,18 @@ struct AdminRootView: View {
                             .foregroundStyle(Theme.muted)
                             .multilineTextAlignment(.center)
                             .padding(.horizontal, 30)
-                        Button("退出登录") {
+                        Button {
                             Task { await auth.logout() }
+                        } label: {
+                            Text("退出登录")
+                                .font(.system(size: 14, weight: .semibold))
+                                .foregroundStyle(Theme.onAccent)
+                                .padding(.horizontal, 22)
+                                .frame(height: 42)
+                                .background(Theme.accent)
+                                .clipShape(RoundedRectangle(cornerRadius: 13, style: .continuous))
+                                .contentShape(Rectangle())
                         }
-                        .font(.system(size: 14, weight: .semibold))
-                        .foregroundStyle(Theme.onAccent)
-                        .padding(.horizontal, 22)
-                        .frame(height: 42)
-                        .background(Theme.accent)
-                        .clipShape(RoundedRectangle(cornerRadius: 13, style: .continuous))
-                        .contentShape(Rectangle())
                         .buttonStyle(FullHitButtonStyle())
                     }
                 }

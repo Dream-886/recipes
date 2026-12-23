@@ -224,20 +224,22 @@ struct EditorView: View {
                 inputBox {
                     TextField("自定义标签", text: $customTag)
                 }
-                Button("添加") {
+                Button {
                     let value = customTag.trimmingCharacters(in: .whitespacesAndNewlines)
                     customTag = ""
                     guard !value.isEmpty else { return }
                     if !draft.tags.contains(value) { draft.tags.append(value) }
+                } label: {
+                    Text("添加")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(Theme.accent)
+                        .padding(.horizontal, 14)
+                        .frame(height: 44)
+                        .background(Theme.card)
+                        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(Theme.line, lineWidth: 1))
+                        .contentShape(Rectangle())
                 }
-                .font(.system(size: 13, weight: .semibold))
-                .foregroundStyle(Theme.accent)
-                .padding(.horizontal, 14)
-                .frame(height: 44)
-                .background(Theme.card)
-                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(Theme.line, lineWidth: 1))
-                .contentShape(Rectangle())
             }
         }
     }

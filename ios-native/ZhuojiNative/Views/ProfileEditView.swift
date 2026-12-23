@@ -44,11 +44,14 @@ struct ProfileEditView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .confirmationAction) {
-                Button(saving ? "保存中" : "保存") {
+                Button {
                     save()
+                } label: {
+                    Text(saving ? "保存中" : "保存")
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(Theme.accent)
+                        .contentShape(Rectangle())
                 }
-                .font(.system(size: 15, weight: .semibold))
-                .foregroundStyle(Theme.accent)
                 .disabled(saving)
             }
         }
@@ -200,25 +203,33 @@ struct ProfileEditView: View {
                             .background(Theme.card)
                             .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
                             .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(Theme.line, lineWidth: 1))
-                        Button(codeSending ? "发送中…" : (codeSent ? "重新获取" : "获取验证码")) { sendBindCode() }
-                            .font(.system(size: 13, weight: .semibold))
-                            .foregroundStyle(Theme.onAccent)
-                            .padding(.horizontal, 12)
-                            .frame(height: 48)
-                            .background(Theme.accent)
-                            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                        .contentShape(Rectangle())
-                            .disabled(codeSending)
+                        Button {
+                            sendBindCode()
+                        } label: {
+                            Text(codeSending ? "发送中…" : (codeSent ? "重新获取" : "获取验证码"))
+                                .font(.system(size: 13, weight: .semibold))
+                                .foregroundStyle(Theme.onAccent)
+                                .padding(.horizontal, 12)
+                                .frame(height: 48)
+                                .background(Theme.accent)
+                                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                                .contentShape(Rectangle())
+                        }
+                        .disabled(codeSending)
                     }
-                    Button(binding ? "绑定中…" : "绑定手机号") { bindPhone() }
-                        .font(.system(size: 14, weight: .semibold))
-                        .foregroundStyle(Theme.onAccent)
-                        .frame(maxWidth: .infinity)
-                        .frame(height: 46)
-                        .background(Theme.accent)
-                        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-                    .contentShape(Rectangle())
-                        .disabled(binding)
+                    Button {
+                        bindPhone()
+                    } label: {
+                        Text(binding ? "绑定中…" : "绑定手机号")
+                            .font(.system(size: 14, weight: .semibold))
+                            .foregroundStyle(Theme.onAccent)
+                            .frame(maxWidth: .infinity)
+                            .frame(height: 46)
+                            .background(Theme.accent)
+                            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                            .contentShape(Rectangle())
+                    }
+                    .disabled(binding)
                 }
             }
         }

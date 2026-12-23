@@ -831,19 +831,23 @@ struct AdminView: View {
     private func actionButton(_ title: String, style: ReportActionStyle, action: @escaping () -> Void) -> some View {
         let bg: Color = style == .danger ? Theme.danger : (style == .accent ? Theme.accent : Theme.card)
         let fg: Color = style == .normal ? Theme.ink : Theme.onAccent
-        Button(title, action: action)
-            .font(.system(size: 12, weight: .semibold))
-            .foregroundStyle(fg)
-            .frame(maxWidth: .infinity)
-            .frame(height: 38)
-            .background(bg)
-            .clipShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: 11, style: .continuous)
-                    .stroke(style == .normal ? Theme.line : Color.clear, lineWidth: 1)
-            )
-        .contentShape(Rectangle())
-            .buttonStyle(FullHitButtonStyle())
+        Button {
+            action()
+        } label: {
+            Text(title)
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(fg)
+                .frame(maxWidth: .infinity)
+                .frame(height: 38)
+                .background(bg)
+                .clipShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 11, style: .continuous)
+                        .stroke(style == .normal ? Theme.line : Color.clear, lineWidth: 1)
+                )
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(FullHitButtonStyle())
     }
 
     private func runAction(_ block: @escaping () async throws -> Void) {
@@ -968,9 +972,14 @@ struct AdminUserEditSheet: View {
             .navigationBarTitleDisplayMode(.inline)
                     .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("保存") { save() }
-                        .font(.system(size: 15, weight: .semibold))
-                        .foregroundStyle(Theme.accent)
+                    Button {
+                        save()
+                    } label: {
+                        Text("保存")
+                            .font(.system(size: 15, weight: .semibold))
+                            .foregroundStyle(Theme.accent)
+                            .contentShape(Rectangle())
+                    }
                 }
             }
             .task {

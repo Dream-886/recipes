@@ -220,40 +220,46 @@ struct FeedbackSettingsView: View {
                     .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
                     .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(Theme.line, lineWidth: 1))
                 HStack(spacing: 8) {
-                    Button("发送回复") {
+                    Button {
                         reply(item)
+                    } label: {
+                        Text("发送回复")
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(Theme.onAccent)
+                            .padding(.horizontal, 12)
+                            .frame(height: 32)
+                            .background(replyText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? Theme.muted.opacity(0.45) : Theme.accent)
+                            .clipShape(Capsule())
+                            .contentShape(Rectangle())
                     }
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(Theme.onAccent)
-                    .padding(.horizontal, 12)
-                    .frame(height: 32)
-                    .background(replyText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? Theme.muted.opacity(0.45) : Theme.accent)
-                    .clipShape(Capsule())
-                    .contentShape(Rectangle())
                     .buttonStyle(FullHitButtonStyle())
                     .disabled(busy || replyText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                    Button(item.isHandled ? "恢复未处理" : "标为已处理") {
+                    Button {
                         setStatus(item, status: item.isHandled ? 0 : 1)
+                    } label: {
+                        Text(item.isHandled ? "恢复未处理" : "标为已处理")
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(Theme.accent)
+                            .padding(.horizontal, 10)
+                            .frame(height: 30)
+                            .background(Theme.paperDeep)
+                            .clipShape(Capsule())
+                            .contentShape(Rectangle())
                     }
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(Theme.accent)
-                    .padding(.horizontal, 10)
-                    .frame(height: 30)
-                    .background(Theme.paperDeep)
-                    .clipShape(Capsule())
-                    .contentShape(Rectangle())
                     .buttonStyle(FullHitButtonStyle())
                     .disabled(busy)
-                    Button("删除") {
+                    Button {
                         delete(item)
+                    } label: {
+                        Text("删除")
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(Theme.danger)
+                            .padding(.horizontal, 10)
+                            .frame(height: 30)
+                            .background(Theme.paperDeep)
+                            .clipShape(Capsule())
+                            .contentShape(Rectangle())
                     }
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(Theme.danger)
-                    .padding(.horizontal, 10)
-                    .frame(height: 30)
-                    .background(Theme.paperDeep)
-                    .clipShape(Capsule())
-                    .contentShape(Rectangle())
                     .buttonStyle(FullHitButtonStyle())
                     .disabled(busy)
                     Spacer()

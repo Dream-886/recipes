@@ -286,6 +286,9 @@ object PasteParser {
 
 data class ChangelogEntry(val version: String, val time: String, val items: List<String>)
 val CHANGELOG = listOf(
+    ChangelogEntry("2.0.9", "2026-12-23", listOf(
+        "彻底修复管理员后台与主 App 按钮只有文字可点的问题：点击整块按钮都能生效。"
+    )),
     ChangelogEntry("2.0.8", "2026-12-23", listOf(
         "修复管理员后台按钮只有点到文字才生效的问题，按钮整块区域都可以点击。",
         "管理员后台的操作成功提示统一改成吐司提示。"

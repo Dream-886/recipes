@@ -62,15 +62,18 @@ struct LoginView: View {
                                         .keyboardType(.numberPad)
                                         .textContentType(.oneTimeCode)
                                 }
-                                Button(codeSending ? "发送中…" : (codeSent ? "重新获取" : "获取验证码")) {
+                                Button {
                                     sendPhoneCode()
+                                } label: {
+                                    Text(codeSending ? "发送中…" : (codeSent ? "重新获取" : "获取验证码"))
+                                        .font(.system(size: 13, weight: .semibold))
+                                        .foregroundStyle(Theme.onAccent)
+                                        .padding(.horizontal, 14)
+                                        .frame(height: 48)
+                                        .background(Theme.accent)
+                                        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                                        .contentShape(Rectangle())
                                 }
-                                .font(.system(size: 13, weight: .semibold))
-                                .foregroundStyle(Theme.onAccent)
-                                .padding(.horizontal, 14)
-                                .frame(height: 48)
-                                .background(Theme.accent)
-                                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                                 .disabled(codeSending)
                                 .padding(.top, 18)
                             }
@@ -136,14 +139,18 @@ struct LoginView: View {
                         .background(Theme.accent)
                         .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
                     }
+                    .contentShape(Rectangle())
                     .disabled(loading)
                     .padding(.top, 18)
 
-                    Button("用恢复码重设密码") {
+                    Button {
                         showRecover = true
+                    } label: {
+                        Text("用恢复码重设密码")
+                            .font(.system(size: 13, weight: .medium))
+                            .foregroundStyle(Theme.accent)
+                            .contentShape(Rectangle())
                     }
-                    .font(.system(size: 13, weight: .medium))
-                    .foregroundStyle(Theme.accent)
                     .padding(.top, 16)
 
                     if mode == .register {
@@ -357,6 +364,7 @@ struct RecoverView: View {
                         .background(Theme.accent)
                         .clipShape(RoundedRectangle(cornerRadius: 15, style: .continuous))
                     }
+                    .contentShape(Rectangle())
                     .disabled(loading)
                     .padding(.top, 6)
                     Spacer()

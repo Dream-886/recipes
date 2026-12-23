@@ -320,29 +320,33 @@ struct AccountSettingsView: View {
                                         .textInputAutocapitalization(.characters)
                                         .autocorrectionDisabled()
                                 }
-                                Button("保存") {
+                                Button {
                                     saveRegistration()
+                                } label: {
+                                    Text("保存")
+                                        .font(.system(size: 14, weight: .semibold))
+                                        .foregroundStyle(Theme.onAccent)
+                                        .padding(.horizontal, 18)
+                                        .frame(height: 46)
+                                        .background(Theme.accent)
+                                        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                                        .contentShape(Rectangle())
                                 }
-                                .font(.system(size: 14, weight: .semibold))
-                                .foregroundStyle(Theme.onAccent)
-                                .padding(.horizontal, 18)
-                                .frame(height: 46)
-                                .background(Theme.accent)
-                                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                                .contentShape(Rectangle())
                                 .disabled(busy)
                             }
                         } else {
-                            Button("保存注册方式") {
+                            Button {
                                 saveRegistration()
+                            } label: {
+                                Text("保存注册方式")
+                                    .font(.system(size: 14, weight: .semibold))
+                                    .foregroundStyle(Theme.onAccent)
+                                    .frame(maxWidth: .infinity)
+                                    .frame(height: 46)
+                                    .background(Theme.accent)
+                                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                                    .contentShape(Rectangle())
                             }
-                            .font(.system(size: 14, weight: .semibold))
-                            .foregroundStyle(Theme.onAccent)
-                            .frame(maxWidth: .infinity)
-                            .frame(height: 46)
-                            .background(Theme.accent)
-                            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                            .contentShape(Rectangle())
                             .disabled(busy)
                         }
                     }
@@ -395,16 +399,18 @@ struct AccountSettingsView: View {
                         Toggle("仅管理员可选", isOn: $newTitleAdminOnly)
                             .font(.system(size: 14))
                             .tint(Theme.accent)
-                        Button("添加称号") {
+                        Button {
                             addTitle()
+                        } label: {
+                            Text("添加称号")
+                                .font(.system(size: 14, weight: .semibold))
+                                .foregroundStyle(Theme.onAccent)
+                                .frame(maxWidth: .infinity)
+                                .frame(height: 46)
+                                .background(Theme.accent)
+                                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                                .contentShape(Rectangle())
                         }
-                        .font(.system(size: 14, weight: .semibold))
-                        .foregroundStyle(Theme.onAccent)
-                        .frame(maxWidth: .infinity)
-                        .frame(height: 46)
-                        .background(Theme.accent)
-                        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                        .contentShape(Rectangle())
                         .disabled(busy || newTitle.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                     }
                 }
@@ -658,16 +664,18 @@ struct AISettingsView: View {
                         .foregroundStyle(Theme.ink)
                 }
                 Spacer()
-                Button(quotaBusy ? "刷新中" : "刷新") {
+                Button {
                     Task { await loadQuota() }
+                } label: {
+                    Text(quotaBusy ? "刷新中" : "刷新")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(Theme.ink)
+                        .padding(.horizontal, 14)
+                        .frame(height: 34)
+                        .background(Theme.paperDeep)
+                        .clipShape(Capsule())
+                        .contentShape(Rectangle())
                 }
-                .font(.system(size: 13, weight: .semibold))
-                .foregroundStyle(Theme.ink)
-                .padding(.horizontal, 14)
-                .frame(height: 34)
-                .background(Theme.paperDeep)
-                .clipShape(Capsule())
-                .contentShape(Rectangle())
                 .disabled(quotaBusy)
             }
             .padding(.horizontal, 14)
@@ -770,16 +778,18 @@ struct AISettingsView: View {
                 RoundedRectangle(cornerRadius: 18, style: .continuous)
                     .stroke(Theme.line, lineWidth: 1)
             )
-            Button(savingLimits ? "保存中…" : "保存频率限制") {
+            Button {
                 saveLimits()
+            } label: {
+                Text(savingLimits ? "保存中…" : "保存频率限制")
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(Theme.onAccent)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 46)
+                    .background(Theme.accent)
+                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    .contentShape(Rectangle())
             }
-            .font(.system(size: 14, weight: .semibold))
-            .foregroundStyle(Theme.onAccent)
-            .frame(maxWidth: .infinity)
-            .frame(height: 46)
-            .background(Theme.accent)
-            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-            .contentShape(Rectangle())
             .disabled(savingLimits)
         }
     }
@@ -876,30 +886,34 @@ struct AISettingsView: View {
             VStack(alignment: .leading, spacing: 8) {
                 HStack(spacing: 10) {
                     if coverRunning {
-                        Button("停止") {
+                        Button {
                             coverCancelled = true
+                        } label: {
+                            Text("停止")
+                                .font(.system(size: 13, weight: .semibold))
+                                .foregroundStyle(Theme.ink)
+                                .padding(.horizontal, 14)
+                                .frame(height: 36)
+                                .background(Theme.paperDeep)
+                                .clipShape(Capsule())
+                                .contentShape(Rectangle())
                         }
-                        .font(.system(size: 13, weight: .semibold))
-                        .foregroundStyle(Theme.ink)
-                        .padding(.horizontal, 14)
-                        .frame(height: 36)
-                        .background(Theme.paperDeep)
-                        .clipShape(Capsule())
-                        .contentShape(Rectangle())
                         Text(coverNote)
                             .font(.system(size: 12))
                             .foregroundStyle(Theme.muted)
                     } else {
-                        Button("一键补齐") {
+                        Button {
                             fillMissingCovers()
+                        } label: {
+                            Text("一键补齐")
+                                .font(.system(size: 13, weight: .semibold))
+                                .foregroundStyle(Theme.onAccent)
+                                .padding(.horizontal, 16)
+                                .frame(height: 36)
+                                .background(((covers?.missing ?? 0) > 0 && aiCoverEnabled && !busy) ? Theme.accent : Theme.muted.opacity(0.45))
+                                .clipShape(Capsule())
+                                .contentShape(Rectangle())
                         }
-                        .font(.system(size: 13, weight: .semibold))
-                        .foregroundStyle(Theme.onAccent)
-                        .padding(.horizontal, 16)
-                        .frame(height: 36)
-                        .background(((covers?.missing ?? 0) > 0 && aiCoverEnabled && !busy) ? Theme.accent : Theme.muted.opacity(0.45))
-                        .clipShape(Capsule())
-                        .contentShape(Rectangle())
                         .disabled(!((covers?.missing ?? 0) > 0 && aiCoverEnabled && !busy))
                     }
                     Spacer()
@@ -928,16 +942,18 @@ struct AISettingsView: View {
                                 .frame(height: 20)
                                 .background(Theme.paperDeep)
                                 .clipShape(Capsule())
-                            Button(item.hasCover == true ? "重新生成" : "生成") {
+                            Button {
                                 regenerateCover(item)
+                            } label: {
+                                Text(item.hasCover == true ? "重新生成" : "生成")
+                                    .font(.system(size: 12, weight: .semibold))
+                                    .foregroundStyle(Theme.accent)
+                                    .padding(.horizontal, 10)
+                                    .frame(height: 30)
+                                    .background(Theme.paperDeep)
+                                    .clipShape(Capsule())
+                                    .contentShape(Rectangle())
                             }
-                            .font(.system(size: 12, weight: .semibold))
-                            .foregroundStyle(Theme.accent)
-                            .padding(.horizontal, 10)
-                            .frame(height: 30)
-                            .background(Theme.paperDeep)
-                            .clipShape(Capsule())
-                            .contentShape(Rectangle())
                             .disabled(coverRunning || !aiCoverEnabled || busy)
                         }
                         .padding(.horizontal, 14)
@@ -1225,10 +1241,15 @@ private struct SlideImagePicker: View {
                 }
                 .buttonStyle(FullHitButtonStyle())
                 if !image.isEmpty {
-                    Button("移除") { image = "" }
-                        .font(.system(size: 12))
-                        .foregroundStyle(Theme.danger)
-                        .buttonStyle(FullHitButtonStyle())
+                    Button {
+                        image = ""
+                    } label: {
+                        Text("移除")
+                            .font(.system(size: 12))
+                            .foregroundStyle(Theme.danger)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(FullHitButtonStyle())
                 }
                 Spacer()
                 if uploading {
@@ -1350,40 +1371,46 @@ struct ContentSettingsView: View {
                         .font(.system(size: 14))
                         .tint(Theme.accent)
                     HStack(spacing: 10) {
-                        Button("发布公告") {
+                        Button {
                             sendNotice()
+                        } label: {
+                            Text("发布公告")
+                                .font(.system(size: 14, weight: .semibold))
+                                .foregroundStyle(Theme.onAccent)
+                                .frame(maxWidth: .infinity)
+                                .frame(height: 46)
+                                .background(Theme.accent)
+                                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                                .contentShape(Rectangle())
                         }
-                        .font(.system(size: 14, weight: .semibold))
-                        .foregroundStyle(Theme.onAccent)
-                        .frame(maxWidth: .infinity)
-                        .frame(height: 46)
-                        .background(Theme.accent)
-                        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                        .contentShape(Rectangle())
                         .disabled(busy || bodyText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                        Button("清除公告") {
+                        Button {
                             clearNotice()
+                        } label: {
+                            Text("清除公告")
+                                .font(.system(size: 14, weight: .semibold))
+                                .foregroundStyle(Theme.danger)
+                                .frame(maxWidth: .infinity)
+                                .frame(height: 46)
+                                .background(Theme.card)
+                                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                                .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(Theme.line, lineWidth: 1))
+                                .contentShape(Rectangle())
                         }
-                        .font(.system(size: 14, weight: .semibold))
-                        .foregroundStyle(Theme.danger)
-                        .frame(maxWidth: .infinity)
-                        .frame(height: 46)
-                        .background(Theme.card)
-                        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(Theme.line, lineWidth: 1))
-                        .contentShape(Rectangle())
                         .disabled(busy)
                     }
-                    Button("推送给所有用户") {
+                    Button {
                         pushNotice()
+                    } label: {
+                        Text("推送给所有用户")
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundStyle(Theme.onAccent)
+                            .frame(maxWidth: .infinity)
+                            .frame(height: 40)
+                            .background(Theme.accent)
+                            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                            .contentShape(Rectangle())
                     }
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(Theme.onAccent)
-                    .frame(maxWidth: .infinity)
-                    .frame(height: 40)
-                    .background(Theme.accent)
-                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                    .contentShape(Rectangle())
                     .disabled(busy)
 
                     siteConfigSection
@@ -1456,16 +1483,18 @@ struct ContentSettingsView: View {
             }
             .warmCard(radius: 18, padding: 14)
 
-            Button(savingConfig ? "保存中…" : "保存运营配置") {
+            Button {
                 saveSiteConfig()
+            } label: {
+                Text(savingConfig ? "保存中…" : "保存运营配置")
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(Theme.onAccent)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 46)
+                    .background(Theme.accent)
+                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    .contentShape(Rectangle())
             }
-            .font(.system(size: 14, weight: .semibold))
-            .foregroundStyle(Theme.onAccent)
-            .frame(maxWidth: .infinity)
-            .frame(height: 46)
-            .background(Theme.accent)
-            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-            .contentShape(Rectangle())
             .disabled(savingConfig)
         }
     }
@@ -1693,11 +1722,14 @@ struct CarouselSettingsView: View {
                                     Toggle("", isOn: $slide.enabled)
                                         .labelsHidden()
                                         .tint(Theme.accent)
-                                    Button("删除") {
+                                    Button {
                                         slides.removeAll { $0.id == slide.id }
+                                    } label: {
+                                        Text("删除")
+                                            .font(.system(size: 12))
+                                            .foregroundStyle(Theme.danger)
+                                            .contentShape(Rectangle())
                                     }
-                                    .font(.system(size: 12))
-                                    .foregroundStyle(Theme.danger)
                                     .buttonStyle(FullHitButtonStyle())
                                 }
                                 Button {
@@ -1748,16 +1780,18 @@ struct CarouselSettingsView: View {
                         Text("点击轮播图会打开活动介绍页，不会跳到菜谱或外部链接。")
                             .font(.system(size: 12))
                             .foregroundStyle(Theme.muted)
-                        Button(saving ? "保存中…" : "保存轮播配置") {
+                        Button {
                             save()
+                        } label: {
+                            Text(saving ? "保存中…" : "保存轮播配置")
+                                .font(.system(size: 14, weight: .semibold))
+                                .foregroundStyle(Theme.onAccent)
+                                .frame(maxWidth: .infinity)
+                                .frame(height: 46)
+                                .background(Theme.accent)
+                                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                                .contentShape(Rectangle())
                         }
-                        .font(.system(size: 14, weight: .semibold))
-                        .foregroundStyle(Theme.onAccent)
-                        .frame(maxWidth: .infinity)
-                        .frame(height: 46)
-                        .background(Theme.accent)
-                        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                        .contentShape(Rectangle())
                         .disabled(saving)
                     }
                 }
@@ -1888,16 +1922,18 @@ struct UpdateSettingsView: View {
                     Text("iOS 只会显示普通更新提示，强制更新只对 Android 生效。")
                         .font(.system(size: 12))
                         .foregroundStyle(Theme.muted)
-                    Button(saving ? "保存中…" : "保存更新配置") {
+                    Button {
                         save()
+                    } label: {
+                        Text(saving ? "保存中…" : "保存更新配置")
+                            .font(.system(size: 14, weight: .semibold))
+                            .foregroundStyle(Theme.onAccent)
+                            .frame(maxWidth: .infinity)
+                            .frame(height: 46)
+                            .background(Theme.accent)
+                            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                            .contentShape(Rectangle())
                     }
-                    .font(.system(size: 14, weight: .semibold))
-                    .foregroundStyle(Theme.onAccent)
-                    .frame(maxWidth: .infinity)
-                    .frame(height: 46)
-                    .background(Theme.accent)
-                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                    .contentShape(Rectangle())
                     .disabled(saving)
                 }
                 .padding(16)
