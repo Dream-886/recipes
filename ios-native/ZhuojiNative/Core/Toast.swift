@@ -36,7 +36,7 @@ struct ToastOverlayView: View {
                     .multilineTextAlignment(.center)
                     .padding(.horizontal, 16)
                     .padding(.vertical, 11)
-                    .background(Color.black.opacity(0.84), Capsule())
+                    .background(Color.black.opacity(0.84), in: Capsule())
                     .shadow(color: .black.opacity(0.18), radius: 10, x: 0, y: 4)
                     .padding(.horizontal, 24)
                     .padding(.bottom, 30)
