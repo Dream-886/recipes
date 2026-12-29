@@ -46,6 +46,7 @@ struct RecipeListView: View {
     @State private var path: [Recipe] = []
     @State private var cardsShown = false
     @State private var hasAnimatedCards = false
+    @State private var categoryRoute: CategoryRoute?
 
     var body: some View {
         NavigationStack(path: $path) {
@@ -64,13 +65,11 @@ struct RecipeListView: View {
                                     onOpenSlide: { activitySlide = $0 }
                                 )
                             }
-                            SquareRankingView(
-                                recipes: squareRecipes,
-                                onOpenRecipe: { path.append($0) },
-                                onOpenAuthor: { viewedUserId = $0 }
-                            )
+                            SquareCategoryGrid(recipes: squareRecipes) { tile in
+                                categoryRoute = CategoryRoute(title: tile.title, tags: tile.tags)
+                            }
                         }
-                        if !tagList.isEmpty {
+                        if scope == .mine && !tagList.isEmpty {
                             tagChips
                         }
                         content
@@ -118,6 +117,15 @@ struct RecipeListView: View {
                     .toolbar(.visible, for: .navigationBar)
                 }
             }
+            .navigationDestination(isPresented: Binding(
+                get: { categoryRoute != nil },
+                set: { if !$0 { categoryRoute = nil } }
+            )) {
+                if let route = categoryRoute {
+                    CategoryRecipesView(route: route, recipes: squareRecipes)
+                        .toolbar(.visible, for: .navigationBar)
+                }
+            }
             .navigationDestination(isPresented: $showScan) {
                 ScanView { draft in
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) {
@@ -154,6 +162,7 @@ struct RecipeListView: View {
             .onChange(of: viewedUserId) { _ in syncDockVisibility() }
             .onChange(of: showScan) { _ in syncDockVisibility() }
             .onChange(of: editorTarget != nil) { _ in syncDockVisibility() }
+            .onChange(of: categoryRoute != nil) { _ in syncDockVisibility() }
             .onChange(of: reloadToken) { _ in
                 Task { await load() }
             }
@@ -397,7 +406,7 @@ struct RecipeListView: View {
     // MARK: - 列表内容
 
     private var filtered: [Recipe] {
-        guard !selectedTag.isEmpty else { return scopeRecipes }
+        guard scope == .mine, !selectedTag.isEmpty else { return scopeRecipes }
         return scopeRecipes.filter { $0.tags.contains(selectedTag) }
     }
 
@@ -537,6 +546,6 @@ struct RecipeListView: View {
     }
 
     private func syncDockVisibility() {
-        hideDock = !path.isEmpty || showProfile || showNotifications || viewedUserId != nil || showScan || editorTarget != nil
+        hideDock = !path.isEmpty || showProfile || showNotifications || viewedUserId != nil || showScan || editorTarget != nil || categoryRoute != nil
     }
 }

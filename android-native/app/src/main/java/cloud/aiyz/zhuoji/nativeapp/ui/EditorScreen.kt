@@ -31,8 +31,6 @@ import androidx.compose.ui.unit.sp
 import cloud.aiyz.zhuoji.nativeapp.data.*
 import kotlinx.coroutines.launch
 
-private val editorPresetTags = listOf("家常", "快手", "荤菜", "素菜", "汤羹", "主食", "甜品", "凉菜", "早餐", "宴客")
-
 @Composable
 fun EditorScreen(draft: RecipeDraft, onBack: () -> Unit, onSaved: () -> Unit) {
     val skin = LocalSkin.current
@@ -41,8 +39,7 @@ fun EditorScreen(draft: RecipeDraft, onBack: () -> Unit, onSaved: () -> Unit) {
     var time by remember { mutableStateOf(draft.time) }
     var servings by remember { mutableStateOf(draft.servings) }
     var notes by remember { mutableStateOf(draft.notes) }
-    var tags by remember { mutableStateOf(draft.tags.toList()) }
-    var customTag by remember { mutableStateOf("") }
+    var tags by remember { mutableStateOf(RecipeCategory.normalize(draft.tags, draft.title, draft.ingredients, draft.steps)) }
     var ingredients by remember { mutableStateOf(draft.ingredients.map { it.copy() }.ifEmpty { mutableListOf(Ingredient()) }) }
     var steps by remember { mutableStateOf(draft.steps.toList().ifEmpty { listOf("") }) }
     var imageIds by remember { mutableStateOf(draft.imageIds.toList()) }
@@ -176,16 +173,16 @@ fun EditorScreen(draft: RecipeDraft, onBack: () -> Unit, onSaved: () -> Unit) {
                         }
                     }
 
-                    // 标签
+                    // 标签（只能是统一分类）
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        SectionTitle("标签")
+                        SectionTitle("分类标签")
                         Row(
                             Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            (editorPresetTags + tags.filter { it !in editorPresetTags }).forEach { tag ->
+                            RecipeCategory.all.forEach { tag ->
                                 val on = tags.contains(tag)
-                                PressBox(onClick = { tags = if (on) tags - tag else tags + tag }, pressedScale = 0.96f) {
+                                PressBox(onClick = { tags = listOf(tag) }, pressedScale = 0.96f) {
                                     Box(
                                         Modifier.height(32.dp).background(if (on) skin.accent else skin.card, CircleShape)
                                             .border(1.dp, if (on) Color.Transparent else skin.line, CircleShape)
@@ -195,19 +192,6 @@ fun EditorScreen(draft: RecipeDraft, onBack: () -> Unit, onSaved: () -> Unit) {
                                         Text(tag, color = if (on) Color.White else skin.ink, fontSize = 13.sp, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal)
                                     }
                                 }
-                            }
-                        }
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            EditorInput(value = customTag, onValueChange = { customTag = it }, placeholder = "自定义标签", modifier = Modifier.weight(1f))
-                            PressBox(onClick = {
-                                val value = customTag.trim()
-                                customTag = ""
-                                if (value.isNotEmpty() && !tags.contains(value)) tags = tags + value
-                            }, pressedScale = 0.96f) {
-                                Box(
-                                    Modifier.height(44.dp).background(skin.card, RoundedCornerShape(12.dp)).border(1.dp, skin.line, RoundedCornerShape(12.dp)).padding(horizontal = 14.dp),
-                                    contentAlignment = Alignment.Center
-                                ) { Text("添加", color = skin.accent, fontSize = 13.sp, fontWeight = FontWeight.SemiBold) }
                             }
                         }
                     }

@@ -288,6 +288,8 @@ private fun RecipeListPage(
     val pageScope = rememberCoroutineScope()
     var refreshing by remember { mutableStateOf(false) }
     var activitySlide by remember { mutableStateOf<CarouselSlide?>(null) }
+    var activeCategory by remember { mutableStateOf<RecipeCategory.Tile?>(null) }
+    var categorySub by remember { mutableStateOf("") }
     val anim by animateFloatAsState(
         targetValue = if (active) 1f else 0f,
         animationSpec = tween(260, easing = CubicBezierEasing(0.25f, 0.8f, 0.25f, 1f)),
@@ -299,7 +301,14 @@ private fun RecipeListPage(
         pool.forEach { r -> r.tags.filter { it.isNotBlank() }.forEach { counts[it] = (counts[it] ?: 0) + 1 } }
         counts.entries.sortedWith(compareByDescending<Map.Entry<String, Int>> { it.value }.thenBy { it.key }).take(12).map { it.key }
     }
-    val filtered = remember(pool, selectedTag) { if (selectedTag.isBlank()) pool else pool.filter { it.tags.contains(selectedTag) } }
+    val categoryRows = remember(pool, activeCategory, categorySub) {
+        val cat = activeCategory
+        if (scope == 1 && cat != null) pool.filter { r -> if (categorySub.isNotBlank()) r.tags.contains(categorySub) else cat.tags.any { r.tags.contains(it) } } else emptyList()
+    }
+    val filtered = remember(pool, selectedTag, activeCategory) {
+        if (scope == 1 && activeCategory != null) categoryRows
+        else if (selectedTag.isBlank()) pool else pool.filter { it.tags.contains(selectedTag) }
+    }
     val rec = siteConfig?.recommend?.takeIf { it.enabled && withinWindow(it.startAt, it.endAt) && (it.title.isNotBlank() || it.text.isNotBlank()) }
 
     Box(
@@ -395,21 +404,60 @@ private fun RecipeListPage(
                 }
             }
 
-            // 广场顶部：活动轮播（后台配置） + 本周热榜
-            if (scope == 1 && all.isNotEmpty()) {
+            // 广场顶部：活动轮播（后台配置） + 菜品分类两排瓷贴
+            if (scope == 1 && all.isNotEmpty() && activeCategory == null) {
                 val slides = siteConfig?.carousel.orEmpty().filter { it.enabled }
                 if (slides.isNotEmpty()) {
                     item(key = "square-carousel") {
                         SquareCarousel(slides = slides, onOpenSlide = { activitySlide = it })
                     }
                 }
-                item(key = "square-ranking") {
-                    SquareRanking(recipes = pool, onOpenRecipe = onOpenDetail, onOpenAuthor = onOpenUser)
+                item(key = "square-categories") {
+                    SquareCategoryGrid(recipes = pool, onSelect = { activeCategory = it; categorySub = "" })
                 }
             }
 
-            // 标签筛选
-            if (tagList.isNotEmpty()) {
+            // 分类页导航条（点进某个分类后显示）
+            if (scope == 1 && activeCategory != null) {
+                val cat = activeCategory!!
+                item(key = "category-nav") {
+                    Row(Modifier.fillMaxWidth().padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        PressBox(onClick = { activeCategory = null; categorySub = "" }, pressedScale = 0.96f) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text("‹", color = skin.ink, fontSize = 22.sp, fontWeight = FontWeight.Medium)
+                                Text("广场", color = skin.ink, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                            }
+                        }
+                        Text(cat.title, color = skin.ink, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold, fontFamily = FontFamily.Serif)
+                        Spacer(Modifier.weight(1f))
+                        Text("${filtered.size} 道", color = skin.muted, fontSize = 12.sp)
+                    }
+                }
+                if (cat.tags.size > 1) {
+                    item(key = "category-sub") {
+                        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            val options = listOf("" to "全部") + cat.tags.map { it to it }
+                            options.forEach { (value, label) ->
+                                val on = categorySub == value
+                                val total = if (value.isBlank()) pool.count { r -> cat.tags.any { r.tags.contains(it) } } else pool.count { r -> r.tags.contains(value) }
+                                PressBox(onClick = { categorySub = value }, pressedScale = 0.96f) {
+                                    Box(
+                                        Modifier.height(32.dp).background(if (on) skin.accent else skin.card, CircleShape)
+                                            .border(1.dp, if (on) Color.Transparent else skin.line, CircleShape)
+                                            .padding(horizontal = 13.dp),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text("$label $total", color = if (on) Color.White else skin.ink, fontSize = 13.sp, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 标签筛选（仅我的菜谱）
+            if (scope == 0 && tagList.isNotEmpty()) {
                 item(key = "tags") {
                     Row(
                         Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(vertical = 1.dp, horizontal = 0.dp),
@@ -454,7 +502,7 @@ private fun RecipeListPage(
                 filtered.isEmpty() -> item(key = "empty") {
                     Column(Modifier.fillMaxWidth().padding(top = 60.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)) {
                         Text(
-                            if (scope == 0 && mineCount == 0) "你还没有加过菜谱" else if (scope == 1 && squareCount == 0) "广场还没有新菜谱" else if (selectedTag.isEmpty()) "没有找到这个分类的菜谱" else "没有找到「$selectedTag」的菜谱",
+                            if (scope == 0 && mineCount == 0) "你还没有加过菜谱" else if (scope == 1 && squareCount == 0) "广场还没有新菜谱" else if (scope == 1 && activeCategory != null) "这个分类下暂时没有菜谱" else if (selectedTag.isEmpty()) "没有找到这个分类的菜谱" else "没有找到「$selectedTag」的菜谱",
                             color = skin.ink, fontSize = 17.sp, fontWeight = FontWeight.SemiBold
                         )
                         if (scope == 0 && mineCount == 0) {
@@ -474,7 +522,7 @@ private fun RecipeListPage(
                                 ) { Text("手动新建", color = skin.ink, fontSize = 14.sp, fontWeight = FontWeight.Medium) }
                             }
                         } else {
-                            PressBox(onClick = { onSelectTag(selectedTag) }, pressedScale = 0.985f) {
+                            PressBox(onClick = { if (scope == 1) { activeCategory = null } else { onSelectTag(selectedTag) } }, pressedScale = 0.985f) {
                                 Box(
                                     Modifier.height(40.dp).background(skin.card, CircleShape).border(1.dp, skin.line, CircleShape).padding(horizontal = 16.dp),
                                     contentAlignment = Alignment.Center

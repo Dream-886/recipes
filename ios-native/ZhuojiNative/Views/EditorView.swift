@@ -7,8 +7,6 @@ struct EditorTarget: Identifiable {
     var draft: RecipeDraft
 }
 
-private let editorPresetTags = ["家常", "快手", "荤菜", "素菜", "汤羹", "主食", "甜品", "凉菜", "早餐", "宴客"]
-
 struct EditorView: View {
     @Environment(\.dismiss) private var dismiss
 
@@ -18,12 +16,13 @@ struct EditorView: View {
     @State private var errorText = ""
     @State private var pickerItems: [PhotosPickerItem] = []
     @State private var showCamera = false
-    @State private var customTag = ""
 
     let onSaved: () -> Void
 
     init(draft: RecipeDraft, onSaved: @escaping () -> Void = {}) {
-        _draft = State(initialValue: draft)
+        var normalized = draft
+        normalized.tags = RecipeCategory.normalize(tags: draft.tags, title: draft.title, ingredients: draft.ingredients, steps: draft.steps)
+        _draft = State(initialValue: normalized)
         self.onSaved = onSaved
     }
 
@@ -205,40 +204,14 @@ struct EditorView: View {
 
     private var tagsSection: some View {
         VStack(alignment: .leading, spacing: 10) {
-            SectionTitle("标签")
+            SectionTitle("分类标签")
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
-                    ForEach(editorPresetTags, id: \.self) { tag in
+                    ForEach(RecipeCategory.all, id: \.self) { tag in
                         tagChip(tag, selected: draft.tags.contains(tag)) {
-                            toggleTag(tag)
+                            selectTag(tag)
                         }
                     }
-                    ForEach(draft.tags.filter { !editorPresetTags.contains($0) }, id: \.self) { tag in
-                        tagChip(tag, selected: true) {
-                            toggleTag(tag)
-                        }
-                    }
-                }
-            }
-            HStack(spacing: 8) {
-                inputBox {
-                    TextField("自定义标签", text: $customTag)
-                }
-                Button {
-                    let value = customTag.trimmingCharacters(in: .whitespacesAndNewlines)
-                    customTag = ""
-                    guard !value.isEmpty else { return }
-                    if !draft.tags.contains(value) { draft.tags.append(value) }
-                } label: {
-                    Text("添加")
-                        .font(.system(size: 13, weight: .semibold))
-                        .foregroundStyle(Theme.accent)
-                        .padding(.horizontal, 14)
-                        .frame(height: 44)
-                        .background(Theme.card)
-                        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(Theme.line, lineWidth: 1))
-                        .contentShape(Rectangle())
                 }
             }
         }
@@ -258,12 +231,8 @@ struct EditorView: View {
         .buttonStyle(FullHitButtonStyle())
     }
 
-    private func toggleTag(_ tag: String) {
-        if let index = draft.tags.firstIndex(of: tag) {
-            draft.tags.remove(at: index)
-        } else {
-            draft.tags.append(tag)
-        }
+    private func selectTag(_ tag: String) {
+        draft.tags = [tag]
     }
 
     private var ingredientsSection: some View {

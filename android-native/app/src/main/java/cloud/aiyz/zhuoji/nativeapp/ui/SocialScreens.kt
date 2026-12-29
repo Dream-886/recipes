@@ -497,6 +497,37 @@ fun ActivityDetailDialog(slide: CarouselSlide, onDismiss: () -> Unit) {
 }
 
 @Composable
+fun SquareCategoryGrid(recipes: List<Recipe>, onSelect: (RecipeCategory.Tile) -> Unit) {
+    val skin = LocalSkin.current
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text("菜品分类", color = skin.ink, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(horizontal = 2.dp))
+        RecipeCategory.tiles.chunked(5).forEach { rowTiles ->
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                rowTiles.forEach { tile ->
+                    val count = recipes.count { r -> tile.tags.any { r.tags.contains(it) } }
+                    PressBox(onClick = { onSelect(tile) }, modifier = Modifier.weight(1f), pressedScale = 0.97f) {
+                        Column(
+                            Modifier.fillMaxWidth().background(skin.card, RoundedCornerShape(12.dp))
+                                .border(1.dp, skin.cardStroke, RoundedCornerShape(12.dp))
+                                .padding(vertical = 6.dp, horizontal = 2.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(3.dp)
+                        ) {
+                            Box(Modifier.size(24.dp).background(skin.accentSoft, CircleShape), contentAlignment = Alignment.Center) {
+                                Text(tile.char, color = skin.accent, fontSize = 12.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Serif)
+                            }
+                            Text(tile.title, color = skin.ink, fontSize = if (tile.id == "酱料半成品") 9.5.sp else 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text("$count 道", color = skin.muted, fontSize = 9.5.sp, maxLines = 1)
+                        }
+                    }
+                }
+                repeat(5 - rowTiles.size) { Spacer(Modifier.weight(1f)) }
+            }
+        }
+    }
+}
+
+@Composable
 fun SquareRanking(recipes: List<Recipe>, onOpenRecipe: (Recipe) -> Unit, onOpenAuthor: (String) -> Unit) {
     val skin = LocalSkin.current
     var showAll by remember { mutableStateOf(false) }

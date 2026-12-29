@@ -286,6 +286,11 @@ object PasteParser {
 
 data class ChangelogEntry(val version: String, val time: String, val items: List<String>)
 val CHANGELOG = listOf(
+    ChangelogEntry("2.0.11", "2026-12-30", listOf(
+        "广场改版：移除本周热榜，原位置放两排菜品分类（热菜、凉菜、面点、小吃、甜点、西餐、汤羹、饮品、酱料半成品），点进分类直接看该分类菜谱。",
+        "全库菜谱标签统一改为分类标签；新建/编辑菜谱只能从统一分类里选择，AI 识别、反推和解析的菜谱会自动判断并选好分类标签。",
+        "「酱料半成品」分类内可切换查看全部、酱料或半成品。"
+    )),
     ChangelogEntry("2.0.10", "2026-12-23", listOf(
         "修复广场轮播图启用/停用开关不生效：主 App 自动刷新后台轮播配置，无需重启。",
         "修复删除轮播图时可能出现的异常。"
