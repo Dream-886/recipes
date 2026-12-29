@@ -81,6 +81,7 @@ fun MainScreen(
     var activity by remember { mutableStateOf<SiteActivity?>(null) }
     var cardsShown by remember { mutableStateOf(false) }
     var visitedTabs by remember { mutableStateOf(setOf(0)) }
+    var squareCategoryOpen by remember { mutableStateOf(false) }
     val uriHandler = LocalUriHandler.current
     val mineListState = rememberLazyListState()
     val squareListState = rememberLazyListState()
@@ -204,11 +205,12 @@ fun MainScreen(
                     onGoSquare = { tab = 1 },
                     onOpenRecipeById = { id -> all.firstOrNull { it.id == id }?.let(onOpenDetail) },
                     onOpenUrl = { if (it.startsWith("http://") || it.startsWith("https://")) uriHandler.openUri(it) },
-                    onRefresh = { load() }
+                    onRefresh = { load() },
+                    onCategoryActiveChange = { squareCategoryOpen = it }
                 )
 
-                // 底栏胶囊 + 搜索圆钮（搜索打开时隐藏）
-                if (!searchOpen) {
+                // 底栏胶囊 + 搜索圆钮（搜索打开、或广场点进分类时隐藏）
+                if (!searchOpen && !(tab == 1 && squareCategoryOpen)) {
                     WxDock(
                         active = activeScope,
                         onSelect = { tab = it },
@@ -282,7 +284,8 @@ private fun RecipeListPage(
     onGoSquare: () -> Unit,
     onOpenRecipeById: (String) -> Unit,
     onOpenUrl: (String) -> Unit,
-    onRefresh: suspend () -> Unit
+    onRefresh: suspend () -> Unit,
+    onCategoryActiveChange: (Boolean) -> Unit = {}
 ) {
     val skin = LocalSkin.current
     val pageScope = rememberCoroutineScope()
@@ -290,6 +293,9 @@ private fun RecipeListPage(
     var activitySlide by remember { mutableStateOf<CarouselSlide?>(null) }
     var activeCategory by remember { mutableStateOf<RecipeCategory.Tile?>(null) }
     var categorySub by remember { mutableStateOf("") }
+    LaunchedEffect(scope == 1, activeCategory != null) {
+        if (scope == 1) onCategoryActiveChange(activeCategory != null)
+    }
     val anim by animateFloatAsState(
         targetValue = if (active) 1f else 0f,
         animationSpec = tween(260, easing = CubicBezierEasing(0.25f, 0.8f, 0.25f, 1f)),
@@ -305,7 +311,7 @@ private fun RecipeListPage(
         val cat = activeCategory
         if (scope == 1 && cat != null) pool.filter { r -> if (categorySub.isNotBlank()) r.tags.contains(categorySub) else cat.tags.any { r.tags.contains(it) } } else emptyList()
     }
-    val filtered = remember(pool, selectedTag, activeCategory) {
+    val filtered = remember(pool, selectedTag, activeCategory, categorySub) {
         if (scope == 1 && activeCategory != null) categoryRows
         else if (selectedTag.isBlank()) pool else pool.filter { it.tags.contains(selectedTag) }
     }
@@ -330,8 +336,8 @@ private fun RecipeListPage(
             contentPadding = PaddingValues(top = 8.dp, bottom = 108.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            // 顶部标题与按钮
-            item(key = "header") {
+            // 顶部标题与按钮（点进分类后隐藏，由分类导航行代替）
+            if (!(scope == 1 && activeCategory != null)) item(key = "header") {
                 Row(Modifier.fillMaxWidth().padding(top = 2.dp, bottom = 2.dp), verticalAlignment = Alignment.Top) {
                     Text(
                         if (scope == 0) "我的菜谱" else "广场",

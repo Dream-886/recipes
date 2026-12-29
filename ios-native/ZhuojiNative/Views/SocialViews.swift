@@ -220,7 +220,12 @@ struct UserProfileView: View {
                                 .padding(.horizontal, 2)
                             VStack(spacing: 12) {
                                 ForEach(recipes) { recipe in
-                                    NavigationLink(value: recipe) {
+                                    NavigationLink {
+                                        RecipeDetailView(recipe: recipe) {
+                                            Task { await load() }
+                                        }
+                                        .toolbar(.visible, for: .navigationBar)
+                                    } label: {
                                         RecipeCard(recipe: recipe)
                                     }
                                     .buttonStyle(PressableButtonStyle())

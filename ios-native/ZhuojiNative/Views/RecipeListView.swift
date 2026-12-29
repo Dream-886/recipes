@@ -43,10 +43,9 @@ struct RecipeListView: View {
     @State private var showNotifications = false
     @State private var viewedUserId: String?
     @State private var activitySlide: CarouselSlide?
-    @State private var path: [Recipe] = []
+    @State private var path = NavigationPath()
     @State private var cardsShown = false
     @State private var hasAnimatedCards = false
-    @State private var categoryRoute: CategoryRoute?
 
     var body: some View {
         NavigationStack(path: $path) {
@@ -66,7 +65,7 @@ struct RecipeListView: View {
                                 )
                             }
                             SquareCategoryGrid(recipes: squareRecipes) { tile in
-                                categoryRoute = CategoryRoute(title: tile.title, tags: tile.tags)
+                                path.append(CategoryRoute(title: tile.title, tags: tile.tags))
                             }
                         }
                         if scope == .mine && !tagList.isEmpty {
@@ -117,14 +116,9 @@ struct RecipeListView: View {
                     .toolbar(.visible, for: .navigationBar)
                 }
             }
-            .navigationDestination(isPresented: Binding(
-                get: { categoryRoute != nil },
-                set: { if !$0 { categoryRoute = nil } }
-            )) {
-                if let route = categoryRoute {
-                    CategoryRecipesView(route: route, recipes: squareRecipes)
-                        .toolbar(.visible, for: .navigationBar)
-                }
+            .navigationDestination(for: CategoryRoute.self) { route in
+                CategoryRecipesView(route: route, recipes: squareRecipes)
+                    .toolbar(.visible, for: .navigationBar)
             }
             .navigationDestination(isPresented: $showScan) {
                 ScanView { draft in
@@ -162,7 +156,6 @@ struct RecipeListView: View {
             .onChange(of: viewedUserId) { _ in syncDockVisibility() }
             .onChange(of: showScan) { _ in syncDockVisibility() }
             .onChange(of: editorTarget != nil) { _ in syncDockVisibility() }
-            .onChange(of: categoryRoute != nil) { _ in syncDockVisibility() }
             .onChange(of: reloadToken) { _ in
                 Task { await load() }
             }
@@ -546,6 +539,6 @@ struct RecipeListView: View {
     }
 
     private func syncDockVisibility() {
-        hideDock = !path.isEmpty || showProfile || showNotifications || viewedUserId != nil || showScan || editorTarget != nil || categoryRoute != nil
+        hideDock = !path.isEmpty || showProfile || showNotifications || viewedUserId != nil || showScan || editorTarget != nil
     }
 }

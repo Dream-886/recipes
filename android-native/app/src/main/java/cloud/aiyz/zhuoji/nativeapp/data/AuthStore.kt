@@ -286,6 +286,10 @@ object PasteParser {
 
 data class ChangelogEntry(val version: String, val time: String, val items: List<String>)
 val CHANGELOG = listOf(
+    ChangelogEntry("2.0.12", "2026-12-30", listOf(
+        "修复「酱料半成品」分类里切换全部/酱料/半成品时列表不刷新的问题。",
+        "广场点进分类后隐藏顶部大标题和底栏，界面与 iOS 端保持一致。"
+    )),
     ChangelogEntry("2.0.11", "2026-12-30", listOf(
         "广场改版：移除本周热榜，原位置放两排菜品分类（热菜、凉菜、面点、小吃、甜点、西餐、汤羹、饮品、酱料半成品），点进分类直接看该分类菜谱。",
         "全库菜谱标签统一改为分类标签；新建/编辑菜谱只能从统一分类里选择，AI 识别、反推和解析的菜谱会自动判断并选好分类标签。",

@@ -9,6 +9,14 @@ struct ChangelogEntry: Identifiable {
 
 let ZHUOJI_CHANGELOG: [ChangelogEntry] = [
     ChangelogEntry(
+        version: "2.0.12",
+        time: "2026-12-30 15:00",
+        items: [
+            "修复广场点进分类后再点菜谱时又会弹回分类列表的问题：现在直接进入菜谱详情，返回可回到该分类列表，再返回广场。",
+            "修复从别人主页点开菜谱返回时可能重复弹出主页的问题。"
+        ]
+    ),
+    ChangelogEntry(
         version: "2.0.11",
         time: "2026-12-30 14:30",
         items: [
