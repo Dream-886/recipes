@@ -307,7 +307,19 @@ fun DetailScreen(
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         SectionTitle("食材", "${recipe.ingredients.size} 种")
                         Column(Modifier.fillMaxWidth().lineCard(skin, 18.dp)) {
-                            recipe.ingredients.forEachIndexed { index, item ->
+                            val sections = IngredientGroup.grouped(recipe.ingredients)
+                            sections.forEachIndexed { sectionIdx, section ->
+                                Row(
+                                    Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, top = 11.dp, bottom = 5.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(section.title, color = skin.accent, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                                    Spacer(Modifier.weight(1f))
+                                    Text("${section.items.size} 种", color = skin.muted, fontSize = 11.sp)
+                                }
+                                section.items.forEachIndexed { pos, entry ->
+                                val index = entry.index
+                                val item = entry.ingredient
                                 val shown = scaled?.ingredients?.getOrNull(index)
                                 val amount = shown?.amount ?: item.amount
                                 val byTaste = shown?.note == "按口味加"
@@ -353,8 +365,12 @@ fun DetailScreen(
                                         }
                                     }
                                 }
-                                if (index < recipe.ingredients.size - 1) {
+                                if (pos < section.items.size - 1) {
                                     HorizontalDivider(color = skin.line, thickness = 1.dp, modifier = Modifier.padding(start = 14.dp))
+                                }
+                                }
+                                if (sectionIdx < sections.size - 1) {
+                                    HorizontalDivider(color = skin.line, thickness = 1.dp)
                                 }
                             }
                         }

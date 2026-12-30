@@ -75,7 +75,7 @@ data class ApiUser(
 
 data class UserStats(val mine: Int = 0, val total: Int = 0)
 
-data class Ingredient(val name: String = "", val amount: String = "")
+data class Ingredient(val name: String = "", val amount: String = "", val group: String = "")
 
 data class Recipe(
     val id: String = "",
@@ -178,7 +178,7 @@ fun parseStats(o: JSONObject?): UserStats? {
     return UserStats(mine = o.i("mine"), total = o.i("total"))
 }
 
-fun parseIngredient(o: JSONObject): Ingredient = Ingredient(o.s("name"), o.s("amount"))
+fun parseIngredient(o: JSONObject): Ingredient { val g = o.s("group"); return Ingredient(o.s("name"), o.s("amount"), if (IngredientGroup.isValid(g)) g else "") }
 
 fun parseRecipe(o: JSONObject): Recipe = Recipe(
     id = o.s("id"),
@@ -479,7 +479,7 @@ object Api {
         post("/api/ai/formula", JSONObject().put("images", JSONArray(images.map { JSONObject().put("image", it).put("mime", "image/jpeg") })).put("version", version), 130)
 
     suspend fun saveRecipe(draft: RecipeDraft, createdAt: Double? = null): Recipe? {
-        val ings = JSONArray(draft.ingredients.filter { it.name.isNotBlank() }.map { JSONObject().put("name", it.name.trim()).put("amount", it.amount.trim()) })
+        val ings = JSONArray(IngredientGroup.normalize(draft.ingredients).filter { it.name.isNotBlank() }.map { JSONObject().put("name", it.name.trim()).put("amount", it.amount.trim()).put("group", it.group) })
         val steps = JSONArray(draft.steps.filter { it.isNotBlank() })
         val tags = JSONArray(draft.tags.filter { it.isNotBlank() })
         val ids = JSONArray(draft.imageIds)
@@ -501,7 +501,7 @@ object Api {
         val id = UUID.randomUUID().toString()
         val body = JSONObject()
             .put("id", id).put("title", recipe.title)
-            .put("ingredients", JSONArray(recipe.ingredients.map { JSONObject().put("name", it.name).put("amount", it.amount) }))
+            .put("ingredients", JSONArray(recipe.ingredients.map { JSONObject().put("name", it.name).put("amount", it.amount).put("group", it.group) }))
             .put("steps", JSONArray(recipe.steps)).put("tags", JSONArray(recipe.tags))
             .put("notes", recipe.notes).put("servings", recipe.servings).put("time", recipe.time)
             .put("imageIds", JSONArray(recipe.imageIds)).put("aiCover", recipe.aiCover)

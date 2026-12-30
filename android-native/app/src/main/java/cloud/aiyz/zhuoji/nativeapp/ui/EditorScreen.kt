@@ -75,7 +75,7 @@ fun EditorScreen(draft: RecipeDraft, onBack: () -> Unit, onSaved: () -> Unit) {
                     servings = servings.trim(),
                     time = time.trim(),
                     tags = tags.map { it.trim() }.filter { it.isNotEmpty() }.distinct().toMutableList(),
-                    ingredients = ingredients.map { Ingredient(it.name.trim(), it.amount.trim()) }.filter { it.name.isNotEmpty() }.toMutableList(),
+                    ingredients = IngredientGroup.normalize(ingredients).map { Ingredient(it.name.trim(), it.amount.trim(), it.group) }.filter { it.name.isNotEmpty() }.toMutableList(),
                     steps = steps.map { it.trim() }.filter { it.isNotEmpty() }.toMutableList(),
                     notes = notes,
                     imageIds = (imageIds + uploaded).toMutableList(),
@@ -202,6 +202,18 @@ fun EditorScreen(draft: RecipeDraft, onBack: () -> Unit, onSaved: () -> Unit) {
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             ingredients.forEachIndexed { idx, ing ->
                                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    PressBox(onClick = {
+                                        val cur = IngredientGroup.effectiveGroup(ing)
+                                        val next = IngredientGroup.all[(IngredientGroup.all.indexOf(cur).coerceAtLeast(0) + 1) % IngredientGroup.all.size]
+                                        ingredients = ingredients.toMutableList().also { it[idx] = it[idx].copy(group = next) }
+                                    }, pressedScale = 0.93f) {
+                                        Box(
+                                            Modifier.height(32.dp).background(skin.deep, CircleShape).padding(horizontal = 8.dp),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Text(IngredientGroup.effectiveGroup(ing), color = skin.accent, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                                        }
+                                    }
                                     EditorInput(
                                         value = ing.name,
                                         onValueChange = { v -> ingredients = ingredients.toMutableList().also { it[idx] = it[idx].copy(name = v) } },
@@ -210,7 +222,7 @@ fun EditorScreen(draft: RecipeDraft, onBack: () -> Unit, onSaved: () -> Unit) {
                                     EditorInput(
                                         value = ing.amount,
                                         onValueChange = { v -> ingredients = ingredients.toMutableList().also { it[idx] = it[idx].copy(amount = v) } },
-                                        placeholder = "用量", modifier = Modifier.width(86.dp)
+                                        placeholder = "用量", modifier = Modifier.width(78.dp)
                                     )
                                     if (ingredients.size > 1) {
                                         PressBox(onClick = { ingredients = ingredients.filterIndexed { i, _ -> i != idx } }, modifier = Modifier.size(28.dp), pressedScale = 0.9f) {

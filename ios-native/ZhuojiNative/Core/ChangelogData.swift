@@ -9,6 +9,15 @@ struct ChangelogEntry: Identifiable {
 
 let ZHUOJI_CHANGELOG: [ChangelogEntry] = [
     ChangelogEntry(
+        version: "2.0.13",
+        time: "2026-12-30 16:45",
+        items: [
+            "详情页食材按「原料 / 辅料 / 调料」分组展示，每组显示数量。",
+            "新建、编辑菜谱时每样食材可点击分组标签在 原料 / 辅料 / 调料 之间切换，未手动选择时自动归类。",
+            "现有菜谱的食材已全部按规则自动归好组。"
+        ]
+    ),
+    ChangelogEntry(
         version: "2.0.12",
         time: "2026-12-30 15:00",
         items: [

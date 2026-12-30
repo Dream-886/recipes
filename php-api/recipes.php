@@ -6,7 +6,7 @@ function to_recipe(array $row): array {
     return [
         'id' => $row['id'],
         'title' => $row['title'],
-        'ingredients' => parse_json_val($row['ingredients'], []),
+        'ingredients' => recipe_normalize_ingredients(parse_json_val($row['ingredients'], [])),
         'steps' => parse_json_val($row['steps'], []),
         'tags' => parse_json_val($row['tags'], []),
         'notes' => $row['notes'] ?? '',
@@ -79,6 +79,78 @@ function recipe_normalize_tags($tags, string $title, array $ingredients = [], ar
     return ['热菜'];
 }
 
+
+const RECIPE_INGREDIENT_GROUPS = ['原料','辅料','调料'];
+
+/** 按食材名称自动归类到 原料 / 辅料 / 调料。 */
+function recipe_ingredient_group(string $name): string {
+    $n = preg_replace('/\s+/u', '', trim($name));
+    if ($n === null || $n === '') return '调料';
+    $seasonExact = ['盐','精盐','细盐','海盐','糖','白糖','砂糖','绵白糖','冰糖','红糖','糖粉',
+        '味精','鸡精','鸡粉','鸡汁','味精鸡精','淀粉','生粉','芡粉','水淀粉','嫩肉粉','小苏打','泡打粉','碱面',
+        '料酒','黄酒','花雕酒','米酒','啤酒','白酒',
+        '生抽','老抽','酱油','味极鲜','蒸鱼豉油','美极鲜','辣鲜露','蚝油','鲍汁',
+        '醋','陈醋','白醋','米醋','香醋',
+        '豆瓣酱','郫县豆瓣','豆瓣','豆豉','甜面酱','黄豆酱','面酱','腐乳','南乳汁','老干妈','火锅底料','底料','香水鱼料',
+        '剁椒','泡椒','泡姜','野山椒','酸辣椒','剁辣椒','辣椒酱','番茄酱','沙拉酱','蛋黄酱','芥末','蜂蜜','麦芽糖','糖浆','炼乳',
+        '芝麻','白芝麻','黑芝麻','花生酱','芝麻酱','花椒','麻椒','花椒面','花椒粉','花椒油','藤椒油','香油','芝麻油','红油','辣椒油',
+        '辣椒面','辣椒粉','刀口辣椒面','刀口辣椒','干辣椒','辣椒节','辣椒段','胡椒粉','胡椒','五香粉','十三香','孜然','咖喱','大料',
+        '八角','桂皮','香叶','草果','丁香','小茴香','甘草','陈皮','白扣','白蔻','砂仁','香砂','草蔻','肉蔻',
+        '色拉油','菜籽油','花生油','食用油','玉米油','大豆油','橄榄油','猪油','牛油','鸡油','葱油','蒜油',
+        '水','清水','开水','热水','温水','凉白开','高汤','鸡汤','骨汤','原汤','矿泉水',
+    ];
+    if (in_array($n, $seasonExact, true)) return '调料';
+    $last = mb_substr($n, -1);
+    if (in_array($last, ['油','酱','醋','盐','糖','精','酒'], true)) return '调料';
+    foreach (['花椒','胡椒','辣椒面','辣椒粉','干辣椒','刀口辣椒','豆瓣','豆豉','孜然','咖喱','五香粉','十三香','八角','桂皮','香叶','草果','丁香','小茴香','陈皮','甘草','砂仁','白蔻','白扣','淀粉','生粉','芡粉','嫩肉粉','小苏打','泡打粉','腐乳','南乳','芥末','蜂蜜','炼乳','火锅底料','底料','老干妈','蒸鱼豉油','蚝油','生抽','老抽','味极鲜','美极鲜','鸡精','味精','芝麻'] as $kw) {
+        if (strpos($n, $kw) !== false) return '调料';
+    }
+    $auxExact = ['葱','小葱','大葱','香葱','洋葱','葱花','葱段','葱白','葱结','姜','生姜','老姜','姜片','姜丝','姜末','姜沫','姜蓉','姜泥',
+        '蒜','大蒜','蒜瓣','蒜片','蒜末','蒜沫','蒜蓉','蒜泥','蒜籽','香菜','芫荽','芹菜','香芹','西芹','青蒜','蒜苗','蒜苔','蒜薹',
+        '豆芽','绿豆芽','黄豆芽','酸菜','泡菜','榨菜','雪菜','梅干菜','咸菜',
+        '青椒','红椒','尖椒','线椒','杭椒','螺丝椒','二荆条','美人椒','小米辣','小米椒','彩椒','甜椒','灯笼椒',
+        '胡萝卜','白萝卜','青萝卜','萝卜','木耳','黑木耳','香菇','金针菇','杏鲍菇','平菇','蘑菇','口蘑','海鲜菇','茶树菇','笋','冬笋','春笋','莴笋','芦笋','青笋',
+        '花生','花生米','腰果','核桃','坚果','柠檬','薄荷','九层塔','罗勒','香茅',
+        '肉末','肉沫','肉馅','肉糜','猪肉末','猪肉沫','牛肉末','牛肉沫','虾米','虾皮','火腿','培根'];
+    if (in_array($n, $auxExact, true)) return '辅料';
+    foreach (['葱','姜','蒜','香菜','芫荽','芹菜','洋葱','青蒜','蒜苗','蒜苔','蒜薹','豆芽','酸菜','泡菜','雪菜','榨菜','梅干菜','花生','腰果','木耳','香菇','蘑菇','金针菇','杏鲍菇','胡萝卜','青椒','红椒','尖椒','线椒','杭椒','螺丝椒','彩椒','甜椒','小米辣','小米椒','柠檬','薄荷','香茅'] as $kw) {
+        if (strpos($n, $kw) !== false) return '辅料';
+    }
+    if (preg_match('/肉(末|沫|馅|糜)/u', $n)) return '辅料';
+    if (preg_match('/(青|红|尖|线|杭|螺丝|彩|甜)椒/u', $n)) return '辅料';
+    return '原料';
+}
+
+/** 给食材补全分组并保证至少有一项「原料」；已带合法分组的保留用户选择。 */
+function recipe_normalize_ingredients($items): array {
+    $out = [];
+    if (!is_array($items)) return $out;
+    $hasMain = false;
+    $firstNonSeasoning = -1;
+    foreach ($items as $item) {
+        if (!is_array($item)) continue;
+        $name = trim((string)($item['name'] ?? ''));
+        $amount = trim((string)($item['amount'] ?? ''));
+        $group = trim((string)($item['group'] ?? ''));
+        if (!in_array($group, RECIPE_INGREDIENT_GROUPS, true)) {
+            $group = $name === '' ? '调料' : recipe_ingredient_group($name);
+        }
+        if ($name !== '' && $group === '原料') $hasMain = true;
+        if ($name !== '' && $group !== '调料' && $firstNonSeasoning < 0) $firstNonSeasoning = count($out);
+        $out[] = ['name' => $name, 'amount' => $amount, 'group' => $group];
+    }
+    if (!$hasMain) {
+        $promote = $firstNonSeasoning;
+        if ($promote < 0) {
+            foreach ($out as $i => $it) {
+                if ($it['name'] !== '') { $promote = $i; break; }
+            }
+        }
+        if ($promote >= 0) $out[$promote]['group'] = '原料';
+    }
+    return $out;
+}
+
 function save_recipe(array $user, ?string $pathId = null): void {
     $body = input_json();
     if (!$body) respond_json(['error' => '内容不是合法的菜谱'], 400);
@@ -114,7 +186,7 @@ function save_recipe(array $user, ?string $pathId = null): void {
         if (preg_match('/\/api\/photos\/([a-zA-Z0-9]+)/', $bodyCover, $m)) $copiedCover = request_origin_url() . '/api/photos/' . $m[1];
         elseif (preg_match('/^https?:\/\//', $bodyCover)) $copiedCover = $bodyCover;
     }
-    $ingredients = json_encode(is_array($body['ingredients'] ?? null) ? $body['ingredients'] : [], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+    $ingredients = json_encode(recipe_normalize_ingredients(is_array($body['ingredients'] ?? null) ? $body['ingredients'] : []), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
     $stepsJson = json_encode($steps, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
     $tagsJson = json_encode(recipe_normalize_tags($body['tags'] ?? [], $title, is_array($body['ingredients'] ?? null) ? $body['ingredients'] : [], $steps), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
     $imagesJson = json_encode($imageIds, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);

@@ -24,7 +24,7 @@ struct RecipeDraft {
     var authorName = ""
 
     static func from(recipe: Recipe) -> RecipeDraft {
-        var items = recipe.ingredients.map { Ingredient(name: $0.name, amount: $0.amount) }
+        var items = recipe.ingredients.map { Ingredient(name: $0.name, amount: $0.amount, group: $0.group) }
         if items.isEmpty { items = [Ingredient(name: "", amount: "")] }
         var lines = recipe.steps
         if lines.isEmpty { lines = [""] }

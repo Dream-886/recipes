@@ -286,6 +286,11 @@ object PasteParser {
 
 data class ChangelogEntry(val version: String, val time: String, val items: List<String>)
 val CHANGELOG = listOf(
+    ChangelogEntry("2.0.13", "2026-12-30", listOf(
+        "详情页食材按「原料 / 辅料 / 调料」分组展示，每组显示数量。",
+        "新建、编辑菜谱时每样食材可点击分组标签在 原料 / 辅料 / 调料 之间切换，未手动选择时自动归类。",
+        "现有菜谱的食材已全部按规则自动归好组。"
+    )),
     ChangelogEntry("2.0.12", "2026-12-30", listOf(
         "修复「酱料半成品」分类里切换全部/酱料/半成品时列表不刷新的问题。",
         "广场点进分类后隐藏顶部大标题和底栏，界面与 iOS 端保持一致。"

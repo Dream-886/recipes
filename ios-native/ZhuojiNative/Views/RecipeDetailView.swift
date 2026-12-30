@@ -426,58 +426,82 @@ struct RecipeDetailView: View {
     }
 
     private var ingredientsBlock: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        let sections = IngredientGroup.grouped(recipe.ingredients)
+        return VStack(alignment: .leading, spacing: 10) {
             SectionTitle("食材", detail: "\(recipe.ingredients.count) 种")
             VStack(spacing: 0) {
-                ForEach(Array(recipe.ingredients.enumerated()), id: \.offset) { index, item in
-                    let shown = scaled?.ingredients[safe: index]
-                    let amount = shown?.amount ?? item.amount
-                    let byTaste = shown?.note == "按口味加"
-                    VStack(spacing: 0) {
-                        HStack(alignment: .firstTextBaseline, spacing: 8) {
-                            Text(item.name)
-                                .font(.system(size: 15))
-                                .foregroundStyle(Theme.ink)
+                ForEach(Array(sections.enumerated()), id: \.element.id) { sectionIndex, section in
+                    HStack(alignment: .firstTextBaseline) {
+                        Text(section.title)
+                            .font(.system(size: 13, weight: .bold))
+                            .foregroundStyle(Theme.accent)
+                        Spacer()
+                        Text("\(section.items.count) 种")
+                            .font(.system(size: 11))
+                            .foregroundStyle(Theme.muted)
+                    }
+                    .padding(.horizontal, 14)
+                    .padding(.top, 11)
+                    .padding(.bottom, 5)
+
+                    ForEach(Array(section.items.enumerated()), id: \.element.id) { pos, entry in
+                        let index = entry.index
+                        let item = entry.ingredient
+                        let shown = scaled?.ingredients[safe: index]
+                        let amount = shown?.amount ?? item.amount
+                        let byTaste = shown?.note == "按口味加"
+                        VStack(spacing: 0) {
+                            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                                Text(item.name)
+                                    .font(.system(size: 15))
+                                    .foregroundStyle(Theme.ink)
+                                Rectangle()
+                                    .fill(Theme.line)
+                                    .frame(height: 1)
+                                    .frame(maxWidth: .infinity)
+                                Text(amount.isEmpty ? "—" : amount)
+                                    .font(.system(size: 14))
+                                    .foregroundStyle(byTaste || amount.isEmpty ? Theme.muted : Theme.ink)
+                                    .lineLimit(1)
+                                if byTaste {
+                                    Text("按口味加")
+                                        .font(.system(size: 11))
+                                        .foregroundStyle(Theme.muted)
+                                }
+                                Button {
+                                    subOpenIndex = subOpenIndex == index ? nil : index
+                                } label: {
+                                    Text("换")
+                                        .font(.system(size: 11, weight: .semibold))
+                                        .foregroundStyle(Theme.accent)
+                                        .padding(.horizontal, 8)
+                                        .frame(height: 22)
+                                        .background(Theme.paperDeep)
+                                        .clipShape(Capsule())
+                                }
+                                .buttonStyle(FullHitButtonStyle())
+                            }
+                            .padding(.horizontal, 14)
+                            .padding(.vertical, 11)
+
+                            if subOpenIndex == index {
+                                substituteList(for: item.name)
+                                    .padding(.horizontal, 14)
+                                    .padding(.bottom, 12)
+                            }
+                        }
+                        if pos < section.items.count - 1 {
                             Rectangle()
                                 .fill(Theme.line)
                                 .frame(height: 1)
-                                .frame(maxWidth: .infinity)
-                            Text(amount.isEmpty ? "—" : amount)
-                                .font(.system(size: 14))
-                                .foregroundStyle(byTaste || amount.isEmpty ? Theme.muted : Theme.ink)
-                                .lineLimit(1)
-                            if byTaste {
-                                Text("按口味加")
-                                    .font(.system(size: 11))
-                                    .foregroundStyle(Theme.muted)
-                            }
-                            Button {
-                                subOpenIndex = subOpenIndex == index ? nil : index
-                            } label: {
-                                Text("换")
-                                    .font(.system(size: 11, weight: .semibold))
-                                    .foregroundStyle(Theme.accent)
-                                    .padding(.horizontal, 8)
-                                    .frame(height: 22)
-                                    .background(Theme.paperDeep)
-                                    .clipShape(Capsule())
-                            }
-                            .buttonStyle(FullHitButtonStyle())
-                        }
-                        .padding(.horizontal, 14)
-                        .padding(.vertical, 11)
-
-                        if subOpenIndex == index {
-                            substituteList(for: item.name)
-                                .padding(.horizontal, 14)
-                                .padding(.bottom, 12)
+                                .padding(.leading, 14)
                         }
                     }
-                    if index < recipe.ingredients.count - 1 {
+
+                    if sectionIndex < sections.count - 1 {
                         Rectangle()
                             .fill(Theme.line)
                             .frame(height: 1)
-                            .padding(.leading, 14)
                     }
                 }
             }

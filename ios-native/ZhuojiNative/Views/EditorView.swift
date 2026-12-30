@@ -241,6 +241,18 @@ struct EditorView: View {
             VStack(spacing: 8) {
                 ForEach(draft.ingredients.indices, id: \.self) { index in
                     HStack(spacing: 8) {
+                        Button {
+                            cycleGroup(at: index)
+                        } label: {
+                            Text(index < draft.ingredients.count ? IngredientGroup.effectiveGroup(draft.ingredients[index]) : "原料")
+                                .font(.system(size: 11, weight: .semibold))
+                                .foregroundStyle(Theme.accent)
+                                .padding(.horizontal, 8)
+                                .frame(height: 44)
+                                .background(Theme.paperDeep)
+                                .clipShape(Capsule())
+                        }
+                        .buttonStyle(FullHitButtonStyle())
                         inputBox {
                             TextField("食材", text: Binding(
                                 get: { index < draft.ingredients.count ? draft.ingredients[index].name : "" },
@@ -252,7 +264,7 @@ struct EditorView: View {
                                 get: { index < draft.ingredients.count ? draft.ingredients[index].amount : "" },
                                 set: { if index < draft.ingredients.count { draft.ingredients[index].amount = $0 } }
                             ))
-                            .frame(width: 86)
+                            .frame(width: 72)
                         }
                         if draft.ingredients.count > 1 {
                             Button {
@@ -269,6 +281,13 @@ struct EditorView: View {
                 draft.ingredients.append(Ingredient(name: "", amount: ""))
             }
         }
+    }
+
+    private func cycleGroup(at index: Int) {
+        guard index < draft.ingredients.count else { return }
+        let current = IngredientGroup.effectiveGroup(draft.ingredients[index])
+        let pos = IngredientGroup.all.firstIndex(of: current) ?? 0
+        draft.ingredients[index].group = IngredientGroup.all[(pos + 1) % IngredientGroup.all.count]
     }
 
     private var stepsSection: some View {
@@ -380,11 +399,12 @@ struct EditorView: View {
                 }
 
                 let id = draft.existingId.isEmpty ? UUID().uuidString : draft.existingId
-                let ingredients = draft.ingredients
+                let ingredients = IngredientGroup.normalize(draft.ingredients)
                     .map {
                         Ingredient(
                             name: $0.name.trimmingCharacters(in: .whitespacesAndNewlines),
-                            amount: $0.amount.trimmingCharacters(in: .whitespacesAndNewlines)
+                            amount: $0.amount.trimmingCharacters(in: .whitespacesAndNewlines),
+                            group: $0.group
                         )
                     }
                     .filter { !$0.name.isEmpty }

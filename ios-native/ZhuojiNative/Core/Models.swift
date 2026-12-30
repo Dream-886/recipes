@@ -89,20 +89,24 @@ struct UserStats: Codable {
 struct Ingredient: Codable, Hashable {
     var name: String
     var amount: String
+    var group: String
 
     enum CodingKeys: String, CodingKey {
-        case name, amount
+        case name, amount, group
     }
 
-    init(name: String, amount: String) {
+    init(name: String, amount: String, group: String = "") {
         self.name = name
         self.amount = amount
+        self.group = group
     }
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         name = (try? c.decode(String.self, forKey: .name)) ?? ""
         amount = (try? c.decode(String.self, forKey: .amount)) ?? ""
+        let rawGroup = (try? c.decodeIfPresent(String.self, forKey: .group)) ?? ""
+        group = IngredientGroup.isValid(rawGroup) ? rawGroup : ""
     }
 }
 
