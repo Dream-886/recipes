@@ -87,7 +87,7 @@ enum IngredientGroup {
         for i in out.indices {
             let name = out[i].name.trimmingCharacters(in: .whitespacesAndNewlines)
             if !isValid(out[i].group) {
-                out[i].group = name.isEmpty ? "调料" : classify(name)
+                out[i].group = name.isEmpty ? "原料" : classify(name)
             }
             if !name.isEmpty && out[i].group == "原料" { hasMain = true }
             if !name.isEmpty && out[i].group != "调料" && firstNonSeasoning == nil { firstNonSeasoning = i }

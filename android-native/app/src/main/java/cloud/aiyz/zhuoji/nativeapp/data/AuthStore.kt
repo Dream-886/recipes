@@ -286,6 +286,11 @@ object PasteParser {
 
 data class ChangelogEntry(val version: String, val time: String, val items: List<String>)
 val CHANGELOG = listOf(
+    ChangelogEntry("2.0.14", "2026-12-31", listOf(
+        "编辑菜谱时食材改为「原料 / 辅料 / 调料」三张可折叠分组卡片。",
+        "点组标题可收起或展开；点组标题右侧 + 直接往该组添加食材；点行尾 ··· 可把食材移到其他组。",
+        "食材按当前所在分组保存，去掉了每行左侧的胶囊切换按钮。"
+    )),
     ChangelogEntry("2.0.13", "2026-12-30", listOf(
         "详情页食材按「原料 / 辅料 / 调料」分组展示，每组显示数量。",
         "新建、编辑菜谱时每样食材可点击分组标签在 原料 / 辅料 / 调料 之间切换，未手动选择时自动归类。",

@@ -11,6 +11,7 @@ struct EditorView: View {
     @Environment(\.dismiss) private var dismiss
 
     @State private var draft: RecipeDraft
+    @State private var collapsedGroups: Set<String> = []
     @State private var saving = false
     @State private var statusText = ""
     @State private var errorText = ""
@@ -22,6 +23,7 @@ struct EditorView: View {
     init(draft: RecipeDraft, onSaved: @escaping () -> Void = {}) {
         var normalized = draft
         normalized.tags = RecipeCategory.normalize(tags: draft.tags, title: draft.title, ingredients: draft.ingredients, steps: draft.steps)
+        normalized.ingredients = IngredientGroup.normalize(draft.ingredients)
         _draft = State(initialValue: normalized)
         self.onSaved = onSaved
     }
@@ -238,56 +240,144 @@ struct EditorView: View {
     private var ingredientsSection: some View {
         VStack(alignment: .leading, spacing: 10) {
             SectionTitle("食材", detail: "\(draft.ingredients.filter { !$0.name.isEmpty }.count) 种")
-            VStack(spacing: 8) {
-                ForEach(draft.ingredients.indices, id: \.self) { index in
-                    HStack(spacing: 8) {
-                        Button {
-                            cycleGroup(at: index)
-                        } label: {
-                            Text(index < draft.ingredients.count ? IngredientGroup.effectiveGroup(draft.ingredients[index]) : "原料")
-                                .font(.system(size: 11, weight: .semibold))
-                                .foregroundStyle(Theme.accent)
-                                .padding(.horizontal, 8)
-                                .frame(height: 44)
-                                .background(Theme.paperDeep)
-                                .clipShape(Capsule())
-                        }
-                        .buttonStyle(FullHitButtonStyle())
-                        inputBox {
-                            TextField("食材", text: Binding(
-                                get: { index < draft.ingredients.count ? draft.ingredients[index].name : "" },
-                                set: { if index < draft.ingredients.count { draft.ingredients[index].name = $0 } }
-                            ))
-                        }
-                        inputBox {
-                            TextField("用量", text: Binding(
-                                get: { index < draft.ingredients.count ? draft.ingredients[index].amount : "" },
-                                set: { if index < draft.ingredients.count { draft.ingredients[index].amount = $0 } }
-                            ))
-                            .frame(width: 72)
-                        }
-                        if draft.ingredients.count > 1 {
-                            Button {
-                                draft.ingredients.remove(at: index)
-                            } label: {
-                                Image(systemName: "minus.circle")
-                                    .foregroundStyle(Theme.muted)
-                            }
-                        }
-                    }
-                }
-            }
-            addRowButton(title: "添加食材") {
-                draft.ingredients.append(Ingredient(name: "", amount: ""))
+            ForEach(IngredientGroup.all, id: \.self) { group in
+                ingredientGroupCard(group)
             }
         }
     }
 
-    private func cycleGroup(at index: Int) {
+    private func indices(in group: String) -> [Int] {
+        draft.ingredients.indices.filter { IngredientGroup.effectiveGroup(draft.ingredients[$0]) == group }
+    }
+
+    private func ingredientGroupCard(_ group: String) -> some View {
+        let items = indices(in: group)
+        let collapsed = collapsedGroups.contains(group)
+        let validCount = items.filter { !draft.ingredients[$0].name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }.count
+        return VStack(spacing: 0) {
+            HStack(spacing: 7) {
+                Button {
+                    if collapsed { collapsedGroups.remove(group) } else { collapsedGroups.insert(group) }
+                } label: {
+                    HStack(spacing: 7) {
+                        Image(systemName: "chevron.down")
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundStyle(Theme.muted)
+                            .rotationEffect(.degrees(collapsed ? -90 : 0))
+                        Text(group)
+                            .font(.system(size: 13, weight: .bold))
+                            .foregroundStyle(Theme.accent)
+                        Text("\(validCount) 种")
+                            .font(.system(size: 11))
+                            .foregroundStyle(Theme.muted)
+                        Spacer()
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                Button {
+                    collapsedGroups.remove(group)
+                    draft.ingredients.append(Ingredient(name: "", amount: "", group: group))
+                } label: {
+                    Image(systemName: "plus")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(Theme.accent)
+                        .frame(width: 26, height: 26)
+                        .background(Theme.paperDeep)
+                        .clipShape(Circle())
+                }
+                .buttonStyle(FullHitButtonStyle())
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 9)
+
+            if !collapsed {
+                Rectangle()
+                    .fill(Theme.line)
+                    .frame(height: 1)
+                if items.isEmpty {
+                    Text("这一组还没有食材")
+                        .font(.system(size: 12))
+                        .foregroundStyle(Theme.muted)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 16)
+                } else {
+                    VStack(spacing: 0) {
+                        ForEach(Array(items.enumerated()), id: \.element) { pos, index in
+                            ingredientEditorRow(index: index)
+                            if pos < items.count - 1 {
+                                Rectangle()
+                                    .fill(Theme.line)
+                                    .frame(height: 1)
+                                    .padding(.horizontal, 10)
+                            }
+                        }
+                    }
+                    .padding(.vertical, 6)
+                }
+            }
+        }
+        .background(Theme.card)
+        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .stroke(Theme.line, lineWidth: 1)
+        )
+    }
+
+    private func ingredientEditorRow(index: Int) -> some View {
+        let currentGroup = index < draft.ingredients.count ? IngredientGroup.effectiveGroup(draft.ingredients[index]) : "原料"
+        return HStack(spacing: 8) {
+            inputBox {
+                TextField("食材", text: Binding(
+                    get: { index < draft.ingredients.count ? draft.ingredients[index].name : "" },
+                    set: { if index < draft.ingredients.count { draft.ingredients[index].name = $0 } }
+                ))
+            }
+            inputBox {
+                TextField("用量", text: Binding(
+                    get: { index < draft.ingredients.count ? draft.ingredients[index].amount : "" },
+                    set: { if index < draft.ingredients.count { draft.ingredients[index].amount = $0 } }
+                ))
+                .frame(width: 66)
+            }
+            Menu {
+                ForEach(IngredientGroup.all, id: \.self) { target in
+                    Button {
+                        moveIngredient(at: index, to: target)
+                    } label: {
+                        if target == currentGroup {
+                            Label("当前：\(target)", systemImage: "checkmark")
+                        } else {
+                            Text("移到 \(target)")
+                        }
+                    }
+                }
+            } label: {
+                Image(systemName: "ellipsis")
+                    .font(.system(size: 12, weight: .bold))
+                    .foregroundStyle(Theme.accent)
+                    .frame(width: 28, height: 28)
+                    .background(Theme.paperDeep)
+                    .clipShape(Circle())
+            }
+            if draft.ingredients.count > 1 {
+                Button {
+                    draft.ingredients.remove(at: index)
+                } label: {
+                    Image(systemName: "minus.circle")
+                        .foregroundStyle(Theme.muted)
+                }
+            }
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 5)
+    }
+
+    private func moveIngredient(at index: Int, to group: String) {
         guard index < draft.ingredients.count else { return }
-        let current = IngredientGroup.effectiveGroup(draft.ingredients[index])
-        let pos = IngredientGroup.all.firstIndex(of: current) ?? 0
-        draft.ingredients[index].group = IngredientGroup.all[(pos + 1) % IngredientGroup.all.count]
+        draft.ingredients[index].group = group
+        collapsedGroups.remove(group)
     }
 
     private var stepsSection: some View {

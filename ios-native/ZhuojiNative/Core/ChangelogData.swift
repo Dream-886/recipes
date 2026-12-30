@@ -9,6 +9,15 @@ struct ChangelogEntry: Identifiable {
 
 let ZHUOJI_CHANGELOG: [ChangelogEntry] = [
     ChangelogEntry(
+        version: "2.0.14",
+        time: "2026-12-31 11:50",
+        items: [
+            "编辑菜谱时食材改为「原料 / 辅料 / 调料」三张可折叠分组卡片。",
+            "点组标题可收起或展开；点组标题右侧 + 直接往该组添加食材；点行尾 ··· 可把食材移到其他组。",
+            "食材按当前所在分组保存，去掉了每行左侧的胶囊切换按钮。"
+        ]
+    ),
+    ChangelogEntry(
         version: "2.0.13",
         time: "2026-12-30 16:45",
         items: [

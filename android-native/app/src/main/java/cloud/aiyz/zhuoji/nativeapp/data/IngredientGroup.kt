@@ -79,7 +79,7 @@ object IngredientGroup {
         out.forEachIndexed { i, item ->
             val name = item.name.trim()
             if (!isValid(item.group)) {
-                out[i] = item.copy(group = if (name.isEmpty()) "调料" else classify(name))
+                out[i] = item.copy(group = if (name.isEmpty()) "原料" else classify(name))
             }
             if (name.isNotEmpty() && out[i].group == "原料") hasMain = true
             if (name.isNotEmpty() && out[i].group != "调料" && firstNonSeasoning < 0) firstNonSeasoning = i

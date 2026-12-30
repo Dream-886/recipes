@@ -13,11 +13,14 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
@@ -40,7 +43,9 @@ fun EditorScreen(draft: RecipeDraft, onBack: () -> Unit, onSaved: () -> Unit) {
     var servings by remember { mutableStateOf(draft.servings) }
     var notes by remember { mutableStateOf(draft.notes) }
     var tags by remember { mutableStateOf(RecipeCategory.normalize(draft.tags, draft.title, draft.ingredients, draft.steps)) }
-    var ingredients by remember { mutableStateOf(draft.ingredients.map { it.copy() }.ifEmpty { mutableListOf(Ingredient()) }) }
+    var ingredients by remember { mutableStateOf(IngredientGroup.normalize(draft.ingredients.map { it.copy() }.ifEmpty { mutableListOf(Ingredient()) }).toMutableList()) }
+    var collapsedGroups by remember { mutableStateOf(setOf<String>()) }
+    var menuOpenIdx by remember { mutableStateOf<Int?>(null) }
     var steps by remember { mutableStateOf(draft.steps.toList().ifEmpty { listOf("") }) }
     var imageIds by remember { mutableStateOf(draft.imageIds.toList()) }
     var newImages by remember { mutableStateOf(draft.newImages.toList()) }
@@ -196,45 +201,96 @@ fun EditorScreen(draft: RecipeDraft, onBack: () -> Unit, onSaved: () -> Unit) {
                         }
                     }
 
-                    // 食材
+                    // 食材（折叠分组卡片：原料 / 辅料 / 调料）
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         SectionTitle("食材", "${ingredients.count { it.name.isNotBlank() }} 种")
-                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            ingredients.forEachIndexed { idx, ing ->
-                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        IngredientGroup.all.forEach { group ->
+                            val idxs = ingredients.indices.filter { IngredientGroup.effectiveGroup(ingredients[it]) == group }
+                            val collapsed = collapsedGroups.contains(group)
+                            val validCount = idxs.count { ingredients[it].name.isNotBlank() }
+                            Column(Modifier.fillMaxWidth().lineCard(skin, 16.dp)) {
+                                Row(
+                                    Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 7.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
                                     PressBox(onClick = {
-                                        val cur = IngredientGroup.effectiveGroup(ing)
-                                        val next = IngredientGroup.all[(IngredientGroup.all.indexOf(cur).coerceAtLeast(0) + 1) % IngredientGroup.all.size]
-                                        ingredients = ingredients.toMutableList().also { it[idx] = it[idx].copy(group = next) }
-                                    }, pressedScale = 0.93f) {
-                                        Box(
-                                            Modifier.height(32.dp).background(skin.deep, CircleShape).padding(horizontal = 8.dp),
-                                            contentAlignment = Alignment.Center
-                                        ) {
-                                            Text(IngredientGroup.effectiveGroup(ing), color = skin.accent, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                                        collapsedGroups = if (collapsed) collapsedGroups - group else collapsedGroups + group
+                                    }, modifier = Modifier.weight(1f), pressedScale = 0.97f) {
+                                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                                            SfIcon("chevron.down", tint = skin.muted, size = 12.dp, strokeWidth = 2f, modifier = Modifier.rotate(if (collapsed) -90f else 0f))
+                                            Text(group, color = skin.accent, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                                            Text("${validCount} 种", color = skin.muted, fontSize = 11.sp)
                                         }
                                     }
-                                    EditorInput(
-                                        value = ing.name,
-                                        onValueChange = { v -> ingredients = ingredients.toMutableList().also { it[idx] = it[idx].copy(name = v) } },
-                                        placeholder = "食材", modifier = Modifier.weight(1f)
-                                    )
-                                    EditorInput(
-                                        value = ing.amount,
-                                        onValueChange = { v -> ingredients = ingredients.toMutableList().also { it[idx] = it[idx].copy(amount = v) } },
-                                        placeholder = "用量", modifier = Modifier.width(78.dp)
-                                    )
-                                    if (ingredients.size > 1) {
-                                        PressBox(onClick = { ingredients = ingredients.filterIndexed { i, _ -> i != idx } }, modifier = Modifier.size(28.dp), pressedScale = 0.9f) {
-                                            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                                                SfIcon("minus.circle", tint = skin.muted, size = 20.dp, strokeWidth = 1.7f)
+                                    PressBox(onClick = {
+                                        collapsedGroups = collapsedGroups - group
+                                        ingredients = ingredients + Ingredient(group = group)
+                                    }, modifier = Modifier.size(26.dp), pressedScale = 0.9f) {
+                                        Box(Modifier.fillMaxSize().background(skin.deep, CircleShape), contentAlignment = Alignment.Center) {
+                                            Text("+", color = skin.accent, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                                        }
+                                    }
+                                }
+                                if (!collapsed) {
+                                    HorizontalDivider(color = skin.line, thickness = 1.dp)
+                                    if (idxs.isEmpty()) {
+                                        Text("这一组还没有食材", color = skin.muted, fontSize = 12.sp, modifier = Modifier.fillMaxWidth().padding(vertical = 16.dp), textAlign = TextAlign.Center)
+                                    } else {
+                                        Column(Modifier.padding(vertical = 6.dp)) {
+                                            idxs.forEachIndexed { pos, idx ->
+                                                val ing = ingredients.getOrNull(idx) ?: return@forEachIndexed
+                                                Row(
+                                                    Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 4.dp),
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                                ) {
+                                                    EditorInput(
+                                                        value = ing.name,
+                                                        onValueChange = { v -> ingredients = ingredients.toMutableList().also { it[idx] = it[idx].copy(name = v) } },
+                                                        placeholder = "食材", modifier = Modifier.weight(1f)
+                                                    )
+                                                    EditorInput(
+                                                        value = ing.amount,
+                                                        onValueChange = { v -> ingredients = ingredients.toMutableList().also { it[idx] = it[idx].copy(amount = v) } },
+                                                        placeholder = "用量", modifier = Modifier.width(68.dp)
+                                                    )
+                                                    Box {
+                                                        PressBox(onClick = { menuOpenIdx = if (menuOpenIdx == idx) null else idx }, modifier = Modifier.size(28.dp), pressedScale = 0.9f) {
+                                                            Box(Modifier.fillMaxSize().background(skin.deep, CircleShape), contentAlignment = Alignment.Center) {
+                                                                Text("···", color = skin.accent, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                                                            }
+                                                        }
+                                                        DropdownMenu(expanded = menuOpenIdx == idx, onDismissRequest = { menuOpenIdx = null }) {
+                                                            IngredientGroup.all.forEach { target ->
+                                                                DropdownMenuItem(
+                                                                    text = { Text(if (target == IngredientGroup.effectiveGroup(ing)) "当前：$target" else "移到 $target", color = skin.ink, fontSize = 13.sp) },
+                                                                    onClick = {
+                                                                        ingredients = ingredients.toMutableList().also { it[idx] = it[idx].copy(group = target) }
+                                                                        collapsedGroups = collapsedGroups - target
+                                                                        menuOpenIdx = null
+                                                                    }
+                                                                )
+                                                            }
+                                                        }
+                                                    }
+                                                    if (ingredients.size > 1) {
+                                                        PressBox(onClick = { ingredients = ingredients.filterIndexed { i, _ -> i != idx } }, modifier = Modifier.size(28.dp), pressedScale = 0.9f) {
+                                                            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                                                SfIcon("minus.circle", tint = skin.muted, size = 20.dp, strokeWidth = 1.7f)
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                                if (pos < idxs.size - 1) {
+                                                    HorizontalDivider(color = skin.line, thickness = 1.dp, modifier = Modifier.padding(horizontal = 10.dp))
+                                                }
                                             }
                                         }
                                     }
                                 }
                             }
                         }
-                        AddRowButton("添加食材", skin) { ingredients = ingredients + Ingredient() }
                     }
 
                     // 做法
