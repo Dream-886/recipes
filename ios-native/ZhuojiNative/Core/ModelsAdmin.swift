@@ -116,6 +116,28 @@ struct UsageStat: Codable {
 struct QuotaUsage: Codable {
     let today: UsageStat?
     let month: UsageStat?
+    let all: UsageStat?
+}
+
+struct AdminQuotaCost: Codable {
+    let paidTokens: Int?
+    let input: Double?
+    let output: Double?
+    let total: Double?
+    let currency: String?
+    let unitCost: Double?
+    let note: String?
+}
+
+struct AdminModelBill: Codable, Identifiable {
+    let id: String
+    let label: String?
+    let kind: String?
+    let model: String?
+    let free: FreeQuota?
+    let usage: QuotaUsage?
+    let cost: AdminQuotaCost?
+    let price: String?
 }
 
 struct FreeQuota: Codable {
@@ -165,6 +187,7 @@ struct AdminLiteQuota: Codable {
     let free: FreeQuota?
     let usage: QuotaUsage?
     let pricing: AdminPricing?
+    let cost: AdminQuotaCost?
 }
 
 struct AdminQuota: Codable {
@@ -179,6 +202,11 @@ struct AdminQuota: Codable {
     let error: String?
     let model: String?
     let baseline: UsageStat?
+    let arrears: Bool?
+    let updatedAt: Double?
+    let cost: AdminQuotaCost?
+    let estimatedCostTotal: Double?
+    let modelBills: [AdminModelBill]?
 }
 
 struct CoverModelInfo: Codable, Identifiable {
@@ -193,6 +221,9 @@ struct ImageQuotaModel: Codable, Identifiable {
     let used: Int?
     let freeTotal: Int?
     let freeRemaining: Int?
+    let billable: Int?
+    let unitCost: Double?
+    let cost: Double?
     let price: String?
 }
 

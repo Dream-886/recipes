@@ -560,6 +560,13 @@ struct AISettingsView: View {
         .task {
             await loadAll()
         }
+        .task {
+            while !Task.isCancelled {
+                try? await Task.sleep(nanoseconds: 15_000_000_000)
+                if Task.isCancelled { break }
+                await loadQuota(silent: true)
+            }
+        }
     }
 
     private func money(_ value: Double?) -> String {
@@ -622,7 +629,9 @@ struct AISettingsView: View {
                 Text(label).font(.system(size: 14)).foregroundStyle(Theme.ink)
                 Spacer(minLength: 8)
                 if let free {
-                    Text("剩 \(wan(free.remaining ?? 0)) / 共 \(wan(free.total ?? 0)) token")
+                    Text((free.remaining ?? 0) > 0
+                        ? "剩 \(wan(free.remaining ?? 0)) / 共 \(wan(free.total ?? 0)) token"
+                        : "已用完（共 \(wan(free.total ?? 0)) token）")
                         .font(.system(size: 13))
                         .foregroundStyle(Theme.muted)
                 } else {
@@ -640,11 +649,6 @@ struct AISettingsView: View {
                 }
                 .frame(height: 6)
             }
-            if let free {
-                Text("已用 \(wan(free.used ?? 0)) token")
-                    .font(.system(size: 11))
-                    .foregroundStyle(Theme.muted)
-            }
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 12)
@@ -661,7 +665,7 @@ struct AISettingsView: View {
                         .foregroundStyle(Theme.muted)
                     Text("¥\(money(quota?.balance?.available))")
                         .font(.system(size: 30, weight: .bold, design: .serif))
-                        .foregroundStyle(Theme.ink)
+                        .foregroundStyle(((quota?.balance?.available ?? 0) < 0 || (quota?.balance?.arrears ?? 0) > 0) ? Theme.danger : Theme.ink)
                 }
                 Spacer()
                 Button {
@@ -697,9 +701,12 @@ struct AISettingsView: View {
                 rowDivider
                 noteRow("还没配火山引擎的 AK/SK，看不到真实余额。在控制台建一对访问密钥、只给「账单只读」权限，再把 AK 和 SK 写进 Worker 的 VOLC_AK / VOLC_SK 就行。")
             }
-            if let balance = quota?.balance, balance.available == 0 {
+            if let balance = quota?.balance, (balance.available ?? 0) < 0 || (balance.arrears ?? 0) > 0 {
                 rowDivider
-                noteRow("可用余额是 0。方舟的免费额度和资源包不体现在这里；只要识别还能用，就不用管它。")
+                noteRow("账户已欠费：可用余额 ¥\(money(balance.available))，欠费 ¥\(money(balance.arrears))。方舟已无法继续调用，请尽快到火山引擎费用中心充值。", warn: true)
+            } else if let balance = quota?.balance, balance.available == 0 {
+                rowDivider
+                noteRow("可用余额是 0，后续调用会失败，请及时到火山引擎费用中心充值。", warn: true)
             }
             if let error = quota?.error, !error.isEmpty {
                 rowDivider
@@ -710,18 +717,20 @@ struct AISettingsView: View {
             rowDivider
             VStack(alignment: .leading, spacing: 5) {
                 HStack {
-                    Text("本月 token").font(.system(size: 14)).foregroundStyle(Theme.ink)
+                    Text("累计已用").font(.system(size: 14)).foregroundStyle(Theme.ink)
                     Spacer()
-                    Text("\(wan(quota?.usage?.month?.total ?? 0)) token")
+                    Text("\(wan(quota?.usage?.all?.total ?? quota?.usage?.month?.total ?? 0)) token")
                         .font(.system(size: 13))
                         .foregroundStyle(Theme.muted)
                 }
-                Text("输入 \(wan(quota?.usage?.month?.prompt ?? 0)) · 输出 \(wan(quota?.usage?.month?.completion ?? 0))")
+                Text("输入 \(wan(quota?.usage?.all?.prompt ?? quota?.usage?.month?.prompt ?? 0)) · 输出 \(wan(quota?.usage?.all?.completion ?? quota?.usage?.month?.completion ?? 0))")
                     .font(.system(size: 11))
                     .foregroundStyle(Theme.muted)
             }
             .padding(.horizontal, 14)
             .padding(.vertical, 12)
+            rowDivider
+            infoRow("估算花费", "¥\(money(quota?.cost?.total ?? 0))")
             rowDivider
             infoRow(
                 "今天",
@@ -732,13 +741,30 @@ struct AISettingsView: View {
             rowDivider
             infoRow("模型", quota?.model ?? "—")
             rowDivider
-            noteRow("余额取自火山引擎账单接口，就是费用中心里那个数。免费额度是方舟给每个模型的（这一个是 50 万 token），接口查不到，所以按控制台「开通管理」里的余量起了一条基线，之后每次识别从里面扣。")
+            noteRow("余额与欠费实时取自火山引擎账单接口；token 用量按本地记账汇总，估算花费按官方单价计算（输入 ¥6 / 输出 ¥30 每百万 token），实际以火山账单为准。免费额度接口查不到实时余量，这里按初始额度和本地记账推算，用完后的部分显示为按量花费。")
         }
     }
 
     private var liteSection: some View {
         aiSection("复核模型额度", icon: "sparkles") {
             freeRow(label: "免费额度", free: quota?.lite?.free)
+            rowDivider
+            VStack(alignment: .leading, spacing: 5) {
+                HStack {
+                    Text("累计已用").font(.system(size: 14)).foregroundStyle(Theme.ink)
+                    Spacer()
+                    Text("\(wan(quota?.lite?.usage?.all?.total ?? quota?.lite?.usage?.month?.total ?? 0)) token")
+                        .font(.system(size: 13))
+                        .foregroundStyle(Theme.muted)
+                }
+                Text("输入 \(wan(quota?.lite?.usage?.all?.prompt ?? quota?.lite?.usage?.month?.prompt ?? 0)) · 输出 \(wan(quota?.lite?.usage?.all?.completion ?? quota?.lite?.usage?.month?.completion ?? 0))")
+                    .font(.system(size: 11))
+                    .foregroundStyle(Theme.muted)
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 12)
+            rowDivider
+            infoRow("估算花费", "¥\(money(quota?.lite?.cost?.total ?? 0))")
             rowDivider
             infoRow(
                 "本月复核",
@@ -749,7 +775,7 @@ struct AISettingsView: View {
             rowDivider
             infoRow("模型", quota?.lite?.model ?? "—")
             rowDivider
-            noteRow("复核模型用 Lite，只在「配料表反推料汁」里读标签结构化数据做配方复核，不读图。它也有 50 万 token 免费额度，超出后输入 0.8 / 输出 2.7 元每百万 token 计费；这里记的是它单独消耗的 token。")
+            noteRow("复核模型用 Lite，只在「配料表反推料汁」里读标签结构化数据做配方复核，不读图。它也有 50 万 token 免费额度，超出后输入 0.8 / 输出 2.7 元每百万 token 计费；这里实时显示它单独消耗的 token 与估算花费。")
         }
     }
 
@@ -987,11 +1013,14 @@ struct AISettingsView: View {
     private func coverQuotaText(_ model: ImageQuotaModel) -> String {
         var text: String
         if let total = model.freeTotal, total > 0 {
-            text = "剩 \(model.freeRemaining ?? 0) / 共 \(total) 张"
+            text = (model.freeRemaining ?? 0) > 0
+                ? "剩 \(model.freeRemaining ?? 0) / 共 \(total) 张"
+                : "已用完（共 \(total) 张）"
         } else {
             text = "无免费额度 · 按量计费"
         }
-        if let used = model.used, used > 0 { text += " · 已用 \(used)" }
+        if let used = model.used, used > 0 { text += " · 已用 \(used) 张" }
+        if let cost = model.cost { text += " · 估算花费 ¥" + String(format: "%.2f", cost) }
         return text
     }
 
@@ -1019,12 +1048,12 @@ struct AISettingsView: View {
         }
     }
 
-    private func loadQuota() async {
-        quotaBusy = true
+    private func loadQuota(silent: Bool = false) async {
+        if !silent { quotaBusy = true }
         if let res: AdminQuota = try? await APIClient.shared.get("/api/admin/ai/quota", timeout: 20) {
             quota = res
         }
-        quotaBusy = false
+        if !silent { quotaBusy = false }
     }
 
     private func loadCovers() async {

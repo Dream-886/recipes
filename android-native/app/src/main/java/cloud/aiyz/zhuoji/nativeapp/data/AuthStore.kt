@@ -286,6 +286,11 @@ object PasteParser {
 
 data class ChangelogEntry(val version: String, val time: String, val items: List<String>)
 val CHANGELOG = listOf(
+    ChangelogEntry("2.0.15", "2026-12-31", listOf(
+        "管理员后台「AI 与额度」实时显示火山引擎余额与欠费提示，欠费时醒目提醒充值。",
+        "豆包 Pro / Lite 及 Seedream 配图模型均显示已用 token（或张数）与估算花费；免费额度用完的模型按量显示花费。",
+        "管理员 AI 额度页每 15 秒自动刷新一次，也可手动点刷新。"
+    )),
     ChangelogEntry("2.0.14", "2026-12-31", listOf(
         "编辑菜谱时食材改为「原料 / 辅料 / 调料」三张可折叠分组卡片。",
         "点组标题可收起或展开；点组标题右侧 + 直接往该组添加食材；点行尾 ··· 可把食材移到其他组。",

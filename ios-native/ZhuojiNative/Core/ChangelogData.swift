@@ -9,6 +9,15 @@ struct ChangelogEntry: Identifiable {
 
 let ZHUOJI_CHANGELOG: [ChangelogEntry] = [
     ChangelogEntry(
+        version: "2.0.15",
+        time: "2026-12-31 15:20",
+        items: [
+            "管理员后台「AI 与额度」实时显示火山引擎余额与欠费提示，欠费时醒目提醒充值。",
+            "豆包 Pro / Lite 及 Seedream 配图模型均显示已用 token（或张数）与估算花费；免费额度用完的模型按量显示花费。",
+            "管理员 AI 额度页每 15 秒自动刷新一次，也可手动点刷新。"
+        ]
+    ),
+    ChangelogEntry(
         version: "2.0.14",
         time: "2026-12-31 11:50",
         items: [

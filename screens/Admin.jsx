@@ -254,8 +254,13 @@ export default function Admin({ user, onBack }) {
   }, []);
 
   useEffect(() => {
-    if (tab === 'site') loadQuota();
-  }, [tab, loadQuota]);
+    if (tab !== 'site') return;
+    loadQuota();
+    const timer = setInterval(() => {
+      if (document.visibilityState === 'visible') loadQuota();
+    }, 15000);
+    return () => clearInterval(timer);
+  }, [tab, sitePage, loadQuota]);
 
   // AI 配图：进入「AI 与额度」子页时拉一次无图菜谱清单和当前模型。
   const loadCovers = useCallback(async () => {
@@ -790,7 +795,9 @@ export default function Admin({ user, onBack }) {
                   <span className="set-label nowrap">免费额度</span>
                   <span className="set-value">
                     {dash && dash.aiPro && dash.aiPro.free
-                      ? `剩 ${wan(dash.aiPro.free.remaining)} / 共 ${wan(dash.aiPro.free.total)} token`
+                      ? dash.aiPro.free.remaining > 0
+                        ? `剩 ${wan(dash.aiPro.free.remaining)} / 共 ${wan(dash.aiPro.free.total)} token`
+                        : `已用完（共 ${wan(dash.aiPro.free.total)} token）`
                       : '—'}
                   </span>
                 </div>
@@ -798,16 +805,26 @@ export default function Admin({ user, onBack }) {
                   <div className="ai-free-bar">
                     <i
                       style={{
-                        width: `${Math.min(100, Math.round((dash.aiPro.free.remaining / dash.aiPro.free.total) * 100))}%`,
+                        width: `${Math.min(100, Math.round(((dash.aiPro.free.remaining || 0) / dash.aiPro.free.total) * 100))}%`,
                       }}
                     />
                   </div>
                 ) : null}
               </div>
               <div className="set-row">
-                <span className="set-label">已用额度</span>
+                <span className="set-label">已用 token</span>
                 <span className="set-value">
-                  {dash && dash.aiPro && dash.aiPro.free ? `${wan(dash.aiPro.free.used)} token` : '—'}
+                  {dash && dash.aiPro && dash.aiPro.usage && dash.aiPro.usage.all
+                    ? `${wan(dash.aiPro.usage.all.total)} token`
+                    : dash && dash.aiPro && dash.aiPro.usage
+                      ? `${wan(dash.aiPro.usage.month.total)} token`
+                      : '—'}
+                </span>
+              </div>
+              <div className="set-row">
+                <span className="set-label">估算花费</span>
+                <span className="set-value">
+                  {dash && dash.aiPro && dash.aiPro.cost ? `¥${money(dash.aiPro.cost.total)}` : '—'}
                 </span>
               </div>
               <div className="set-row">
@@ -842,7 +859,9 @@ export default function Admin({ user, onBack }) {
                   <span className="set-label nowrap">Lite 免费额度</span>
                   <span className="set-value">
                     {dash && dash.aiLite && dash.aiLite.free
-                      ? `剩 ${wan(dash.aiLite.free.remaining)} / 共 ${wan(dash.aiLite.free.total)} token`
+                      ? dash.aiLite.free.remaining > 0
+                        ? `剩 ${wan(dash.aiLite.free.remaining)} / 共 ${wan(dash.aiLite.free.total)} token`
+                        : `已用完（共 ${wan(dash.aiLite.free.total)} token）`
                       : '—'}
                   </span>
                 </div>
@@ -850,16 +869,26 @@ export default function Admin({ user, onBack }) {
                   <div className="ai-free-bar">
                     <i
                       style={{
-                        width: `${Math.min(100, Math.round((dash.aiLite.free.remaining / dash.aiLite.free.total) * 100))}%`,
+                        width: `${Math.min(100, Math.round(((dash.aiLite.free.remaining || 0) / dash.aiLite.free.total) * 100))}%`,
                       }}
                     />
                   </div>
                 ) : null}
               </div>
               <div className="set-row">
-                <span className="set-label">已用额度</span>
+                <span className="set-label">已用 token</span>
                 <span className="set-value">
-                  {dash && dash.aiLite && dash.aiLite.free ? `${wan(dash.aiLite.free.used)} token` : '—'}
+                  {dash && dash.aiLite && dash.aiLite.usage && dash.aiLite.usage.all
+                    ? `${wan(dash.aiLite.usage.all.total)} token`
+                    : dash && dash.aiLite && dash.aiLite.usage
+                      ? `${wan(dash.aiLite.usage.month.total)} token`
+                      : '—'}
+                </span>
+              </div>
+              <div className="set-row">
+                <span className="set-label">估算花费</span>
+                <span className="set-value">
+                  {dash && dash.aiLite && dash.aiLite.cost ? `¥${money(dash.aiLite.cost.total)}` : '—'}
                 </span>
               </div>
               <div className="set-row">
@@ -895,7 +924,8 @@ export default function Admin({ user, onBack }) {
                       <span className="set-label">{item.label}</span>
                       <span className="set-value">
                         {item.freeTotal ? `剩 ${item.freeRemaining} / 共 ${item.freeTotal} 张` : '无免费额度 · 按量计费'}
-                        {item.used ? ` · 已用 ${item.used}` : ''}
+                        {item.used ? ` · 已用 ${item.used} 张` : ' · 未使用'}
+                        {item.cost != null ? ` · 估算花费 ¥${Number(item.cost || 0).toFixed(2)}` : ''}
                       </span>
                     </div>
                   ))
@@ -1322,6 +1352,9 @@ export default function Admin({ user, onBack }) {
                   <span className="set-sub">现金 ¥{money(quota.balance.cash)}</span>
                   <span className="set-sub">冻结 ¥{money(quota.balance.freeze)}</span>
                   <span className={`set-sub${quota.balance.arrears > 0 ? ' warn' : ''}`}>欠费 ¥{money(quota.balance.arrears)}</span>
+                  {quota.estimatedCostTotal != null ? (
+                    <span className="set-sub">已记账估算花费 ¥{money(quota.estimatedCostTotal)}</span>
+                  ) : null}
                 </div>
               ) : null}
 
@@ -1334,11 +1367,15 @@ export default function Admin({ user, onBack }) {
                 </div>
               ) : null}
 
-              {quota && quota.balance && quota.balance.available === 0 ? (
+              {quota && quota.balance && (quota.arrears || (quota.balance.available ?? 0) < 0 || (quota.balance.arrears ?? 0) > 0) ? (
                 <div className="set-row col">
-                  <p className="set-note">
-                    可用余额是 0。方舟的免费额度和资源包不体现在这里；只要识别还能用，就不用管它。
+                  <p className="set-note warn">
+                    账户已欠费：可用余额 ¥{money(quota.balance.available)}，欠费 ¥{money(quota.balance.arrears)}。方舟已无法继续调用，请尽快到火山引擎费用中心充值。
                   </p>
+                </div>
+              ) : quota && quota.balance && quota.balance.available === 0 ? (
+                <div className="set-row col">
+                  <p className="set-note warn">可用余额是 0，后续调用会失败，请及时到火山引擎费用中心充值。</p>
                 </div>
               ) : null}
 
@@ -1356,15 +1393,14 @@ export default function Admin({ user, onBack }) {
               </div>
               <div className="set-row col">
                 <div className="ai-free-top">
-                  <span className="set-label nowrap">本月 token</span>
+                  <span className="set-label nowrap">累计已用</span>
                   <span className="set-value">
-                    {quota ? `${wan(quota.usage.month.total + (quota.baseline?.total || 0))} token` : '—'}
+                    {quota ? `${wan(quota.usage.all?.total ?? quota.usage.month.total)} token` : '—'}
                   </span>
                 </div>
-                {quota ? (
+                {quota && quota.usage.all ? (
                   <p className="set-note">
-                    输入 {wan(quota.usage.month.prompt + (quota.baseline?.prompt || 0))} · 输出{' '}
-                    {wan(quota.usage.month.completion + (quota.baseline?.completion || 0))}
+                    输入 {wan(quota.usage.all.prompt)} · 输出 {wan(quota.usage.all.completion)}
                   </p>
                 ) : null}
               </div>
@@ -1378,15 +1414,24 @@ export default function Admin({ user, onBack }) {
                 <div className="ai-free-top">
                   <span className="set-label">免费额度</span>
                   <span className="set-value">
-                    {quota && quota.free ? `剩 ${wan(quota.free.remaining)} / 共 ${wan(quota.free.total)} token` : '—'}
+                    {quota && quota.free
+                      ? quota.free.remaining > 0
+                        ? `剩 ${wan(quota.free.remaining)} / 共 ${wan(quota.free.total)} token`
+                        : `已用完（共 ${wan(quota.free.total)} token）`
+                      : '—'}
                   </span>
                 </div>
                 {quota && quota.free && quota.free.total ? (
                   <div className="ai-free-bar">
-                    <i style={{ width: `${Math.min(100, Math.round((quota.free.remaining / quota.free.total) * 100))}%` }} />
+                    <i style={{ width: `${Math.min(100, Math.round(((quota.free.remaining || 0) / quota.free.total) * 100))}%` }} />
                   </div>
                 ) : null}
-                {quota && quota.free ? <p className="set-note">已用 {wan(quota.free.used)} token</p> : null}
+                <p className="set-note">
+                  免费额度用完后按量计费：输入 ¥6 / 输出 ¥30 每百万 token。
+                </p>
+                <p className="set-note">
+                  估算花费 ¥{money(quota?.cost?.total ?? 0)}（按本地记账 token 估算）
+                </p>
               </div>
               <div className="set-row">
                 <span className="set-label">模型</span>
@@ -1395,9 +1440,8 @@ export default function Admin({ user, onBack }) {
 
               <div className="set-row col">
                 <p className="set-note">
-                  余额取自火山引擎账单接口，就是费用中心里那个数。免费额度是方舟给每个模型的（这一个是 50 万 token），
-                  接口查不到，所以按控制台「开通管理」里的余量起了一条基线，之后每次识别从里面扣。本月次数和 token 里含了
-                  这条基线（也就是从控制台补进来的历史），从这一版往后才是逐条记的。
+                  余额与欠费每次打开实时取自火山引擎账单接口；token 用量按本地记账实时汇总，花费按官方单价估算（实际以火山账单为准）。
+                  免费额度接口查不到实时余量，这里按初始额度和本地记账推算，免费额度用完后显示按量计费花费。
                 </p>
               </div>
             </div>
@@ -1427,9 +1471,14 @@ export default function Admin({ user, onBack }) {
                     />
                   </div>
                 ) : null}
-                {quota && quota.lite && quota.lite.free ? (
-                  <p className="set-note">已用 {wan(quota.lite.free.used)} token</p>
-                ) : null}
+                <p className="set-note">
+                  本地记账已用 {wan(quota?.lite?.usage?.all?.total ?? quota?.lite?.usage?.month?.total ?? 0)} token
+                  （输入 {wan(quota?.lite?.usage?.all?.prompt ?? quota?.lite?.usage?.month?.prompt ?? 0)} · 输出{' '}
+                  {wan(quota?.lite?.usage?.all?.completion ?? quota?.lite?.usage?.month?.completion ?? 0)}）
+                </p>
+                <p className="set-note">
+                  估算花费 ¥{money(quota?.lite?.cost?.total ?? 0)}（超出免费额度后输入 ¥0.8 / 输出 ¥2.7 每百万 token）
+                </p>
               </div>
               <div className="set-row">
                 <span className="set-label">本月复核</span>
@@ -1452,7 +1501,7 @@ export default function Admin({ user, onBack }) {
               <div className="set-row col">
                 <p className="set-note">
                   复核模型用 Lite，只在「配料表反推料汁」里读标签结构化数据做配方复核，不读图。它也有 50 万 token 免费额度，
-                  超出后输入 0.8 / 输出 2.7 元每百万 token 计费；这里记的是它单独消耗的 token。
+                  超出后输入 0.8 / 输出 2.7 元每百万 token 计费；这里实时显示它单独消耗的 token 与估算花费。
                 </p>
               </div>
             </div>
@@ -1525,7 +1574,8 @@ export default function Admin({ user, onBack }) {
                       <span className="set-label">{item.label}</span>
                       <span className="set-value">
                         {item.freeTotal ? `剩 ${item.freeRemaining} / 共 ${item.freeTotal} 张` : '无免费额度 · 按量计费'}
-                        {item.used ? ` · 已用 ${item.used}` : ''}
+                        {item.used ? ` · 已用 ${item.used} 张` : ' · 未使用'}
+                        {item.cost != null ? ` · 估算花费 ¥${Number(item.cost || 0).toFixed(2)}` : ''}
                       </span>
                     </div>
                   ))

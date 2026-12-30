@@ -476,7 +476,9 @@ private fun AdminFreeQuotaRow(label: String, free: JSONObject?, skin: Skin) {
             Text(label, color = skin.ink, fontSize = 14.sp)
             Spacer(Modifier.weight(1f))
             if (free != null) {
-                Text("剩 ${wan(free.d("remaining").toLong())} / 共 ${wan(free.d("total").toLong())} token", color = skin.muted, fontSize = 13.sp)
+                val remaining = free.d("remaining").toLong()
+                val total = free.d("total").toLong()
+                Text(if (remaining > 0) "剩 ${wan(remaining)} / 共 ${wan(total)} token" else "已用完（共 ${wan(total)} token）", color = skin.muted, fontSize = 13.sp)
             } else {
                 Text("—", color = skin.muted, fontSize = 13.sp)
             }
@@ -488,6 +490,19 @@ private fun AdminFreeQuotaRow(label: String, free: JSONObject?, skin: Skin) {
                 Box(Modifier.fillMaxWidth(frac).height(6.dp).background(skin.accent, CircleShape))
             }
         }
+    }
+}
+
+@Composable
+private fun AdminTokenUsageAndCost(usage: JSONObject?, cost: JSONObject?, skin: Skin) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("累计已用", color = skin.ink, fontSize = 14.sp)
+            Spacer(Modifier.weight(1f))
+            Text("${wan(usage?.d("total")?.toLong() ?: 0L)} token", color = skin.muted, fontSize = 13.sp)
+        }
+        Text("输入 ${wan(usage?.d("prompt")?.toLong() ?: 0L)} · 输出 ${wan(usage?.d("completion")?.toLong() ?: 0L)}", color = skin.muted, fontSize = 11.sp)
+        Text("估算花费 ¥${"%.2f".format(cost?.d("total") ?: 0.0)}", color = skin.ink, fontSize = 13.sp)
     }
 }
 
@@ -533,7 +548,7 @@ private fun AdminOverviewTab(ov: JSONObject?, skin: Skin) {
     AdminPanel("豆包额度", "sparkles", skin) {
         AdminFreeQuotaRow("免费额度", pro?.optJSONObject("free"), skin)
         AdminRowDivider(skin)
-        AdminInfoRow("已用额度", if (pro?.optJSONObject("free") != null) "${wan(pro?.optJSONObject("free")?.d("used")?.toLong() ?: 0L)} token" else "—", skin)
+        AdminTokenUsageAndCost(pro?.optJSONObject("usage")?.optJSONObject("all") ?: pro?.optJSONObject("usage")?.optJSONObject("month"), pro?.optJSONObject("cost"), skin)
         AdminRowDivider(skin)
         AdminInfoRow("本月识别", "${pro?.optJSONObject("usage")?.optJSONObject("month")?.i("calls") ?: 0} 次 · ${wan(pro?.optJSONObject("usage")?.optJSONObject("month")?.d("total")?.toLong() ?: 0L)} token", skin)
         AdminRowDivider(skin)
@@ -546,7 +561,7 @@ private fun AdminOverviewTab(ov: JSONObject?, skin: Skin) {
     AdminPanel("复核模型额度", "sparkles", skin) {
         AdminFreeQuotaRow("Lite 免费额度", lite?.optJSONObject("free"), skin)
         AdminRowDivider(skin)
-        AdminInfoRow("已用额度", if (lite?.optJSONObject("free") != null) "${wan(lite?.optJSONObject("free")?.d("used")?.toLong() ?: 0L)} token" else "—", skin)
+        AdminTokenUsageAndCost(lite?.optJSONObject("usage")?.optJSONObject("all") ?: lite?.optJSONObject("usage")?.optJSONObject("month"), lite?.optJSONObject("cost"), skin)
         AdminRowDivider(skin)
         AdminInfoRow("本月复核", "${lite?.optJSONObject("usage")?.optJSONObject("month")?.i("calls") ?: 0} 次 · ${wan(lite?.optJSONObject("usage")?.optJSONObject("month")?.d("total")?.toLong() ?: 0L)} token", skin)
         AdminRowDivider(skin)
@@ -559,9 +574,13 @@ private fun AdminOverviewTab(ov: JSONObject?, skin: Skin) {
     AdminPanel("AI 配图额度", "sparkles", skin) {
         val models = aiImage?.optJSONArray("models")?.objs() ?: emptyList()
         models.forEachIndexed { idx, model ->
-            var text = if (model.has("freeTotal") && model.i("freeTotal") > 0) "剩 ${model.i("freeRemaining")} / 共 ${model.i("freeTotal")} 张" else "无免费额度 · 按量计费"
+            val freeTotal = model.i("freeTotal")
+            var text = if (freeTotal > 0) {
+                if (model.i("freeRemaining") > 0) "剩 ${model.i("freeRemaining")} / 共 $freeTotal 张" else "已用完（共 $freeTotal 张）"
+            } else "无免费额度 · 按量计费"
             val used = model.i("used")
-            if (used > 0) text += " · 已用 $used"
+            text += if (used > 0) " · 已用 $used 张" else " · 未使用"
+            if (model.has("cost")) text += " · 估算花费 ¥${"%.2f".format(model.d("cost"))}"
             AdminInfoRow(model.s("label"), text, skin)
             if (idx < models.size - 1) AdminRowDivider(skin)
         }
@@ -1093,10 +1112,10 @@ private fun AiSub() {
     var savingLimits by remember { mutableStateOf(false) }
     var coverCancelled by remember { mutableStateOf(false) }
 
-    suspend fun loadQuota() {
-        quotaBusy = true
+    suspend fun loadQuota(silent: Boolean = false) {
+        if (!silent) quotaBusy = true
         try { quota = Api.get("/api/admin/ai/quota", 20) } catch (_: Exception) {}
-        quotaBusy = false
+        if (!silent) quotaBusy = false
     }
     suspend fun loadCovers() {
         try { covers = Api.get("/api/admin/ai/covers", 20) } catch (_: Exception) {}
@@ -1115,6 +1134,12 @@ private fun AiSub() {
         } catch (_: Exception) {}
     }
     LaunchedEffect(Unit) { loadSettings(); loadQuota(); loadCovers() }
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(15000)
+            loadQuota(silent = true)
+        }
+    }
 
     fun savePatch(body: JSONObject, okMsg: String) {
         if (busy) return
@@ -1146,7 +1171,9 @@ private fun AiSub() {
             ) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text("账户可用余额", color = skin.muted, fontSize = 11.sp)
-                    Text("¥${"%.2f".format(q?.optJSONObject("balance")?.d("available") ?: 0.0)}", color = skin.ink, fontSize = 30.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Serif)
+                    val avail = q?.optJSONObject("balance")?.d("available") ?: 0.0
+                    val balArrears = q?.optJSONObject("balance")?.d("arrears") ?: 0.0
+                    Text("¥${"%.2f".format(avail)}", color = if (avail < 0 || balArrears > 0) skin.danger else skin.ink, fontSize = 30.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Serif)
                 }
                 PressBox(onClick = { scope.launch { loadQuota() } }, enabled = !quotaBusy, pressedScale = 0.95f) {
                     Box(Modifier.height(34.dp).background(skin.deep, CircleShape).padding(horizontal = 14.dp), contentAlignment = Alignment.Center) {
@@ -1171,9 +1198,12 @@ private fun AiSub() {
                 AdminRowDivider(skin)
                 AdminNoteRow("还没配火山引擎的 AK/SK，看不到真实余额。在控制台建一对访问密钥、只给「账单只读」权限，再把 AK 和 SK 写进 Worker 的 VOLC_AK / VOLC_SK 就行。", skin)
             }
-            if (balance != null && balance.d("available") == 0.0) {
+            if (balance != null && (balance.d("available") < 0 || balance.d("arrears") > 0)) {
                 AdminRowDivider(skin)
-                AdminNoteRow("可用余额是 0。方舟的免费额度和资源包不体现在这里；只要识别还能用，就不用管它。", skin)
+                AdminNoteRow("账户已欠费：可用余额 ¥${"%.2f".format(balance.d("available"))}，欠费 ¥${"%.2f".format(balance.d("arrears"))}。方舟已无法继续调用，请尽快到火山引擎费用中心充值。", skin, warn = true)
+            } else if (balance != null && balance.d("available") == 0.0) {
+                AdminRowDivider(skin)
+                AdminNoteRow("可用余额是 0，后续调用会失败，请及时到火山引擎费用中心充值。", skin, warn = true)
             }
             val qError = q?.s("error") ?: ""
             if (qError.isNotEmpty()) {
@@ -1183,25 +1213,17 @@ private fun AiSub() {
             AdminRowDivider(skin)
             AdminInfoRow("本月识别", "${q?.optJSONObject("usage")?.optJSONObject("month")?.i("calls") ?: 0} 次", skin)
             AdminRowDivider(skin)
-            val mUsage = q?.optJSONObject("usage")?.optJSONObject("month")
-            Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("本月 token", color = skin.ink, fontSize = 14.sp)
-                    Spacer(Modifier.weight(1f))
-                    Text("${wan(mUsage?.d("total")?.toLong() ?: 0L)} token", color = skin.muted, fontSize = 13.sp)
-                }
-                Text("输入 ${wan(mUsage?.d("prompt")?.toLong() ?: 0L)} · 输出 ${wan(mUsage?.d("completion")?.toLong() ?: 0L)}", color = skin.muted, fontSize = 11.sp)
-            }
-            AdminRowDivider(skin)
             val todayCalls = q?.optJSONObject("usage")?.optJSONObject("today")?.i("calls") ?: 0
             val dailyLimit = q?.i("dailyLimit") ?: 0
             AdminInfoRow("今天", "$todayCalls 次" + if (dailyLimit > 0) " / 上限 $dailyLimit 次" else "", skin)
             AdminRowDivider(skin)
             AdminFreeQuotaRow("免费额度", q?.optJSONObject("free"), skin)
             AdminRowDivider(skin)
+            AdminTokenUsageAndCost(q?.optJSONObject("usage")?.optJSONObject("all") ?: q?.optJSONObject("usage")?.optJSONObject("month"), q?.optJSONObject("cost"), skin)
+            AdminRowDivider(skin)
             AdminInfoRow("模型", q?.s("model")?.ifEmpty { "—" } ?: "—", skin)
             AdminRowDivider(skin)
-            AdminNoteRow("余额取自火山引擎账单接口，就是费用中心里那个数。免费额度是方舟给每个模型的（这一个是 50 万 token），接口查不到，所以按控制台「开通管理」里的余量起了一条基线，之后每次识别从里面扣。", skin)
+            AdminNoteRow("余额与欠费实时取自火山引擎账单接口；token 用量按本地记账汇总，估算花费按官方单价计算（输入 ¥6 / 输出 ¥30 每百万 token），实际以火山账单为准。免费额度接口查不到实时余量，这里按初始额度和本地记账推算。", skin)
         }
 
         // 复核模型额度
@@ -1209,13 +1231,15 @@ private fun AiSub() {
         AdminPanel("复核模型额度", "sparkles", skin) {
             AdminFreeQuotaRow("免费额度", lite?.optJSONObject("free"), skin)
             AdminRowDivider(skin)
+            AdminTokenUsageAndCost(lite?.optJSONObject("usage")?.optJSONObject("all") ?: lite?.optJSONObject("usage")?.optJSONObject("month"), lite?.optJSONObject("cost"), skin)
+            AdminRowDivider(skin)
             AdminInfoRow("本月复核", "${lite?.optJSONObject("usage")?.optJSONObject("month")?.i("calls") ?: 0} 次 · ${wan(lite?.optJSONObject("usage")?.optJSONObject("month")?.d("total")?.toLong() ?: 0L)} token", skin)
             AdminRowDivider(skin)
             AdminInfoRow("今天", "${lite?.optJSONObject("usage")?.optJSONObject("today")?.i("calls") ?: 0} 次", skin)
             AdminRowDivider(skin)
             AdminInfoRow("模型", lite?.s("model")?.ifEmpty { "—" } ?: "—", skin)
             AdminRowDivider(skin)
-            AdminNoteRow("复核模型用 Lite，只在「配料表反推料汁」里读标签结构化数据做配方复核，不读图。它也有 50 万 token 免费额度，超出后输入 0.8 / 输出 2.7 元每百万 token 计费；这里记的是它单独消耗的 token。", skin)
+            AdminNoteRow("复核模型用 Lite，只在「配料表反推料汁」里读标签结构化数据做配方复核，不读图。它也有 50 万 token 免费额度，超出后输入 0.8 / 输出 2.7 元每百万 token 计费；这里实时显示它单独消耗的 token 与估算花费。", skin)
         }
 
         // 频率限制
@@ -1297,9 +1321,13 @@ private fun AiSub() {
             AdminInfoRow("待生成", "${covers?.i("missing") ?: 0} 道", skin)
             covers?.optJSONObject("quota")?.optJSONArray("models")?.objs()?.forEach { m ->
                 AdminRowDivider(skin)
-                var text = if (m.has("freeTotal") && m.i("freeTotal") > 0) "剩 ${m.i("freeRemaining")} / 共 ${m.i("freeTotal")} 张" else "无免费额度 · 按量计费"
+                val freeTotal = m.i("freeTotal")
+                var text = if (freeTotal > 0) {
+                    if (m.i("freeRemaining") > 0) "剩 ${m.i("freeRemaining")} / 共 $freeTotal 张" else "已用完（共 $freeTotal 张）"
+                } else "无免费额度 · 按量计费"
                 val used = m.i("used")
-                if (used > 0) text += " · 已用 $used"
+                text += if (used > 0) " · 已用 $used 张" else " · 未使用"
+                if (m.has("cost")) text += " · 估算花费 ¥${"%.2f".format(m.d("cost"))}"
                 AdminInfoRow(m.s("label"), text, skin)
             }
             AdminRowDivider(skin)

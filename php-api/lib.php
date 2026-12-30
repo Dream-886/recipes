@@ -45,12 +45,13 @@ const ZHUOJI_ARK_URL = 'https://ark.cn-beijing.volces.com/api/v3/chat/completion
 const ZHUOJI_ARK_MODEL = 'doubao-seed-2-1-pro-260915';
 const ZHUOJI_ARK_ENDPOINT = 'ep-20261204221254-44w7h';
 const ZHUOJI_LITE_MODEL = 'doubao-seed-2-1-lite-260915';
+const ZHUOJI_ARK_PRO_PRICE = ['input' => 6.0, 'output' => 30.0];
 const ZHUOJI_LITE_PRICE = ['input' => 0.8, 'output' => 2.7];
 const ZHUOJI_ARK_IMAGE_URL = 'https://ark.cn-beijing.volces.com/api/v3/images/generations';
 const ZHUOJI_SEEDREAM_MODELS = [
-    '4.0' => ['id' => '4.0', 'label' => 'Seedream 4.0', 'model' => 'doubao-seedream-4-0-20260415', 'freeTotal' => 200, 'price' => '0.20 元/张（有 200 张免费额度）'],
-    '5.0-flash' => ['id' => '5.0-flash', 'label' => 'Seedream 5.0-flash', 'model' => 'doubao-seedream-5-0-flash-260915', 'freeTotal' => 0, 'price' => '0.12 元/张（无免费额度）'],
-    '5.5' => ['id' => '5.5', 'label' => 'Seedream 5.5', 'model' => 'doubao-seedream-5-5-261028', 'freeTotal' => 0, 'price' => '输出 0.13 元/张起 + 输入 0.05 元/张（无免费额度）'],
+    '4.0' => ['id' => '4.0', 'label' => 'Seedream 4.0', 'model' => 'doubao-seedream-4-0-20260415', 'freeTotal' => 200, 'unitCost' => 0.20, 'price' => '0.20 元/张（有 200 张免费额度）'],
+    '5.0-flash' => ['id' => '5.0-flash', 'label' => 'Seedream 5.0-flash', 'model' => 'doubao-seedream-5-0-flash-260915', 'freeTotal' => 0, 'unitCost' => 0.12, 'price' => '0.12 元/张（无免费额度）'],
+    '5.5' => ['id' => '5.5', 'label' => 'Seedream 5.5', 'model' => 'doubao-seedream-5-5-261028', 'freeTotal' => 0, 'unitCost' => 0.18, 'price' => '输出 0.13 元/张起 + 输入 0.05 元/张（无免费额度）'],
 ];
 const ZHUOJI_DEFAULT_IMAGE_MODEL = '4.0';
 const ZHUOJI_INK = ['#0a6bd6', '#bf5522', '#1b7f4b', '#7a4fbf', '#b3352f', '#0f7f8f'];

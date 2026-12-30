@@ -32,6 +32,7 @@ function admin_overview(): array {
     $liteToday = usage_since($dayStart, ZHUOJI_LITE_MODEL);
     $liteMonth = usage_since($monthStart, ZHUOJI_LITE_MODEL);
     $proQuota = ai_free_quota(ZHUOJI_ARK_MODEL, 'ai_baseline');
+    $aiBills = ai_billing_rows();
 
     $days = [];
     for ($i = 6; $i >= 0; $i--) {
@@ -54,8 +55,9 @@ function admin_overview(): array {
         'month' => ['calls' => $monthUsage['calls'], 'tokens' => $monthUsage['total']],
         'pending' => ['users' => $pending, 'hidden' => $hidden],
         'storage' => ['photos' => $photos, 'bytes' => (int)($photoRow['bytes'] ?? 0)],
-        'aiPro' => ['model' => ZHUOJI_ARK_MODEL, 'free' => $proQuota['free'], 'usage' => ['today' => $todayUsage, 'month' => $monthUsage]],
-        'aiLite' => ['model' => ZHUOJI_LITE_MODEL, 'free' => $liteQuota['free'], 'usage' => ['today' => $liteToday, 'month' => $liteMonth], 'pricing' => ZHUOJI_LITE_PRICE],
+        'aiPro' => $aiBills['rows'][0] ?? ['model' => ZHUOJI_ARK_MODEL, 'free' => $proQuota['free'], 'usage' => ['today' => $todayUsage, 'month' => $monthUsage]],
+        'aiLite' => $aiBills['rows'][1] ?? ['model' => ZHUOJI_LITE_MODEL, 'free' => $liteQuota['free'], 'usage' => ['today' => $liteToday, 'month' => $liteMonth], 'pricing' => ZHUOJI_LITE_PRICE],
+        'aiBills' => $aiBills['rows'],
         'aiImage' => ai_image_quota(),
     ];
 }
