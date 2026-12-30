@@ -255,13 +255,42 @@ function call_ark_chat(string $key, string $model, string $prompt, array $images
     return ark_process_result($resp);
 }
 
+// 成员遇到 AI 余额/额度不足时，给所有管理员账号发一条系统通知。
+function notify_ai_quota_admins(array $user, string $scene, string $reason, string $detail = ''): void {
+    try {
+        $admins = db_all("SELECT id FROM users WHERE role = 'admin' AND status = 1");
+        if (!$admins) return;
+        $nick = trim((string)($user['nick'] ?? ''));
+        $username = trim((string)($user['username'] ?? ''));
+        $who = $nick !== '' ? $nick : ($username !== '' ? $username : '一位成员');
+        if ($nick !== '' && $username !== '' && $nick !== $username) $who .= '（@' . $username . '）';
+        $isQuota = $reason === 'quota';
+        $title = '成员 ' . $scene . ' 遇到' . ($isQuota ? '额度用完' : '余额不足');
+        $body = $who . ' 在「' . $scene . '」时遇到' . ($isQuota ? '今日识别额度用完' : 'AI 余额/额度不足或服务到期') . '。';
+        if ($detail !== '') $body .= ' 详情：' . mb_substr($detail, 0, 160);
+        $ref = 'ai_quota|' . $reason . '|' . now_ms();
+        foreach ($admins as $admin) {
+            $aid = (string)($admin['id'] ?? '');
+            if ($aid !== '') notify_user($aid, 'system', $title, $body, $ref);
+        }
+    } catch (Throwable $e) {
+        // 通知失败不影响识别主流程
+    }
+}
+
 function ai_scan(array $user): void {
     $key = ai_api_key();
-    if ($key === '') respond_json(['error' => 'AI 识别到期啦', 'code' => 'expired'], 402);
+    if ($key === '') {
+        notify_ai_quota_admins($user, 'AI 识别', 'expired', 'AI 密钥未配置');
+        respond_json(['error' => 'AI 识别到期啦', 'code' => 'expired'], 402);
+    }
     // 识别一次要花掉几千 token，按人按天设个上限，别让额度被误刷光。
     $limits = limits_of();
     $gate = throttle('ai:' . $user['id'], (int)$limits['ai'], ZHUOJI_LIMIT_WINDOWS['ai']);
-    if (!$gate['ok']) respond_json(['error' => '今天的识别次数用完了，明天再来', 'code' => 'quota'], 429);
+    if (!$gate['ok']) {
+        notify_ai_quota_admins($user, 'AI 识别', 'quota', '今日识别次数达到上限');
+        respond_json(['error' => '今天的识别次数用完了，明天再来', 'code' => 'quota'], 429);
+    }
 
     $body = input_json() ?? [];
     $image = strip_data_url($body['image'] ?? null);
@@ -290,7 +319,10 @@ function ai_scan(array $user): void {
         // 只有「没钱了 / 没开通 / 密钥失效」才算到期；别的照实说明。
         $expired = $resp['status'] === 402 || $resp['status'] === 403
             || preg_match('~AccountOverdue|InsufficientBalance|ModelNotOpen|InvalidApiKey|AuthenticationError|QuotaExceeded|LimitExceeded~i', $detail);
-        if ($expired) respond_json(['error' => 'AI 识别到期啦', 'code' => 'expired', 'detail' => $detail], 402);
+        if ($expired) {
+            notify_ai_quota_admins($user, 'AI 识别', 'expired', $detail);
+            respond_json(['error' => 'AI 识别到期啦', 'code' => 'expired', 'detail' => $detail], 402);
+        }
         respond_json(['error' => '识别服务返回错误', 'code' => 'upstream', 'status' => $resp['status'], 'detail' => $detail], 502);
     }
 
@@ -835,10 +867,16 @@ function merge_imported_recipes(array $parts, string $caption, array $tags): arr
 
 function ai_import(array $user): void {
     $key = ai_api_key();
-    if ($key === '') respond_json(['error' => 'AI 识别到期啦', 'code' => 'expired'], 402);
+    if ($key === '') {
+        notify_ai_quota_admins($user, '抖音图文识别', 'expired', 'AI 密钥未配置');
+        respond_json(['error' => 'AI 识别到期啦', 'code' => 'expired'], 402);
+    }
     $limits = limits_of();
     $gate = throttle('ai:' . $user['id'], (int)$limits['ai'], ZHUOJI_LIMIT_WINDOWS['ai']);
-    if (!$gate['ok']) respond_json(['error' => '今天的识别次数用完了，明天再来', 'code' => 'quota'], 429);
+    if (!$gate['ok']) {
+        notify_ai_quota_admins($user, '抖音图文识别', 'quota', '今日识别次数达到上限');
+        respond_json(['error' => '今天的识别次数用完了，明天再来', 'code' => 'quota'], 429);
+    }
 
     $body = input_json() ?? [];
     $rawText = trim(str_val($body['text'] ?? '', 2000));
@@ -923,6 +961,13 @@ function ai_import(array $user): void {
         }
     }
 
+    $expiredFailure = null;
+    foreach ($failures as $failure) {
+        if ($failure->aiCode === 'expired') { $expiredFailure = $failure; break; }
+    }
+    if ($expiredFailure) {
+        notify_ai_quota_admins($user, '抖音图文识别', 'expired', $expiredFailure->getMessage());
+    }
     if (!$parts) {
         $failure = $failures[0] ?? null;
         $code = $failure ? $failure->aiCode : 'upstream';
@@ -1142,10 +1187,16 @@ function normalize_formula($raw): array {
 
 function ai_formula(array $user): void {
     $key = ai_api_key();
-    if ($key === '') respond_json(['error' => 'AI 识别到期啦', 'code' => 'expired'], 402);
+    if ($key === '') {
+        notify_ai_quota_admins($user, '配料表复刻', 'expired', 'AI 密钥未配置');
+        respond_json(['error' => 'AI 识别到期啦', 'code' => 'expired'], 402);
+    }
     $limits = limits_of();
     $gate = throttle('ai:' . $user['id'], (int)$limits['ai'], ZHUOJI_LIMIT_WINDOWS['ai']);
-    if (!$gate['ok']) respond_json(['error' => '今天的识别次数用完了，明天再来', 'code' => 'quota'], 429);
+    if (!$gate['ok']) {
+        notify_ai_quota_admins($user, '配料表复刻', 'quota', '今日识别次数达到上限');
+        respond_json(['error' => '今天的识别次数用完了，明天再来', 'code' => 'quota'], 429);
+    }
 
     $body = input_json() ?? [];
     // 配方版本：home 家庭厨房版（不含添加剂）/ factory 工厂版（1:1 复刻含添加剂）。
@@ -1169,6 +1220,7 @@ function ai_formula(array $user): void {
             'timeoutMs' => 70000, 'maxTokens' => 2200, 'temperature' => 0.1,
         ]);
     } catch (AiFail $e) {
+        if ($e->aiCode === 'expired') notify_ai_quota_admins($user, '配料表复刻', 'expired', $e->getMessage());
         respond_json(['error' => $e->getMessage() !== '' ? $e->getMessage() : '标签识别失败', 'code' => $e->aiCode], $e->aiStatus);
     }
     $proUsage = $pro['usage'];
@@ -1185,6 +1237,7 @@ function ai_formula(array $user): void {
             'timeoutMs' => 60000, 'maxTokens' => 2800, 'temperature' => 0.2,
         ]);
     } catch (AiFail $e) {
+        if ($e->aiCode === 'expired') notify_ai_quota_admins($user, '配料表复刻', 'expired', $e->getMessage());
         respond_json(['error' => $e->getMessage() !== '' ? $e->getMessage() : '复核模型没给出结果，稍后再试', 'code' => $e->aiCode], $e->aiStatus);
     }
     $liteUsage = $lite['usage'];
