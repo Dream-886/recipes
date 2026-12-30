@@ -15,6 +15,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -28,6 +29,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -225,7 +227,7 @@ fun EditorScreen(draft: RecipeDraft, onBack: () -> Unit, onSaved: () -> Unit) {
                                     }
                                     PressBox(onClick = {
                                         collapsedGroups = collapsedGroups - group
-                                        ingredients = ingredients + Ingredient(group = group)
+                                        ingredients = (ingredients + Ingredient(group = group)).toMutableList()
                                     }, modifier = Modifier.size(26.dp), pressedScale = 0.9f) {
                                         Box(Modifier.fillMaxSize().background(skin.deep, CircleShape), contentAlignment = Alignment.Center) {
                                             Text("+", color = skin.accent, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
@@ -275,7 +277,7 @@ fun EditorScreen(draft: RecipeDraft, onBack: () -> Unit, onSaved: () -> Unit) {
                                                         }
                                                     }
                                                     if (ingredients.size > 1) {
-                                                        PressBox(onClick = { ingredients = ingredients.filterIndexed { i, _ -> i != idx } }, modifier = Modifier.size(28.dp), pressedScale = 0.9f) {
+                                                        PressBox(onClick = { ingredients = ingredients.filterIndexed { i, _ -> i != idx }.toMutableList() }, modifier = Modifier.size(28.dp), pressedScale = 0.9f) {
                                                             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                                                                 SfIcon("minus.circle", tint = skin.muted, size = 20.dp, strokeWidth = 1.7f)
                                                             }
