@@ -71,23 +71,14 @@ object IngredientGroup {
         return classify(name)
     }
 
-    /** 补全缺失分组并保证至少有一项「原料」；已有合法分组的保留。 */
+    /** 补全缺失分组；已有合法分组的保留，不强制要求有「原料」（纯酱汁/调料配方允许没有原料）。 */
     fun normalize(items: List<Ingredient>): List<Ingredient> {
         val out = items.map { it.copy() }.toMutableList()
-        var hasMain = false
-        var firstNonSeasoning = -1
         out.forEachIndexed { i, item ->
             val name = item.name.trim()
             if (!isValid(item.group)) {
                 out[i] = item.copy(group = if (name.isEmpty()) "原料" else classify(name))
             }
-            if (name.isNotEmpty() && out[i].group == "原料") hasMain = true
-            if (name.isNotEmpty() && out[i].group != "调料" && firstNonSeasoning < 0) firstNonSeasoning = i
-        }
-        if (!hasMain) {
-            var promote = firstNonSeasoning
-            if (promote < 0) promote = out.indexOfFirst { it.name.trim().isNotEmpty() }
-            if (promote >= 0) out[promote] = out[promote].copy(group = "原料")
         }
         return out
     }

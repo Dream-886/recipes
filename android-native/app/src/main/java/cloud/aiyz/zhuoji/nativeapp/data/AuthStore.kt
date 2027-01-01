@@ -286,6 +286,10 @@ object PasteParser {
 
 data class ChangelogEntry(val version: String, val time: String, val items: List<String>)
 val CHANGELOG = listOf(
+    ChangelogEntry("2.0.16", "2027-01-01", listOf(
+        "修复纯酱汁、调料类菜谱保存后总有一项被自动改成「原料」的问题。",
+        "现在可以保存没有「原料」的配方，系统只给未分组食材自动归类，不再改动你选好的分组。"
+    )),
     ChangelogEntry("2.0.15", "2026-12-31", listOf(
         "管理员后台「AI 与额度」实时显示火山引擎余额与欠费提示，欠费时醒目提醒充值。",
         "豆包 Pro / Lite 及 Seedream 配图模型均显示已用 token（或张数）与估算花费；免费额度用完的模型按量显示花费。",

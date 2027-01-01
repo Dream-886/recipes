@@ -121,12 +121,10 @@ function recipe_ingredient_group(string $name): string {
     return '原料';
 }
 
-/** 给食材补全分组并保证至少有一项「原料」；已带合法分组的保留用户选择。 */
+/** 给食材补全缺失分组；已带合法分组的保留用户选择，不强制要求有「原料」（纯酱汁/调料配方允许没有原料）。 */
 function recipe_normalize_ingredients($items): array {
     $out = [];
     if (!is_array($items)) return $out;
-    $hasMain = false;
-    $firstNonSeasoning = -1;
     foreach ($items as $item) {
         if (!is_array($item)) continue;
         $name = trim((string)($item['name'] ?? ''));
@@ -135,18 +133,7 @@ function recipe_normalize_ingredients($items): array {
         if (!in_array($group, RECIPE_INGREDIENT_GROUPS, true)) {
             $group = $name === '' ? '调料' : recipe_ingredient_group($name);
         }
-        if ($name !== '' && $group === '原料') $hasMain = true;
-        if ($name !== '' && $group !== '调料' && $firstNonSeasoning < 0) $firstNonSeasoning = count($out);
         $out[] = ['name' => $name, 'amount' => $amount, 'group' => $group];
-    }
-    if (!$hasMain) {
-        $promote = $firstNonSeasoning;
-        if ($promote < 0) {
-            foreach ($out as $i => $it) {
-                if ($it['name'] !== '') { $promote = $i; break; }
-            }
-        }
-        if ($promote >= 0) $out[$promote]['group'] = '原料';
     }
     return $out;
 }

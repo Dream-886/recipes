@@ -9,6 +9,14 @@ struct ChangelogEntry: Identifiable {
 
 let ZHUOJI_CHANGELOG: [ChangelogEntry] = [
     ChangelogEntry(
+        version: "2.0.16",
+        time: "2027-01-01 15:10",
+        items: [
+            "修复纯酱汁、调料类菜谱保存后总有一项被自动改成「原料」的问题。",
+            "现在可以保存没有「原料」的配方，系统只给未分组食材自动归类，不再改动你选好的分组。"
+        ]
+    ),
+    ChangelogEntry(
         version: "2.0.15",
         time: "2026-12-31 15:20",
         items: [

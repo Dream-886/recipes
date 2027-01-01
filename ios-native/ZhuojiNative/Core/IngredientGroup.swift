@@ -79,25 +79,14 @@ enum IngredientGroup {
         return classify(name)
     }
 
-    /// 补全缺失分组并保证至少有一项「原料」；已有合法分组的保留。
+    /// 补全缺失分组；已有合法分组的保留，不强制要求有「原料」（纯酱汁/调料配方允许没有原料）。
     static func normalize(_ items: [Ingredient]) -> [Ingredient] {
         var out = items
-        var hasMain = false
-        var firstNonSeasoning: Int?
         for i in out.indices {
             let name = out[i].name.trimmingCharacters(in: .whitespacesAndNewlines)
             if !isValid(out[i].group) {
                 out[i].group = name.isEmpty ? "原料" : classify(name)
             }
-            if !name.isEmpty && out[i].group == "原料" { hasMain = true }
-            if !name.isEmpty && out[i].group != "调料" && firstNonSeasoning == nil { firstNonSeasoning = i }
-        }
-        if !hasMain {
-            var promote = firstNonSeasoning
-            if promote == nil {
-                promote = out.firstIndex { !$0.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
-            }
-            if let p = promote { out[p].group = "原料" }
         }
         return out
     }
