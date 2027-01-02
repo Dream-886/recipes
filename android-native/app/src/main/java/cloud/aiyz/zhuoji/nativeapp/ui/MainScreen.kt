@@ -143,7 +143,7 @@ fun MainScreen(
 
     val myId = AuthStore.user?.id ?: ""
     val mine = remember(all, myId) { all.filter { it.authorId == myId } }
-    val square = remember(all, myId) { all.filter { it.authorId != myId } }
+    val square = remember(all, myId) { all }
     val activeScope = if (tab == 0) 0 else 1
 
     Box(Modifier.fillMaxSize()) {
@@ -766,7 +766,7 @@ private fun SearchOverlay(
     }
     LaunchedEffect(reloadKey) { if (reloadKey > 0) loadList() }
     val mine = remember(list, myId) { list.filter { it.authorId == myId } }
-    val square = remember(list, myId) { list.filter { it.authorId != myId } }
+    val square = remember(list, myId) { list }
     val pool = if (scope == 0) mine else square
     fun haystack(r: Recipe) = listOf(
         r.title, r.tags.joinToString(" "),

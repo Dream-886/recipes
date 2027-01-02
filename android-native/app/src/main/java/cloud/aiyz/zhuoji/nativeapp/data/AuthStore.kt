@@ -286,6 +286,11 @@ object PasteParser {
 
 data class ChangelogEntry(val version: String, val time: String, val items: List<String>)
 val CHANGELOG = listOf(
+    ChangelogEntry("2.0.17", "2027-01-03", listOf(
+        "广场菜品分类的「汤羹」改为「上什」，原有汤羹菜谱已同步归到上什分类。",
+        "广场现在也会显示自己发布的菜谱，不再只显示别人添加的菜。",
+        "官方菜谱库新增一批炳胜标准菜谱，覆盖热菜、凉菜、面点、甜点、上什、酱料、半成品等分类。"
+    )),
     ChangelogEntry("2.0.16", "2027-01-01", listOf(
         "修复纯酱汁、调料类菜谱保存后总有一项被自动改成「原料」的问题。",
         "现在可以保存没有「原料」的配方，系统只给未分组食材自动归类，不再改动你选好的分组。"

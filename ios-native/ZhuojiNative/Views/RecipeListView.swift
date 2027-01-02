@@ -343,8 +343,7 @@ struct RecipeListView: View {
     }
 
     private var squareRecipes: [Recipe] {
-        let myId = auth.user?.id ?? ""
-        return all.filter { $0.authorId != myId }
+        all
     }
 
     private var scopeRecipes: [Recipe] {

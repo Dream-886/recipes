@@ -9,6 +9,15 @@ struct ChangelogEntry: Identifiable {
 
 let ZHUOJI_CHANGELOG: [ChangelogEntry] = [
     ChangelogEntry(
+        version: "2.0.17",
+        time: "2027-01-03 16:30",
+        items: [
+            "广场菜品分类的「汤羹」改为「上什」，原有汤羹菜谱已同步归到上什分类。",
+            "广场现在也会显示自己发布的菜谱，不再只显示别人添加的菜。",
+            "官方菜谱库新增一批炳胜标准菜谱，覆盖热菜、凉菜、面点、甜点、上什、酱料、半成品等分类。"
+        ]
+    ),
+    ChangelogEntry(
         version: "2.0.16",
         time: "2027-01-01 15:10",
         items: [

@@ -37,7 +37,7 @@ struct SearchView: View {
     }
 
     private var squarePool: [Recipe] {
-        all.filter { $0.authorId != myId }
+        all
     }
 
     private var pool: [Recipe] {
