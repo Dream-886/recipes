@@ -9,6 +9,14 @@ struct ChangelogEntry: Identifiable {
 
 let ZHUOJI_CHANGELOG: [ChangelogEntry] = [
     ChangelogEntry(
+        version: "2.0.18",
+        time: "2027-01-03 05:30",
+        items: [
+            "管理员设置「概览」不再显示豆包额度与复核模型额度卡片。",
+            "「AI 与额度」把主模型（Pro）和复核模型（Lite）集中到「豆包额度」一栏，分别显示模型名、已用额度和花费；账户余额与欠费实时取自火山引擎。"
+        ]
+    ),
+    ChangelogEntry(
         version: "2.0.17",
         time: "2027-01-03 16:30",
         items: [

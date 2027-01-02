@@ -507,6 +507,28 @@ private fun AdminTokenUsageAndCost(usage: JSONObject?, cost: JSONObject?, skin: 
 }
 
 @Composable
+private fun AdminModelQuotaBlock(title: String, model: String?, usage: JSONObject?, cost: JSONObject?, skin: Skin) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(title, color = skin.ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+            Spacer(Modifier.weight(1f))
+            Text(model?.ifEmpty { "—" } ?: "—", color = skin.muted, fontSize = 12.sp)
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("已用额度", color = skin.ink, fontSize = 14.sp)
+            Spacer(Modifier.weight(1f))
+            Text("${wan(usage?.d("total")?.toLong() ?: 0L)} token", color = skin.muted, fontSize = 13.sp)
+        }
+        Text("输入 ${wan(usage?.d("prompt")?.toLong() ?: 0L)} · 输出 ${wan(usage?.d("completion")?.toLong() ?: 0L)}", color = skin.muted, fontSize = 11.sp)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("花费", color = skin.ink, fontSize = 14.sp)
+            Spacer(Modifier.weight(1f))
+            Text("¥${"%.2f".format(cost?.d("total") ?: 0.0)}", color = skin.muted, fontSize = 13.sp)
+        }
+    }
+}
+
+@Composable
 private fun AdminOverviewTab(ov: JSONObject?, skin: Skin) {
     if (ov == null) {
         Text("加载中…", color = skin.muted, fontSize = 13.sp, modifier = Modifier.padding(top = 20.dp))
@@ -542,32 +564,6 @@ private fun AdminOverviewTab(ov: JSONObject?, skin: Skin) {
         val photos = storage?.i("photos") ?: ov.i("photos")
         val bytes = storage?.d("bytes") ?: 0.0
         AdminInfoRow("照片占用", "$photos 张 · ${(bytes / 1048576.0).roundToInt()} MB", skin)
-    }
-
-    val pro = ov.optJSONObject("aiPro")
-    AdminPanel("豆包额度", "sparkles", skin) {
-        AdminFreeQuotaRow("免费额度", pro?.optJSONObject("free"), skin)
-        AdminRowDivider(skin)
-        AdminTokenUsageAndCost(pro?.optJSONObject("usage")?.optJSONObject("all") ?: pro?.optJSONObject("usage")?.optJSONObject("month"), pro?.optJSONObject("cost"), skin)
-        AdminRowDivider(skin)
-        AdminInfoRow("本月识别", "${pro?.optJSONObject("usage")?.optJSONObject("month")?.i("calls") ?: 0} 次 · ${wan(pro?.optJSONObject("usage")?.optJSONObject("month")?.d("total")?.toLong() ?: 0L)} token", skin)
-        AdminRowDivider(skin)
-        AdminInfoRow("今天识别", "${pro?.optJSONObject("usage")?.optJSONObject("today")?.i("calls") ?: 0} 次", skin)
-        AdminRowDivider(skin)
-        AdminInfoRow("模型", pro?.s("model")?.ifEmpty { "—" } ?: "—", skin)
-    }
-
-    val lite = ov.optJSONObject("aiLite")
-    AdminPanel("复核模型额度", "sparkles", skin) {
-        AdminFreeQuotaRow("Lite 免费额度", lite?.optJSONObject("free"), skin)
-        AdminRowDivider(skin)
-        AdminTokenUsageAndCost(lite?.optJSONObject("usage")?.optJSONObject("all") ?: lite?.optJSONObject("usage")?.optJSONObject("month"), lite?.optJSONObject("cost"), skin)
-        AdminRowDivider(skin)
-        AdminInfoRow("本月复核", "${lite?.optJSONObject("usage")?.optJSONObject("month")?.i("calls") ?: 0} 次 · ${wan(lite?.optJSONObject("usage")?.optJSONObject("month")?.d("total")?.toLong() ?: 0L)} token", skin)
-        AdminRowDivider(skin)
-        AdminInfoRow("今天复核", "${lite?.optJSONObject("usage")?.optJSONObject("today")?.i("calls") ?: 0} 次", skin)
-        AdminRowDivider(skin)
-        AdminInfoRow("模型", lite?.s("model")?.ifEmpty { "—" } ?: "—", skin)
     }
 
     val aiImage = ov.optJSONObject("aiImage")
@@ -1164,13 +1160,14 @@ private fun AiSub() {
         val q = quota
 
         // 豆包额度
+        val lite = q?.optJSONObject("lite")
         AdminPanel("豆包额度", "sparkles", skin) {
             Row(
                 Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 14.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text("账户可用余额", color = skin.muted, fontSize = 11.sp)
+                    Text("火山引擎账户可用余额", color = skin.muted, fontSize = 11.sp)
                     val avail = q?.optJSONObject("balance")?.d("available") ?: 0.0
                     val balArrears = q?.optJSONObject("balance")?.d("arrears") ?: 0.0
                     Text("¥${"%.2f".format(avail)}", color = if (avail < 0 || balArrears > 0) skin.danger else skin.ink, fontSize = 30.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Serif)
@@ -1196,7 +1193,7 @@ private fun AiSub() {
             }
             if (q != null && q.has("configured") && !q.b("configured")) {
                 AdminRowDivider(skin)
-                AdminNoteRow("还没配火山引擎的 AK/SK，看不到真实余额。在控制台建一对访问密钥、只给「账单只读」权限，再把 AK 和 SK 写进 Worker 的 VOLC_AK / VOLC_SK 就行。", skin)
+                AdminNoteRow("还没配火山引擎的 AK/SK，看不到真实余额。在控制台建一对访问密钥、只给「账单只读」权限，再把 AK 和 SK 写进环境变量 VOLC_AK / VOLC_SK 就行。", skin)
             }
             if (balance != null && (balance.d("available") < 0 || balance.d("arrears") > 0)) {
                 AdminRowDivider(skin)
@@ -1211,35 +1208,23 @@ private fun AiSub() {
                 AdminNoteRow("查余额失败：$qError", skin, warn = true)
             }
             AdminRowDivider(skin)
-            AdminInfoRow("本月识别", "${q?.optJSONObject("usage")?.optJSONObject("month")?.i("calls") ?: 0} 次", skin)
+            AdminModelQuotaBlock(
+                "主模型（Pro）",
+                q?.s("model"),
+                q?.optJSONObject("usage")?.optJSONObject("all") ?: q?.optJSONObject("usage")?.optJSONObject("month"),
+                q?.optJSONObject("cost"),
+                skin
+            )
             AdminRowDivider(skin)
-            val todayCalls = q?.optJSONObject("usage")?.optJSONObject("today")?.i("calls") ?: 0
-            val dailyLimit = q?.i("dailyLimit") ?: 0
-            AdminInfoRow("今天", "$todayCalls 次" + if (dailyLimit > 0) " / 上限 $dailyLimit 次" else "", skin)
+            AdminModelQuotaBlock(
+                "复核模型（Lite）",
+                lite?.s("model"),
+                lite?.optJSONObject("usage")?.optJSONObject("all") ?: lite?.optJSONObject("usage")?.optJSONObject("month"),
+                lite?.optJSONObject("cost"),
+                skin
+            )
             AdminRowDivider(skin)
-            AdminFreeQuotaRow("免费额度", q?.optJSONObject("free"), skin)
-            AdminRowDivider(skin)
-            AdminTokenUsageAndCost(q?.optJSONObject("usage")?.optJSONObject("all") ?: q?.optJSONObject("usage")?.optJSONObject("month"), q?.optJSONObject("cost"), skin)
-            AdminRowDivider(skin)
-            AdminInfoRow("模型", q?.s("model")?.ifEmpty { "—" } ?: "—", skin)
-            AdminRowDivider(skin)
-            AdminNoteRow("余额与欠费实时取自火山引擎账单接口；token 用量按本地记账汇总，估算花费按官方单价计算（输入 ¥6 / 输出 ¥30 每百万 token），实际以火山账单为准。免费额度接口查不到实时余量，这里按初始额度和本地记账推算。", skin)
-        }
-
-        // 复核模型额度
-        val lite = q?.optJSONObject("lite")
-        AdminPanel("复核模型额度", "sparkles", skin) {
-            AdminFreeQuotaRow("免费额度", lite?.optJSONObject("free"), skin)
-            AdminRowDivider(skin)
-            AdminTokenUsageAndCost(lite?.optJSONObject("usage")?.optJSONObject("all") ?: lite?.optJSONObject("usage")?.optJSONObject("month"), lite?.optJSONObject("cost"), skin)
-            AdminRowDivider(skin)
-            AdminInfoRow("本月复核", "${lite?.optJSONObject("usage")?.optJSONObject("month")?.i("calls") ?: 0} 次 · ${wan(lite?.optJSONObject("usage")?.optJSONObject("month")?.d("total")?.toLong() ?: 0L)} token", skin)
-            AdminRowDivider(skin)
-            AdminInfoRow("今天", "${lite?.optJSONObject("usage")?.optJSONObject("today")?.i("calls") ?: 0} 次", skin)
-            AdminRowDivider(skin)
-            AdminInfoRow("模型", lite?.s("model")?.ifEmpty { "—" } ?: "—", skin)
-            AdminRowDivider(skin)
-            AdminNoteRow("复核模型用 Lite，只在「配料表反推料汁」里读标签结构化数据做配方复核，不读图。它也有 50 万 token 免费额度，超出后输入 0.8 / 输出 2.7 元每百万 token 计费；这里实时显示它单独消耗的 token 与估算花费。", skin)
+            AdminNoteRow("余额与欠费实时取自火山引擎账单接口；已用 token 按本站收到的豆包返回用量统计，花费按官方单价估算，实际以火山账单为准。", skin)
         }
 
         // 频率限制

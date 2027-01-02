@@ -286,6 +286,10 @@ object PasteParser {
 
 data class ChangelogEntry(val version: String, val time: String, val items: List<String>)
 val CHANGELOG = listOf(
+    ChangelogEntry("2.0.18", "2027-01-03", listOf(
+        "管理员设置「概览」不再显示豆包额度与复核模型额度卡片。",
+        "「AI 与额度」把主模型（Pro）和复核模型（Lite）集中到「豆包额度」一栏，分别显示模型名、已用额度和花费；账户余额与欠费实时取自火山引擎。"
+    )),
     ChangelogEntry("2.0.17", "2027-01-03", listOf(
         "广场菜品分类的「汤羹」改为「上什」，原有汤羹菜谱已同步归到上什分类。",
         "广场现在也会显示自己发布的菜谱，不再只显示别人添加的菜。",

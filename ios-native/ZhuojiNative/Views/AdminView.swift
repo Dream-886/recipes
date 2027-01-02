@@ -163,45 +163,6 @@ struct AdminView: View {
                 )
             }
 
-            panelSection("豆包额度") {
-                freeQuotaRow(
-                    label: "免费额度",
-                    free: overview?.aiPro?.free
-                )
-                rowDivider
-                infoRow(
-                    "已用额度",
-                    overview?.aiPro?.free != nil ? "\(wan(overview?.aiPro?.free?.used ?? 0)) token" : "—"
-                )
-                rowDivider
-                infoRow(
-                    "本月识别",
-                    "\(overview?.aiPro?.usage?.month?.calls ?? 0) 次 · \(wan(overview?.aiPro?.usage?.month?.total ?? 0)) token"
-                )
-                rowDivider
-                infoRow("今天识别", "\(overview?.aiPro?.usage?.today?.calls ?? 0) 次")
-                rowDivider
-                infoRow("模型", overview?.aiPro?.model ?? "—")
-            }
-
-            panelSection("复核模型额度") {
-                freeQuotaRow(label: "Lite 免费额度", free: overview?.aiLite?.free)
-                rowDivider
-                infoRow(
-                    "已用额度",
-                    overview?.aiLite?.free != nil ? "\(wan(overview?.aiLite?.free?.used ?? 0)) token" : "—"
-                )
-                rowDivider
-                infoRow(
-                    "本月复核",
-                    "\(overview?.aiLite?.usage?.month?.calls ?? 0) 次 · \(wan(overview?.aiLite?.usage?.month?.total ?? 0)) token"
-                )
-                rowDivider
-                infoRow("今天复核", "\(overview?.aiLite?.usage?.today?.calls ?? 0) 次")
-                rowDivider
-                infoRow("模型", overview?.aiLite?.model ?? "—")
-            }
-
             panelSection("AI 配图额度") {
                 if let models = overview?.aiImage?.models, !models.isEmpty {
                     ForEach(Array(models.enumerated()), id: \.element.id) { index, model in
